@@ -630,8 +630,9 @@ at 1; the other 30 call the model at 1 (`Samplers.OffsetsFirstSigma`). (2) The n
 stream (the initial noise is the seed's): ddpm, er_sde, euler_ancestral, exp_heun_2_x0_sde, lcm, res_multistep_ancestral, sa_solver (+ pece),
 seeds_2 / 3 land on ComfyUI's next input to ~1.5e-7 with it (SamplingCore). Before both, the Anima graph was 0.73 / 13.2 dB off.
 **Still open from run 9:** the Brownian-tree samplers (dpmpp_sde, dpmpp_2m_sde, dpmpp_3m_sde) match neither stream: SpawnGen's Brownian
-path is a stand-in for torchsde's tree (Apache-2.0: portable) -> port it, gate on run 9; dpmpp_2s_ancestral gives NaN from sigma 1 on a
-flow model (ComfyUI does not); the cfg_pp ancestral variants and dpm_2_ancestral are not settled by run 9's replay (needs the uncond
+path is a stand-in for torchsde's tree (Apache-2.0: portable) -> port it, gate on run 9; dpmpp_2s_ancestral's NaN from sigma 1 on a
+flow model is FIXED (run 12: ComfyUI's midpoint from sigma 1 is 0.9999 at any shift, the step taken as infinite; all three calls match);
+its cfg_pp variant calls 1, 0.5, 0.5 there (no 0.9999 midpoint: different, unsettled); the cfg_pp ancestral variants and dpm_2_ancestral are not settled by run 9's replay (needs the uncond
 estimate / a later call).
 **LLLite DONE (2026-11-28, ML 5.8.39-local.2):** `AnimaLLLiteNodes.cs`: Load Model Patch (model_patches folder, MODEL_PATCH) and Apply
 Anima LLLite (UNetOptions.AnimaLLLite, in force inside its sigma window like Deep Shrink); the Anima run loads the patch once, gives it the
@@ -640,8 +641,28 @@ and sets dit.LLLite per call. Against runs 4 / 5 on the RX 590: with the patch 6
 red-checked (the run not setting it: 0.90). Refused until measured: a picture of another size than the latent x 8, a second LLLite on one
 model, the 3-channel control LLLites (any-test / depth: their ComfyUI runs first), a start / end window other than the run's (the window
 logic is ControlNet's convention, not measured on LLLite).
-**Next on Anima:** (a) the Painter inpainting template end to end (it adds the turbo LoRA and img2img-style sampling: measure the graph);
-(b) LoRA on the Anima DiT (the base template's turbo LoRA: LoraLoaderModelOnly):
+**MERGED to main 2026-11-28 (714f68c, ML 5.8.39 from nuget.org; NOT deployed):** the Anima family + LLLite. The inpainting template
+(run 11: as the template wires it, turbo OFF, 512 x 512, 4 steps cfg 4) gives ComfyUI's latent to 2.2e-5 and the picture at 77.6 dB; the
+template is really txt2img with the LLLite (EmptyLatentImage, no img2img), the turbo toggle (ON by default) needs the LoRA below.
+**LoRA on branch `anima-lora` (f5383d6, ML 5.8.40-local.1; merge when 5.8.40 is on nuget.org):** UseWeightsAsync takes LoraUse steps,
+AnimaLora per file (strength x B A unmerged, DiT blocks only; the same file twice adds strengths), the run sets exactly its handle's LoRAs.
+Run 10 through KSampler 8 steps: final latent 1.0e-3 (1.0), 8.3e-4 (0.5), 3.5e-5 without; red check 0.90 / 0.66. The with-LoRA latent
+is ~30x further from ComfyUI's than the control: SETTLED by Tuvok (float64 replay of the 8 steps): the turbo trajectory
+amplifies any per-call difference ~50x (float64 itself lands 3.8e-4 from ComfyUI with the LoRA, 5.8e-6 without), the LoRA path adds
+nothing; the gap is the precise GPU kernels' fp32 error (~5x ComfyUI CPU's) amplified. Bound 1e-2 stays. Gaps seen on the way: Save Latent refused a
+video-shaped (5-D) latent (FIXED ccb4e6c: byte for byte ComfyUI's file, which also corrected the header order);
+KNOWN FLAKE (2026-11-28): Server.Tests A_node_that_throws_is_reported_with_its_message_and_the_queue_carries_on can time out (its 15 s
+wait for the good prompt's execution_success) when the suite runs slow (148 s / 198 s runs, the Server and Nodes test processes sharing
+the RX 590); 3 of 3 quiet runs (124 s) green. If it shows on a quiet machine, look at the GPU picture save under contention first. a null literal counts as a missing input in SpawnGen (ComfyUI accepts "compare_view": null). Measured 2026-11-28: ComfyUI
+validates a present null by type: accepted for STRING, custom types (IMAGECOMPARE) and even a linked type (IMAGE); refused for INT ("Failed
+to convert") and a COMBO (an exception). Low value (SpawnGen's Studio sends {} for compare_view); match it only if a real frontend sends null.
+Browser pass on main DONE (10ff22d): Painter 10/10, Painter subgraph 13/13, mask editor, template status, and the new
+drive-anima-templates (4 Anima templates without missing nodes, depth names only DA3; red-checked on the live site). ANIMA IN THE BROWSER (2026-11-28, drive-browser-anima.js): the preview graph
+(512 x 512, 4 steps er_sde cfg 4) on WebGPU gives ComfyUI's picture at 62.3 dB (desktop 62.7), ~8 s a step on the RX 590, ~3 min with
+the first-use downloads (6 GB at ~50 MB/s from circlestone-labs/Anima). DEPLOYED 2026-11-28 (Pages run 46148945676 from 155f2aa, AOT; Space published); LIVE CHECK ALL GREEN: Pages 17 / 17 examples, Space 5 / 5, 12 UI drives on each site 0 fail. The LLLite inpainting template in the
+browser too (drive-browser-anima-inpaint.js, run 11 graph, turbo off): 77.6 dB vs ComfyUI, the desktop's figure; its turbo default refuses until the LoRA merges.
+**Then on Anima:** the turbo-ON templates end to end once anima-lora merges; LLLite control-picture patches; Anima in the browser (4.2 GB DiT).
+(b, done above) LoRA on the Anima DiT (the base template's turbo LoRA: LoraLoaderModelOnly):
 ML-side, applied at load from the LoRA file (agreed with Tuvok 2026-11-28; run 10 for his gate in `_DevComms/anima-run10-turbo-lora-2026-11-28`):
 the file is PEFT lora_A / lora_B rank 32 without alpha, blocks.* (896) + llm_adapter.blocks.* (120); in ComfyUI the adapter's output is
 UNCHANGED by it (0.0 at strength 1 and 0.5) while the DiT's call moves 1.01 / 0.236: apply it to the DiT blocks only;

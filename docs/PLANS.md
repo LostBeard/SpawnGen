@@ -665,7 +665,9 @@ template's default, turbo ON (run 13: the LoRA, 8 steps, cfg 1), gives ComfyUI's
 the browser (~5.5 s a step). 5.8.40's accuracy work: calls 2.5e-6..4.4e-6, preview template 5.4e-5 / 68.3 dB, LoRA 8 steps 2.9e-4.
 **REGRESSION, LIVE ROLLED BACK (2026-11-28):** the 5.8.40 deploy (8fd0687) hangs the GPU in FLUX 3 Klein's VAE decode on WebGPU (RX 590,
 DXGI_ERROR_DEVICE_HUNG after the 16 denoise steps); A/B on the same machine: 68aefc5 (ML 5.8.39) PASS 237 s, 776e58e (5.8.40) hung at 167 s.
-Told Tuvok. The live sites are redeployed from branch deploy-rollback-5839 (68aefc5, ML 5.8.39: no Anima LoRA live; its turbo default
+CAUSE: SpawnDev.ILGPU 5.4.56, not ML (pinned A/B: ML 5.8.39 + ILGPU 5.4.56 hangs
+the same way); Data's suspect: 5.4.56 takes WebGPU WarpSize from the adapter's subgroup size, 64 on the RX 590 (gcn-4, subgroups 64/64),
+where it was 32, so ML's 32-lane shuffle paths fall back to paths never run there. Told Tuvok and Data. The live sites are redeployed from branch deploy-rollback-5839 (68aefc5, ML 5.8.39: no Anima LoRA live; its turbo default
 refuses there). Main stays on 5.8.40 (desktop fine). Redeploy main when Tuvok's fix is out and FLUX 3 Klein passes in the browser.
 **Then on Anima:** the turbo-ON templates end to end once anima-lora merges; LLLite control-picture patches; Anima in the browser (4.2 GB DiT).
 (b, done above) LoRA on the Anima DiT (the base template's turbo LoRA: LoraLoaderModelOnly):

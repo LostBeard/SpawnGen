@@ -1165,6 +1165,15 @@ public static partial class Samplers
         var (down, scale, noise) = FlowSplit(sigma, sigmaNext, eta);
         float[] xd;
         if (down == 0) xd = denoised;
+        else if (sigma >= 1)
+        {
+            // From sigma 1 the log-SNR is -infinity, so the step h is infinite and its midpoint undefined: measured with ComfyUI (run 12, shifts 3
+            // and 6), the midpoint call is at sigma 0.9999 whatever the shift, and both updates take the infinite step (-expm1(-h) = 1).
+            const double sigS = 0.9999;
+            var x2 = LinCombine(x, sigS / sigma, denoised, AlphaOf(run, sigS));
+            var denoised2 = await run.Denoise(x2, sigS);
+            xd = LinCombine(x, down / sigma, denoised2, AlphaOf(run, down));
+        }
         else
         {
             double t = LamOf(run, sigma), h = LamOf(run, down) - t, sigS = SigmaOfLam(run, t + 0.5 * h);

@@ -630,8 +630,9 @@ at 1; the other 30 call the model at 1 (`Samplers.OffsetsFirstSigma`). (2) The n
 stream (the initial noise is the seed's): ddpm, er_sde, euler_ancestral, exp_heun_2_x0_sde, lcm, res_multistep_ancestral, sa_solver (+ pece),
 seeds_2 / 3 land on ComfyUI's next input to ~1.5e-7 with it (SamplingCore). Before both, the Anima graph was 0.73 / 13.2 dB off.
 **Still open from run 9:** the Brownian-tree samplers (dpmpp_sde, dpmpp_2m_sde, dpmpp_3m_sde) match neither stream: SpawnGen's Brownian
-path is a stand-in for torchsde's tree (Apache-2.0: portable) -> port it, gate on run 9; dpmpp_2s_ancestral gives NaN from sigma 1 on a
-flow model (ComfyUI does not); the cfg_pp ancestral variants and dpm_2_ancestral are not settled by run 9's replay (needs the uncond
+path is a stand-in for torchsde's tree (Apache-2.0: portable) -> port it, gate on run 9; dpmpp_2s_ancestral's NaN from sigma 1 on a
+flow model is FIXED (run 12: ComfyUI's midpoint from sigma 1 is 0.9999 at any shift, the step taken as infinite; all three calls match);
+its cfg_pp variant calls 1, 0.5, 0.5 there (no 0.9999 midpoint: different, unsettled); the cfg_pp ancestral variants and dpm_2_ancestral are not settled by run 9's replay (needs the uncond
 estimate / a later call).
 **LLLite DONE (2026-11-28, ML 5.8.39-local.2):** `AnimaLLLiteNodes.cs`: Load Model Patch (model_patches folder, MODEL_PATCH) and Apply
 Anima LLLite (UNetOptions.AnimaLLLite, in force inside its sigma window like Deep Shrink); the Anima run loads the patch once, gives it the

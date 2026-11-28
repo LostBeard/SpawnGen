@@ -122,6 +122,39 @@ public class AnimaTests
     /// ComfyUI's first prediction; the latent it hands the model next must be ComfyUI's second call's input. Which seed's stream gives it shows which
     /// noise stream ComfyUI's sampler drew from.
     /// </summary>
+    /// <summary>
+    /// dpmpp_2s_ancestral from sigma 1 on a flow model (run 12: Fixtures/anima/twos, queue_run12.py; seed 7, sigmas 1, 0.5, 0, cfg 1, Anima at
+    /// 128 x 128, at the model's shift 3 and through ModelSamplingSD3 shift 6): replayed on ComfyUI's predictions, all three model calls get
+    /// ComfyUI's sigma and input. ComfyUI's midpoint from sigma 1 is 0.9999 at either shift.
+    /// </summary>
+    [TestCase("s3", 3.0)]
+    [TestCase("s6", 6.0)]
+    public async Task Dpmpp_2s_ancestral_from_sigma_1_on_a_flow_model_is_ComfyUIs(string tag, double shift)
+    {
+        var sampling = new ModelSampling(ModelSigmas.Flow(ModelSigmas.Sd3Shift(shift), 1), PredictionType.Const);
+        string dir = Path.Combine(Dir, "twos");
+        float[] Load(string pattern) { var b = File.ReadAllBytes(Directory.GetFiles(dir, pattern).Single()); var d = new float[b.Length / 4]; Buffer.BlockCopy(b, 0, d, 0, b.Length); return d; }
+        string p = $"{tag}_dpmpp_2s_ancestral";
+        var report = new List<string>();
+        int calls = 0;
+        Samplers.DenoiseFn model = (x, sigma) =>
+        {
+            int c = calls++;
+            float wantSigma = Load($"{p}_{c}_timestep_*.raw")[0];
+            double err = RelRms(x, Load($"{p}_{c}_input_*.raw"));
+            report.Add($"call {c}: sigma {sigma} (ComfyUI {wantSigma}), input {err:E1}");
+            Assert.That(sigma, Is.EqualTo(wantSigma).Within(1e-6), $"call {c} sigma");
+            Assert.That(err, Is.LessThan(1e-5), $"call {c} input");
+            return Task.FromResult(Load($"{p}_{c}_output_*.raw"));
+        };
+        var result = await Samplers.RunAsync("dpmpp_2s_ancestral", Load($"{p}_0_input_*.raw"), [1f, 0.5f, 0f], model, new Samplers.NoiseSource(7 + 1, 16, 16, 16), sampling: sampling);
+        // The last step (0.5 -> 0) ends on its prediction; out_*_samples is in the VAE's units (process_out), so compare in the model's.
+        double final = RelRms(result, Load($"{p}_2_output_*.raw"));
+        TestContext.Out.WriteLine($"{tag}: {string.Join("; ", report)}; result {final:E1}");
+        Assert.That(calls, Is.EqualTo(3));
+        Assert.That(final, Is.LessThan(1e-5));
+    }
+
     [Test]
     public async Task Each_noisy_samplers_second_call_is_ComfyUIs()
     {
@@ -158,8 +191,8 @@ public class AnimaTests
         }
         TestContext.Out.WriteLine(string.Join("\n", report));
         // Settled: these draw from seed + 1 and land on ComfyUI's input (~1.5e-7). Not settled here: dpm_2_ancestral (its second call is a stage
-        // before any noise), the cfg_pp variants (they need the unconditional estimate, which this replay does not give), dpmpp_2s_ancestral (NaN from
-        // sigma 1 on a flow model), and the Brownian-tree samplers dpmpp_sde / 2m_sde / 3m_sde (SpawnGen's Brownian path is a stand-in for torchsde's
+        // before any noise), the cfg_pp variants (they need the unconditional estimate, which this replay does not give), dpmpp_2s_ancestral (its second call
+        // is the midpoint, before any noise: Dpmpp_2s_ancestral_from_sigma_1_on_a_flow_model_is_ComfyUIs checks its third), and the Brownian-tree samplers dpmpp_sde / 2m_sde / 3m_sde (SpawnGen's Brownian path is a stand-in for torchsde's
         // tree and matches neither stream): docs/PLANS.md.
         string[] settled = ["ddpm", "er_sde", "euler_ancestral", "exp_heun_2_x0_sde", "lcm", "res_multistep_ancestral", "sa_solver", "sa_solver_pece", "seeds_2", "seeds_3"];
         foreach (var s in settled)

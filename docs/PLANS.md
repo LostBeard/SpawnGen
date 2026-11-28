@@ -652,7 +652,9 @@ nothing; the gap is the precise GPU kernels' fp32 error (~5x ComfyUI CPU's) ampl
 video-shaped (5-D) latent (FIXED ccb4e6c: byte for byte ComfyUI's file, which also corrected the header order);
 KNOWN FLAKE (2026-11-28): Server.Tests A_node_that_throws_is_reported_with_its_message_and_the_queue_carries_on can time out (its 15 s
 wait for the good prompt's execution_success) when the suite runs slow (148 s / 198 s runs, the Server and Nodes test processes sharing
-the RX 590); 3 of 3 quiet runs (124 s) green. If it shows on a quiet machine, look at the GPU picture save under contention first. a null literal counts as a missing input in SpawnGen (ComfyUI accepts "compare_view": null).
+the RX 590); 3 of 3 quiet runs (124 s) green. If it shows on a quiet machine, look at the GPU picture save under contention first. a null literal counts as a missing input in SpawnGen (ComfyUI accepts "compare_view": null). Measured 2026-11-28: ComfyUI
+validates a present null by type: accepted for STRING, custom types (IMAGECOMPARE) and even a linked type (IMAGE); refused for INT ("Failed
+to convert") and a COMBO (an exception). Low value (SpawnGen's Studio sends {} for compare_view); match it only if a real frontend sends null.
 Browser pass on main DONE (10ff22d): Painter 10/10, Painter subgraph 13/13, mask editor, template status, and the new
 drive-anima-templates (4 Anima templates without missing nodes, depth names only DA3; red-checked on the live site). ANIMA IN THE BROWSER (2026-11-28, drive-browser-anima.js): the preview graph
 (512 x 512, 4 steps er_sde cfg 4) on WebGPU gives ComfyUI's picture at 62.3 dB (desktop 62.7), ~8 s a step on the RX 590, ~3 min with

@@ -1,5 +1,5 @@
 // The Anima LLLite inpainting template in the BROWSER on WebGPU (2026-11-28, Lore): ComfyUI's run 11 graph (tests/.../Fixtures/anima/inpaint/
-// queue_run11.py without its dump nodes: Load Image -> Painter -> Preview Mask -> Apply Anima LLLite, turbo switch OFF, 512 x 512, 4 steps
+// queue_run11.py without its dump nodes: Load Image -> Painter -> Preview Mask -> Apply Anima LLLite, turbo switch OFF (TURBO=1: ON, run 13), 512 x 512, 4 steps
 // euler cfg 4, seed 42, Save Image and Compare Images) on "This browser", after uploading compositor-a.png and painter-lllite-rect.png with
 // the toolbar Upload. Every PNG result is saved as out/browser-inpaint-N.png for png-psnr.py against ComfyUI's anima_run11_00001_.png.
 // The weights (anima-base-v1.0, the LLLite patch, Qwen3, the VAE) download on first use; PROFILE_DIR keeps them. STUDIO_URL (default :5300).
@@ -11,6 +11,7 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 const PROFILE = process.env.PROFILE_DIR || path.join(__dirname, 'out', 'webgpu-profile');
 const OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
+const TURBO = process.env.TURBO === '1';   // the template's default: the turbo LoRA, 8 steps, cfg 1 (ComfyUI's run 13)
 const FIX = path.join(__dirname, '..', '..', 'tests', 'SpawnGen.Nodes.Tests', 'Fixtures', 'anima', 'lllite');
 
 (async () => {
@@ -56,7 +57,7 @@ const FIX = path.join(__dirname, '..', '..', 'tests', 'SpawnGen.Nodes.Tests', 'F
     '86': { class_type: 'ModelPatchLoader', inputs: { name: 'anima-lllite-inpainting-v2.safetensors' } },
     '87': { class_type: 'AnimaLLLiteApply', inputs: { model: L('85'), model_patch: L('86'), image: L('694'), mask: L('695'), strength: 1, start_percent: 0, end_percent: 1 } },
     '109': { class_type: 'LoraLoaderModelOnly', inputs: { model: L('87'), lora_name: 'anima-turbo-lora-v0.2.safetensors', strength_model: 1 } },
-    '115': { class_type: 'PrimitiveBoolean', inputs: { value: false } },
+    '115': { class_type: 'PrimitiveBoolean', inputs: { value: TURBO } },
     '107': { class_type: 'PrimitiveInt', inputs: { value: 4 } },
     '108': { class_type: 'PrimitiveInt', inputs: { value: 8 } },
     '112': { class_type: 'PrimitiveFloat', inputs: { value: 4 } },
@@ -67,7 +68,7 @@ const FIX = path.join(__dirname, '..', '..', 'tests', 'SpawnGen.Nodes.Tests', 'F
     '106': { class_type: 'KSampler', inputs: { model: L('110'), positive: L('84'), negative: L('82'), latent_image: L('81'), seed: 42, steps: L('111'), cfg: L('113'),
       sampler_name: 'euler', scheduler: 'simple', denoise: 1 } },
     '105': { class_type: 'VAEDecode', inputs: { samples: L('106'), vae: L('79') } },
-    '46': { class_type: 'SaveImage', inputs: { images: L('105'), filename_prefix: 'anima_run11' } },
+    '46': { class_type: 'SaveImage', inputs: { images: L('105'), filename_prefix: TURBO ? 'anima_run13' : 'anima_run11' } },
     '77': { class_type: 'ImageCompare', inputs: { compare_view: {}, image_a: L('91'), image_b: L('46') } },
   };
   const promptPath = path.join(OUT, 'anima-inpaint-prompt.json');
@@ -91,7 +92,7 @@ const FIX = path.join(__dirname, '..', '..', 'tests', 'SpawnGen.Nodes.Tests', 'F
     let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(s);
   })));
-  all.forEach((b, i) => fs.writeFileSync(path.join(OUT, `browser-inpaint-${i}.png`), Buffer.from(b, 'base64')));
+  all.forEach((b, i) => fs.writeFileSync(path.join(OUT, `browser-inpaint${TURBO ? '-turbo' : ''}-${i}.png`), Buffer.from(b, 'base64')));
   console.log(`pictures: ${all.length} (out/browser-inpaint-N.png)`);
   if (!all.length) problems.push('no picture came back');
   console.log('errors:', problems.length ? problems.join('\n') : 'none');

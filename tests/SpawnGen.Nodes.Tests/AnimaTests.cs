@@ -320,15 +320,15 @@ public class AnimaTests
 
     /// <summary>
     /// The image_anima_lllite_image_inpainting template graph as the template wires it (Load Image -> Painter -> Preview Mask -> Apply Anima LLLite;
-    /// the If/Else switches on its turbo toggle, OFF: the base branch, so the lazy switch never runs Load LoRA; Compare Images at the end), its
-    /// 1024 x 1024 and 30 steps cut to 512 x 512 and 4, as ComfyUI ran it (run 11, Fixtures/anima/inpaint, queue_run11.py): the final latent
-    /// and the picture.
+    /// the If/Else switches on its turbo toggle; Compare Images at the end) at 512 x 512, as ComfyUI ran it: turbo OFF (run 11, Fixtures/anima/inpaint:
+    /// the base branch, 30 steps cut to 4, cfg 4; the lazy switch never runs Load LoRA) and turbo ON, the template's default (run 13,
+    /// Fixtures/anima/inpaint_turbo: the turbo LoRA, 8 steps, cfg 1). The final latent and the picture.
     /// </summary>
-    [Test, Explicit(NeedsLLLite)]
-    public async Task The_LLLite_inpainting_template_graph_matches_ComfyUI()
+    [TestCase(false, "inpaint", "anima_run11"), TestCase(true, "inpaint_turbo", "anima_run13"), Explicit(NeedsLLLite)]
+    public async Task The_LLLite_inpainting_template_graph_matches_ComfyUI(bool turbo, string fixtures, string prefix)
     {
         var root = Root();
-        string dir = Path.Combine(Dir, "inpaint"), lllite = Path.Combine(Dir, "lllite");
+        string dir = Path.Combine(Dir, fixtures), lllite = Path.Combine(Dir, "lllite");
         CheckpointCatalog.ScanLoraFiles(root!);   // the template lists the turbo LoRA (its branch is not taken)
         var outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "anima_out", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(outDir);
@@ -355,7 +355,7 @@ public class AnimaTests
             g.Add("87", "AnimaLLLiteApply", ("model", L("85")), ("model_patch", L("86")), ("image", L("694")), ("mask", L("695")),
                 ("strength", 1.0), ("start_percent", 0.0), ("end_percent", 1.0));
             g.Add("109", "LoraLoaderModelOnly", ("model", L("87")), ("lora_name", "anima-turbo-lora-v0.2.safetensors"), ("strength_model", 1.0));
-            g.Add("115", "PrimitiveBoolean", ("value", false));
+            g.Add("115", "PrimitiveBoolean", ("value", turbo));
             g.Add("107", "PrimitiveInt", ("value", 4L));
             g.Add("108", "PrimitiveInt", ("value", 8L));
             g.Add("112", "PrimitiveFloat", ("value", 4.0));
@@ -366,18 +366,18 @@ public class AnimaTests
             g.Add("106", "KSampler", ("model", L("110")), ("positive", L("84")), ("negative", L("82")), ("latent_image", L("81")), ("seed", 42L),
                 ("steps", L("111")), ("cfg", L("113")), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 1.0));
             g.Add("105", "VAEDecode", ("samples", L("106")), ("vae", L("79")));
-            g.Add("46", "SaveImage", ("images", L("105")), ("filename_prefix", "anima_run11"));
+            g.Add("46", "SaveImage", ("images", L("105")), ("filename_prefix", prefix));
             g.Add("77", "ImageCompare", ("compare_view", new DictValue()), ("image_a", L("91")), ("image_b", L("46")));   // ComfyUI refuses it missing too
             var capture = new Capture();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await executor.ExecuteAsync(g, null, capture);
             var seconds = clock.Elapsed.TotalSeconds;
-            Assert.That(capture.Outputs.ContainsKey("109"), Is.False, "the lazy switch ran Load LoRA on the branch it did not take");
+            Assert.That(capture.Outputs.ContainsKey("109"), Is.EqualTo(turbo), "the lazy switch runs Load LoRA only when the turbo branch is taken");
             var latent = (LatentBatch)capture.Outputs["106"].Values[0]!;
             float[] R(string pattern) { var b = File.ReadAllBytes(Directory.GetFiles(dir, pattern).Single()); var d = new float[b.Length / 4]; Buffer.BlockCopy(b, 0, d, 0, b.Length); return d; }
             double latentErr = RelRms(latent.Data, R("out_samples_*.raw"));
-            var ours = PngReader.Decode(File.ReadAllBytes(Directory.GetFiles(outDir, "anima_run11_*.png").Single()));
-            var theirs = PngReader.Decode(File.ReadAllBytes(Directory.GetFiles(dir, "anima_run11_*.png").Single()));
+            var ours = PngReader.Decode(File.ReadAllBytes(Directory.GetFiles(outDir, prefix + "_*.png").Single()));
+            var theirs = PngReader.Decode(File.ReadAllBytes(Directory.GetFiles(dir, prefix + "_*.png").Single()));
             double mse = 0;
             for (int i = 0; i < ours.Data.Length; i++) { double d = ours.Data[i] - theirs.Data[i]; mse += d * d; }
             double psnr = 10 * Math.Log10(ours.Data.Length / mse);

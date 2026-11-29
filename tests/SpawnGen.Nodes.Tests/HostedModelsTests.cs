@@ -24,7 +24,7 @@ public class HostedModelsTests
             new("hosted_test_vae.safetensors", "Org/vae-repo", "vae/hosted_test_vae.safetensors", "vae"),
             new("hosted_test_ckpt.safetensors", "Org/ckpt-repo", "hosted_test_ckpt.safetensors", "checkpoints"),
             new("hosted_test_lora.safetensors", "Org/lora-repo", "loras/hosted_test_lora.safetensors", "loras"),
-            new("hosted_test_other.safetensors", "Org/x", "x.safetensors", "geometry_estimation"),
+            new("hosted_test_other.safetensors", "Org/x", "x.safetensors", "audio_encoders"),
         ]);
         Assert.That(listed, Is.EqualTo(5), "a folder no loader here reads is skipped");
         Assert.That(ModelFolders.Names(ModelFolders.DiffusionModels), Does.Contain("hosted_test_dit.safetensors"));

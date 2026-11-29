@@ -698,6 +698,12 @@ NO mono sky overwrite; sky threshold 0.3; sky_mask grey = the raw sky, colored =
 sky depth to the non-sky 0.99 quantile; v2_style's 1% / 99% bounds come from a RANDOM sample in ComfyUI (two renders of one depth differ by
 up to 6.9e-4), so v2 renders match to ~1e-4, not exactly. ML 5.8.45: Da3Mono.LoadAsync / EstimateAsync (depth, sky at the picture's size) /
 RenderV2Async / RenderMinMaxAsync (skyClip) / RenderSkyMask.
+**DA3 nodes DONE (2026-11-29, ML 5.8.45):** `Da3Nodes.cs`: Load Depth Anything 3 (geometry_estimation folder), Run Depth Anything 3
+(mono, upper_bound_resize; DA3_GEOMETRY holds depth / sky on the device, freed with the cache), Render Depth Anything 3 (depth / depth_colored
+with v2_style or min_max and the sky clip, sky_mask grey / colored; v2_style ALWAYS leaves the sky out; raw, confidence, multiview,
+lower_bound_resize, batches refused). Da3Tests against runs 17 / 18 / 19 on the RX 590: depth 7.9e-7 / 1.3e-6, every render within ComfyUI's
+own sampling noise. On the way: ImageScale bilinear computed its source coordinate in double; torch does it in float32: now bit-exact
+(0 of 705,600 differ; the old form flipped 47 of DA3's 8-bit input values). Next: the depth LLLite template end to end, the browser drive.
 **3-channel LLLite (any control) IN PROGRESS (2026-11-29):** ComfyUI run 16 (`_DevComms/anima-run16-any-control-2026-11-29`, fixtures
 Fixtures/anima/anycontrol: the template graph, Canny -> invert -> Apply Anima LLLite any-test-like-v2 with no mask, 512 x 512, turbo off,
 4 steps cfg 4 seed 42; the control picture is exactly 0 / 255). Waits on ML 5.8.45's AnimaKernels.ControlPicture (IMAGE [H, W, 3] in

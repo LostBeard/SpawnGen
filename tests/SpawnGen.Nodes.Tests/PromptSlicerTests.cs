@@ -150,6 +150,29 @@ public class PromptSlicerTests
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>
+    /// A hosted file's content id (ML 5.8.44): downloaded through the desktop source into a fresh cache, it is the sha256 of the bytes OpenAsync
+    /// returned. Needs the network (distilgpt2's config.json from Hugging Face, a few hundred bytes).
+    /// </summary>
+    [Test, Explicit("Downloads a small file from Hugging Face.")]
+    public async Task A_downloaded_files_content_id_is_the_sha256_of_its_bytes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "spawngen-hosted-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var source = new SpawnGen.Nodes.ML.DesktopModelSource(root, new Dictionary<string, string>());
+            byte[] bytes;
+            await using (var s = await source.OpenAsync("distilbert/distilgpt2", "config.json"))
+            using (var ms = new MemoryStream()) { await s.CopyToAsync(ms); bytes = ms.ToArray(); }
+            string want = "sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+            var id = await source.GetContentIdAsync("distilbert/distilgpt2", "config.json");
+            TestContext.Out.WriteLine($"{bytes.Length} bytes; content id {id}");
+            Assert.That(id, Is.EqualTo(want));
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
     [Test]
     public void Provided_outputs_for_a_node_not_in_the_prompt_are_refused()
     {

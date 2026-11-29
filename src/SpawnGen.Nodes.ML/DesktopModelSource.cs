@@ -40,12 +40,14 @@ public sealed class DesktopModelSource : IModelSource
     /// <summary>
     /// What the bytes <see cref="OpenAsync"/> returns are, as "sha256:&lt;64 hex&gt;", for keying a result by the weights it came from (SpawnDev.Hive's
     /// cross-peer cache: ModelIdentity). A file in the models folder is hashed once and remembered by its path, size and modification time
-    /// (a changed file hashes again). A downloaded (hosted) file answers null until the library's source can name its Hugging Face sha256:
-    /// whoever keys by content must then not share.
+    /// (a changed file hashes again); a downloaded (hosted) one answers what the library recorded for its cached copy, or null: whoever keys by
+    /// content must then not share.
     /// </summary>
     public async Task<string?> GetContentIdAsync(string repoId, string filePath, CancellationToken cancellationToken = default)
     {
-        if (!ReferenceEquals(For(repoId), _local)) return null;
+        // A downloaded file: the id the library recorded for the cached copy (ML 5.8.44: the host's sha256 for the bytes it served), null when
+        // nothing proves the copy's bytes (a copy cached before that); ask after OpenAsync, as a branch can move before it.
+        if (!ReferenceEquals(For(repoId), _local)) return await Remote.GetContentIdAsync(repoId, filePath, cancellationToken);
         var path = Path.GetFullPath(Path.Combine(_root, _localRepos[repoId], filePath));
         if (!File.Exists(path)) return null;
         var info = new FileInfo(path);

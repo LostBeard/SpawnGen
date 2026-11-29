@@ -53,4 +53,11 @@ public sealed class StreamingModelSource(HubModelSource hub) : IModelSource
 
     public Task<byte[]> FetchBytesAsync(string repoId, string filePath, CancellationToken cancellationToken = default) =>
         hub.FetchBytesAsync(repoId, filePath, cancellationToken);
+
+    /// <summary>
+    /// "sha256:..." of the bytes a cached file holds, as the hub recorded it (SpawnDev.Hive's cross-peer cache keys results by content), or null:
+    /// a file streamed without a cached copy, or one cached before the hub recorded ids. Ask after OpenAsync.
+    /// </summary>
+    public Task<string?> GetContentIdAsync(string repoId, string filePath, CancellationToken cancellationToken = default) =>
+        hub.GetContentIdAsync(repoId, filePath, cancellationToken);
 }

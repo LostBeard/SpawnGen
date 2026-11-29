@@ -216,18 +216,28 @@ internal sealed class AnimaDiffusionModel(MlRuntime runtime, string name, string
         if (image.Channels < 3) throw new ArgumentException($"Apply Anima LLLite takes an RGB picture; this one has {image.Channels} channel(s).");
         int plane = H * W;
         var pixels = await image.ToDeviceAsync(acc);
-        using var chw = acc.Allocate1D<float>((long)image.Channels * plane);
-        _kernels!.Transpose(pixels.SubView(0, (long)plane * image.Channels), chw.View, plane, image.Channels);   // [H*W, C] -> [C, H*W]; the first picture of a batch
         if (patch.Channels == 4)
         {
             var mask = use.Mask ?? throw new NotSupportedException($"'{use.Patch.Name}' is an inpainting LLLite: connect a mask (1 = repaint), as the Painter template does.");
             if (mask.Height != H || mask.Width != W) throw new NotSupportedException($"Apply Anima LLLite: the mask is {mask.Width} x {mask.Height}; the picture is {W} x {H}. Give both the same size.");
+            using var chw = acc.Allocate1D<float>((long)image.Channels * plane);
+            _kernels!.Transpose(pixels.SubView(0, (long)plane * image.Channels), chw.View, plane, image.Channels);   // [H*W, C] -> [C, H*W]; the first picture of a batch
             var maskView = await mask.ToDeviceAsync(acc);
             using var picture = acc.Allocate1D<float>(4L * plane);
             new AnimaKernels(acc).InpaintPicture(chw.View.SubView(0, 3L * plane), maskView.SubView(0, plane), picture.View, H, W);
             await net.SetPictureAsync(picture.View, H, W);
         }
-        else throw new NotSupportedException($"'{use.Patch.Name}' takes a {patch.Channels}-channel picture: SpawnGen runs the 4-channel inpainting LLLite so far (the control-picture ones are next, with their ComfyUI runs).");
+        else if (patch.Channels == 3)
+        {
+            // A control-picture LLLite (any-test-like-v2: the any-control template, Canny + invert): the IMAGE straight to [3, H, W] in [-1, 1]
+            // (the library's ControlPicture; measured against ComfyUI run 16). A mask with it is refused: what ComfyUI does then is not measured.
+            if (use.Mask is not null) throw new NotSupportedException($"'{use.Patch.Name}' is a control-picture LLLite; it takes no mask (how ComfyUI uses one with it is not measured).");
+            if (image.Channels != 3) throw new NotSupportedException($"Apply Anima LLLite: a control-picture LLLite takes an RGB picture; this one has {image.Channels} channels.");
+            using var picture = acc.Allocate1D<float>(3L * plane);
+            new AnimaKernels(acc).ControlPicture(pixels.SubView(0, 3L * plane), picture.View, H, W);
+            await net.SetPictureAsync(picture.View, H, W);
+        }
+        else throw new NotSupportedException($"'{use.Patch.Name}' takes a {patch.Channels}-channel picture; SpawnGen runs the 3-channel (control) and 4-channel (inpainting) LLLites.");
         await acc.SynchronizeAsync();
         _pictureKey[net] = key;
         return net;

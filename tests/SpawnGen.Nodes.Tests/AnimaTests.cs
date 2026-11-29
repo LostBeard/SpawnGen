@@ -642,6 +642,106 @@ public class AnimaTests
         Assert.That(err, Is.LessThan(1e-3));
     }
 
+    const string NeedsAnyControl = "Needs SPAWNGEN_MODELS_ROOT with diffusion_models/anima-base-v1.0.safetensors, model_patches/anima-lllite-any-test-like-v2.safetensors and a GPU.";
+
+    /// <summary>
+    /// The image_anima_lllite_any_control_to_image template graph as the template wires it (Load Image -> Canny 0.17 / 0.45 -> Image Invert -> Preview
+    /// Image -> Resize Image/Mask "scale total pixels" -> Get Image Size -> Apply Anima LLLite with the 3-channel any-test-like-v2 and no mask, the
+    /// latent the picture's size), turbo off, at 0.25 megapixels (the template's 1), 4 steps cfg 4 seed 42, as ComfyUI ran it (run 16,
+    /// Fixtures/anima/anycontrol): the control picture, the final latent and the picture.
+    /// </summary>
+    [Test, Explicit(NeedsAnyControl)]
+    public async Task The_LLLite_any_control_template_graph_matches_ComfyUI()
+    {
+        var root = Root();
+        string dir = Path.Combine(Dir, "anycontrol"), lllite = Path.Combine(Dir, "lllite");
+        var outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "anima_out", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outDir);
+        var store = new MemoryInputStore();
+        await store.SaveAsync("compositor-a.png", File.ReadAllBytes(Path.Combine(lllite, "compositor-a.png")));
+        var saved = InputFiles.Store;
+        InputFiles.Store = store;
+        try
+        {
+            using var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders));
+            var executor = new PromptExecutor(Registry(), new Services(runtime, new OutputOptions { Directory = outDir, TempDirectory = outDir }));
+            var g = new PromptGraph();
+            PromptInput L(string id, int slot = 0) => PromptInput.Link(id, slot);
+            g.Add("91", "LoadImage", ("image", "compositor-a.png"));
+            g.Add("90", "Canny", ("image", L("91")), ("low_threshold", 0.17), ("high_threshold", 0.45));
+            g.Add("93", "ImageInvert", ("image", L("90")));
+            g.Add("92", "PreviewImage", ("images", L("93")));
+            g.Add("75", "ResizeImageMaskNode", ("input", L("92")), ("resize_type", "scale total pixels"), ("resize_type.megapixels", 0.25), ("scale_method", "lanczos"));
+            g.Add("76", "GetImageSize", ("image", L("75")));
+            g.Add("78", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+            g.Add("79", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
+            g.Add("81", "EmptyLatentImage", ("width", L("76")), ("height", L("76", 1)), ("batch_size", 1L));
+            g.Add("82", "CLIPTextEncode", ("clip", L("78")), ("text", "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia"));
+            g.Add("84", "CLIPTextEncode", ("clip", L("78")), ("text", "a girl with red eyes, anime"));
+            g.Add("85", "UNETLoader", ("unet_name", "anima-base-v1.0.safetensors"), ("weight_dtype", "default"));
+            g.Add("86", "ModelPatchLoader", ("name", "anima-lllite-any-test-like-v2.safetensors"));
+            g.Add("87", "AnimaLLLiteApply", ("model", L("85")), ("model_patch", L("86")), ("image", L("75")), ("strength", 1.0), ("start_percent", 0.0), ("end_percent", 1.0));
+            g.Add("106", "KSampler", ("model", L("87")), ("positive", L("84")), ("negative", L("82")), ("latent_image", L("81")), ("seed", 42L), ("steps", 4L),
+                ("cfg", 4.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 1.0));
+            g.Add("105", "VAEDecode", ("samples", L("106")), ("vae", L("79")));
+            g.Add("46", "SaveImage", ("images", L("105")), ("filename_prefix", "anima_run16"));
+            g.Add("95", "SaveImage", ("images", L("75")), ("filename_prefix", "anima_run16_control"));
+            var capture = new Capture();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await executor.ExecuteAsync(g, null, capture);
+            double PsnrOf(string prefix)
+            {
+                var ours = PngReader.Decode(File.ReadAllBytes(Directory.GetFiles(outDir, prefix + "_0*.png").Single()));
+                var theirs = PngReader.Decode(File.ReadAllBytes(Directory.GetFiles(dir, prefix + "_0*.png").Single()));
+                double mse = 0;
+                for (int i = 0; i < ours.Data.Length; i++) { double d = ours.Data[i] - theirs.Data[i]; mse += d * d; }
+                return mse == 0 ? double.PositiveInfinity : 10 * Math.Log10(ours.Data.Length / mse);
+            }
+            double control = PsnrOf("anima_run16_control");
+            // Each of ComfyUI's four model calls (run 16b, Fixtures/anima/anycontrol/calls: the same graph with every call dumped) replayed on
+            // its own input through this graph's patched model and conditionings, both cfg rows (row 0 is the negative): the patch is ComfyUI's
+            // per call. The final latent then drifts to ~3e-3 because cfg 4's 4 C - 3 U cancels hard under this control (C and U 0.8 apart at
+            // the first call) and the trajectory carries the per-call float differences, not because a call is wrong.
+            var model = (ModelHandle)capture.Outputs["87"].Values[0]!;
+            var pos = ((Conditioning)capture.Outputs["84"].Values[0]!).Entries[0];
+            var neg = ((Conditioning)capture.Outputs["82"].Values[0]!).Entries[0];
+            string calls = Path.Combine(dir, "calls");
+            float[] R(string pat) { var bb = File.ReadAllBytes(Directory.GetFiles(calls, pat).Single()); var dd = new float[bb.Length / 4]; Buffer.BlockCopy(bb, 0, dd, 0, bb.Length); return dd; }
+            var perCall = new List<string>();
+            double worstCall = 0;
+            using (var urun = model.Model.BeginRun(runtime.Accelerator))
+                for (int call = 0; call < 4; call++)
+                {
+                    var xin = R($"call_{call}_input_*.raw"); var xout = R($"call_{call}_output_*.raw"); float sg = R($"call_{call}_timestep_*.raw")[0];
+                    int n = xin.Length / 2;
+                    var x0 = xin[..n];
+                    var opts = (model.Patches.UNet ?? UNetOptions.None).At(sg);
+                    foreach (var (name, e, row) in new[] { ("neg", neg, 0), ("pos", pos, 1) })
+                    {
+                        var v = await urun.PredictAsync(x0, 64, 64, sg, e, null, opts, null, CancellationToken.None);
+                        var den = x0.Select((xi, i) => xi - sg * v[i]).ToArray();
+                        double err = RelRms(den, xout[(row * n)..((row + 1) * n)]);
+                        worstCall = Math.Max(worstCall, err);
+                        perCall.Add($"{call}{name[0]} {err:E1}");
+                    }
+                }
+            TestContext.Out.WriteLine("calls vs ComfyUI's: " + string.Join(", ", perCall));
+            Assert.That(worstCall, Is.LessThan(1e-4), "each model call is ComfyUI's");
+            var latent = (LatentBatch)capture.Outputs["106"].Values[0]!;
+            await latent.ToHostAsync();
+            var b = File.ReadAllBytes(Directory.GetFiles(dir, "out_samples_*.raw").Single());
+            var theirsLatent = new float[b.Length / 4];
+            Buffer.BlockCopy(b, 0, theirsLatent, 0, b.Length);
+            double latentErr = RelRms(latent.Data, theirsLatent);
+            double picture = PsnrOf("anima_run16");
+            TestContext.Out.WriteLine($"{runtime.Accelerator.Name}: {clock.Elapsed.TotalSeconds:F1} s; control picture {control:F1} dB; final latent {latentErr:E2} relative RMS vs ComfyUI's; picture {picture:F1} dB");
+            Assert.That(control, Is.GreaterThan(60), "the control picture (Canny, invert, resize) is ComfyUI's");
+            Assert.That(latentErr, Is.LessThan(1e-2));
+            Assert.That(picture, Is.GreaterThan(35));
+        }
+        finally { InputFiles.Store = saved; }
+    }
+
     /// <summary>The preview template graph (its 1024 x 1024 and 30 steps cut to 512 x 512 and 4) as ComfyUI ran it: the final latent and the picture.</summary>
     [Test, Explicit(Needs)]
     public async Task The_template_graph_matches_ComfyUI()

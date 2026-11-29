@@ -690,6 +690,10 @@ Fixtures/anima/anycontrol: the template graph, Canny -> invert -> Apply Anima LL
 4 steps cfg 4 seed 42; the control picture is exactly 0 / 255). Waits on ML 5.8.45's AnimaKernels.ControlPicture (IMAGE [H, W, 3] in
 [0, 1] -> [3, H, W] in [-1, 1], asked of Tuvok; he gates it on run 16). Then: AnimaModels' LLLiteAsync takes Channels == 3 through it (no
 mask), a test of the template graph against run 16, the browser drive.
+**DONE on ML 5.8.44 (2026-11-29):** AnimaModels takes Channels == 3 through ControlPicture (no mask; a mask is refused as unmeasured). The
+template graph against run 16 on the RX 590: control picture bit-exact, each of ComfyUI's four calls (both cfg rows, run 16b) 1.2e-6 ..
+1.2e-5 (red check without the LLLite: 0.04 .. 1.1); the final latent drifts to 3.2e-3 / 43.2 dB because cfg 4's 4 C - 3 U cancels hard under
+this control (C, U 0.8 apart at call 0), the per-call differences carried by the trajectory. Browser drive: with the next deploy.
 (b, done above) LoRA on the Anima DiT (the base template's turbo LoRA: LoraLoaderModelOnly):
 ML-side, applied at load from the LoRA file (agreed with Tuvok 2026-11-28; run 10 for his gate in `_DevComms/anima-run10-turbo-lora-2026-11-28`):
 the file is PEFT lora_A / lora_B rank 32 without alpha, blocks.* (896) + llm_adapter.blocks.* (120); in ComfyUI the adapter's output is
@@ -968,7 +972,8 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    it; query again after OpenAsync since `main` can move). Until then hosted files return null, so nothing hosted is shared.
    ML side DONE (Tuvok, ML master 1b26f486, ships in 5.8.44): IModelSource.GetContentIdAsync, "sha256:<hex>" of the exact bytes OpenAsync
    returns or null (copies cached before it answer null until re-downloaded). On 5.8.44: DesktopModelSource asks `Remote.GetContentIdAsync`
-   for hosted files (after the open), StreamingModelSource the hub's; then ForSharingAsync covers hosted models too. Left after that: parallel remote
+   for hosted files (after the open), StreamingModelSource the hub's; then ForSharingAsync covers hosted models too. DONE (5.8.44): DesktopModelSource
+   and StreamingModelSource forward GetContentIdAsync; a downloaded file's id is the sha256 of its bytes (network test, red-checked). Left after that: parallel remote
    slices (only across devices, after Seven's M4 wire). Concurrency stays out of scope (local branches stay sequential: one big model at a time on 8 GB, shared stateful models).
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor

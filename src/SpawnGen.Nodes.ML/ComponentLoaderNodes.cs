@@ -85,6 +85,14 @@ public static class ModelFolders
         lock (Gate) return [.. Files[kind].Keys];
     }
 
+    /// <summary>Every kind that lists <paramref name="name"/>, with where it opens from (a name can be listed under more than one kind).</summary>
+    public static IEnumerable<(string Kind, string Repo, string File)> Resolve(string name)
+    {
+        lock (Gate)
+            return [.. Files.Where(k => k.Value.ContainsKey(name)).OrderBy(k => k.Key, StringComparer.Ordinal)
+                .Select(k => (k.Key, k.Value[name].Repo, k.Value[name].File))];
+    }
+
     /// <summary>Where a listed file is opened from: its folder's repo id and its path there.</summary>
     public static (string Repo, string File) Locate(string kind, string name)
     {

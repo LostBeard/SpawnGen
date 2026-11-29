@@ -64,6 +64,48 @@ public class PromptSlicerTests
         Assert.That(remote.Executed.Order(), Is.EqualTo(new[] { "blur", "inv", "pic" }));
     }
 
+    /// <summary>The cross-peer content key: the same work keys the same whatever the node ids; any value, upstream change, model identity, backend or run setting changes it.</summary>
+    [Test]
+    public void The_content_key_follows_the_work_not_the_node_ids()
+    {
+        var executor = new PromptExecutor(Registry());
+        string K(PromptGraph g, string id, string backend = "webgpu", Func<PromptNode, string?>? identity = null, IReadOnlyDictionary<string, string>? settings = null) =>
+            executor.ContentKey(g, id, backend, identity, settings)!;
+        var g = Whole();
+        string key = K(g, "inv");
+        Assert.That(key, Has.Length.EqualTo(64));
+        Assert.That(K(Whole(), "inv"), Is.EqualTo(key), "deterministic");
+
+        // The same work under other node ids (another peer's prompt) keys the same.
+        var renamed = new PromptGraph();
+        renamed.Add("10", "EmptyImage", ("width", 24L), ("height", 16L), ("batch_size", 1L), ("color", 0x3366CCL));
+        renamed.Add("11", "ImageBlur", ("image", PromptInput.Link("10")), ("sigma", 1.7), ("blur_radius", 3L));
+        renamed.Add("12", "ImageInvert", ("image", PromptInput.Link("11")));
+        Assert.That(K(renamed, "12"), Is.EqualTo(key), "ids and input order do not matter");
+        // An int given as a float is the same value once coerced, as the cache's own signature treats it.
+        renamed.Nodes["11"].Inputs["blur_radius"] = PromptInput.Value(3.0);
+        Assert.That(K(renamed, "12"), Is.EqualTo(key));
+
+        var changed = Whole();
+        changed.Nodes["pic"].Inputs["color"] = PromptInput.Value(0x3366CDL);
+        Assert.That(K(changed, "inv"), Is.Not.EqualTo(key), "an upstream value changes it");
+        Assert.That(K(changed, "side"), Is.EqualTo(K(Whole(), "side")), "a node that does not read the change keeps its key");
+        Assert.That(K(g, "inv", backend: "cuda"), Is.Not.EqualTo(key), "the backend is part of it");
+        Assert.That(K(g, "inv", identity: n => n.ClassType == "EmptyImage" ? "file=a" : null), Is.Not.EqualTo(key), "a node's resolved identity is part of it");
+        Assert.That(K(g, "inv", settings: new Dictionary<string, string> { [RunSettings.Ltx2ComfyFp8Lora] = "true" }), Is.Not.EqualTo(key), "run settings are part of it");
+    }
+
+    /// <summary>A model name resolves to where the file opens from, so peers that map one name to different files get different keys.</summary>
+    [Test]
+    public void A_model_name_keys_by_the_file_it_resolves_to()
+    {
+        string name = "slicer-test-" + Guid.NewGuid().ToString("N") + ".safetensors";
+        var node = new PromptGraph().Add("u", "UNETLoader", ("unet_name", name), ("weight_dtype", "default"));
+        Assert.That(SpawnGen.Nodes.ML.ModelIdentity.Of(node), Is.Null, "an unknown name adds nothing");
+        SpawnGen.Nodes.ML.ModelFolders.AddHosted(SpawnGen.Nodes.ML.ModelFolders.DiffusionModels, name, "some-org/some-repo", "split/" + name);
+        Assert.That(SpawnGen.Nodes.ML.ModelIdentity.Of(node), Is.EqualTo($"unet_name=diffusion_models:some-org/some-repo/split/{name}"));
+    }
+
     [Test]
     public void Provided_outputs_for_a_node_not_in_the_prompt_are_refused()
     {

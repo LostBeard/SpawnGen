@@ -391,7 +391,7 @@ public sealed class PromptExecutor
             return false;
         }
 
-        static bool AlwaysRuns(PromptNode node, NodeSchema schema) =>
+        internal static bool AlwaysRuns(PromptNode node, NodeSchema schema) =>
             schema.AlwaysExecute || schema.CacheWhen is { } input && !(node.Inputs.TryGetValue(input, out var given) && given.Literal is true);
 
         /// <summary>
@@ -465,7 +465,7 @@ public sealed class PromptExecutor
             return result;
         }
 
-        static object Coerce(RegisteredNode registered, string name, object literal)
+        internal static object Coerce(RegisteredNode registered, string name, object literal)
         {
             var clr = registered.InputClrType(name);
             return clr is not null && ValueCoercion.TryCoerce(literal, clr, out var typed) ? typed! : literal;
@@ -495,6 +495,62 @@ public sealed class PromptExecutor
             sig.Append(')');
             return _signatures[id] = sig.ToString();
         }
+    }
+
+    /// <summary>
+    /// A key for <paramref name="nodeId"/>'s result that another executor or device computes the same for the same work (SpawnDev.Hive's
+    /// cross-peer cache, docs/PLANS.md): SHA-256 over the node's type, its values (coerced as the cache's signature does) and its upstream keys,
+    /// never the node ids, so a renumbered prompt keys the same. <paramref name="identity"/> adds what a node's values do not say: which file a
+    /// model name resolves to here (two peers can map one name to different files); <paramref name="backend"/> is mixed in at the root, since
+    /// a result is only bit-exact on one backend (CUDA, OpenCL and WebGPU differ around 1e-6, and some graphs amplify that). The seed is a value
+    /// like any other: a prompt as queued has it resolved. Null when the result cannot be shared: the node or one upstream always runs (marked to
+    /// always execute, or its cache switch off), or holds a value with no text form. Output nodes are keyed like any other, as they are cached.
+    /// </summary>
+    public string? ContentKey(PromptGraph graph, string nodeId, string backend, Func<PromptNode, string?>? identity = null,
+        IReadOnlyDictionary<string, string>? settings = null)
+    {
+        var memo = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        string? Key(string id)
+        {
+            if (memo.TryGetValue(id, out var known)) return known;
+            if (!visiting.Add(id)) throw new InvalidOperationException($"Node {id} is part of a cycle.");
+            if (!graph.Nodes.TryGetValue(id, out var node)) throw new ArgumentException($"Node {id} is not in the prompt.", nameof(nodeId));
+            if (!_registry.TryGet(node.ClassType, out var registered)) throw new InvalidOperationException($"Unknown node type '{node.ClassType}'.");
+            string? key = null;
+            if (!Run.AlwaysRuns(node, registered.Schema))
+            {
+                var sig = new System.Text.StringBuilder(registered.Schema.Id).Append('(');
+                bool shareable = true;
+                foreach (var (name, input) in node.Inputs.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    if (registered.Schema.FindInput(name) is null && !registered.Schema.AcceptAllInputs) continue;
+                    if (input.IsLink)
+                    {
+                        if (Key(input.NodeId!) is not { } up) { shareable = false; break; }
+                        sig.Append(name).Append("=@").Append(up).Append(':').Append(input.OutputIndex).Append(';');
+                    }
+                    else if (input.Literal is { } literal)
+                    {
+                        var text = Canonical(Run.Coerce(registered, name, literal));
+                        if (text.StartsWith('o')) { shareable = false; break; }   // known only by identity in this process
+                        sig.Append(name).Append('=').Append(text).Append(';');
+                    }
+                }
+                if (shareable)
+                {
+                    if (identity?.Invoke(node) is { Length: > 0 } extra) sig.Append('!').Append(extra.Length).Append(':').Append(extra);
+                    if (RunSettings.Canonical(settings) is { Length: > 0 } s) sig.Append('|').Append(s);
+                    sig.Append(')');
+                    key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sig.ToString())));
+                }
+            }
+            visiting.Remove(id);
+            return memo[id] = key;
+        }
+        return Key(nodeId) is { } k
+            ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{backend.Length}:{backend}|{k}")))
+            : null;
     }
 
     /// <summary>A value with no text form of its own (a picture handed to an added node): known by identity, so two different ones never share a cache entry.</summary>

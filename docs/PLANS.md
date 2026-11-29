@@ -942,7 +942,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    runtime, 0 of 65536 bytes differ; red check seed 43: 59863 differ); (2) the sliced run on a second local executor gives the same bytes as the whole prompt (PASSED 2026-11-29: `PromptSlicer.Upstream` +
    `ExecutionOptions.ProvidedOutputs`; an Anima KSampler slice, 6 nodes / 888 chars of JSON, on a fresh runtime, spliced back: 0 of 196608 picture
    values differ and the spliced run executes only vae, dec, out; PromptSlicerTests in the suite; red-checked); (3) Seven's
-   M4 remote run. Concurrency stays out of scope (local branches stay sequential: one big model at a time on 8 GB, shared stateful models).
+   M4 remote run.
+   **Cross-peer cache key DONE (2026-11-29):** `PromptExecutor.ContentKey(graph, nodeId, backend, identity, settings)`: SHA-256 over the
+   node type, its coerced values and its upstream keys (never node ids), the backend at the root, null for an always-run node or a value with
+   no text form; `ModelIdentity.Of` (Nodes.ML) is the identity: each model-file name's resolved kind / repo / file (limits: hosted files are not
+   pinned to a revision; local files are keyed by folder + name). Left: parallel remote slices (only across devices). Concurrency stays out of scope (local branches stay sequential: one big model at a time on 8 GB, shared stateful models).
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

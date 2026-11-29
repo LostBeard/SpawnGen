@@ -685,6 +685,13 @@ hold that test build. DONE: both on nuget.org; the LoRA is back on main (7d28f6c
 Anima GPU tests as on 5.8.40; deployed (21e1b0c), LIVE CHECK ALL GREEN: Pages 17 / 17 (FLUX 3 Klein 150 s), Space 5 / 5, 24 UI drives. Was: the live sites redeployed from branch deploy-rollback-5839 (68aefc5, ML 5.8.39: no Anima LoRA live; its turbo default
 refuses there). Main stays on 5.8.40 (desktop fine). Redeploy main when Tuvok's fix is out and FLUX 3 Klein passes in the browser.
 **Then on Anima:** the turbo-ON templates end to end once anima-lora merges; LLLite control-picture patches; Anima in the browser (4.2 GB DiT).
+**Depth Anything 3 (the depth template, the last Anima one) WAITING ON ML (2026-11-29):** ML runs DA3 only from ONNX exports; Tuvok
+builds it natively from ComfyUI's depth_anything_3_mono_large.safetensors (Comfy-Org/Depth-Anything-3, sha256 9b44eda5...). His gate is
+ComfyUI run 17 (`_DevComms/anima-run17-da3-depth-2026-11-29`, README there): the template's DA3 settings (504, upper_bound_resize, mono) on
+compositor-a.png, the preprocessed input [1, 3, 504, 504] (ImageNet-normalised, tapped at DepthAnything3Net), the DA3_GEOMETRY (depth / sky
+at the picture's size) and five DA3Render outputs; confidence is refused for Mono models by ComfyUI. Then: LoadDA3Model, DA3Inference,
+DA3Render nodes measured on run 17, the depth LLLite (anima-lllite-depth-1) template run, the browser drive. Probe nodes added to
+comfyui-ref/custom_nodes/spawngen_dump.py: SpawnGenDumpAny (every tensor in any value) and SpawnGenHookDA3Input.
 **3-channel LLLite (any control) IN PROGRESS (2026-11-29):** ComfyUI run 16 (`_DevComms/anima-run16-any-control-2026-11-29`, fixtures
 Fixtures/anima/anycontrol: the template graph, Canny -> invert -> Apply Anima LLLite any-test-like-v2 with no mask, 512 x 512, turbo off,
 4 steps cfg 4 seed 42; the control picture is exactly 0 / 255). Waits on ML 5.8.45's AnimaKernels.ControlPicture (IMAGE [H, W, 3] in

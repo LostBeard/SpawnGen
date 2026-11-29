@@ -23,10 +23,12 @@ public static class ModelFolders
     public const string VaeApprox = "vae_approx";
     public const string LatentUpscaleModels = "latent_upscale_models";
     public const string ModelPatches = "model_patches";
+    public const string GeometryEstimation = "geometry_estimation";
 
     static readonly Dictionary<string, string[]> Folders = new()
     {
         [ModelPatches] = ["model_patches"],
+        [GeometryEstimation] = ["geometry_estimation"],
         [DiffusionModels] = ["diffusion_models", "unet"],
         [Vae] = ["vae"],
         [TextEncoders] = ["text_encoders", "clip"],

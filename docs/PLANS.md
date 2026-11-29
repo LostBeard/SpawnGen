@@ -693,7 +693,8 @@ mask), a test of the template graph against run 16, the browser drive.
 **DONE on ML 5.8.44 (2026-11-29):** AnimaModels takes Channels == 3 through ControlPicture (no mask; a mask is refused as unmeasured). The
 template graph against run 16 on the RX 590: control picture bit-exact, each of ComfyUI's four calls (both cfg rows, run 16b) 1.2e-6 ..
 1.2e-5 (red check without the LLLite: 0.04 .. 1.1); the final latent drifts to 3.2e-3 / 43.2 dB because cfg 4's 4 C - 3 U cancels hard under
-this control (C, U 0.8 apart at call 0), the per-call differences carried by the trajectory. Browser drive: with the next deploy.
+this control (C, U 0.8 apart at call 0), the per-call differences carried by the trajectory. DEPLOYED (47cc5ea, Pages 46282311107): live check all green (17 / 17, 5 / 5,
+24 drives) and drive-browser-anima-anycontrol.js on the LIVE site: 43.7 dB vs ComfyUI (desktop 43.2), no page errors.
 (b, done above) LoRA on the Anima DiT (the base template's turbo LoRA: LoraLoaderModelOnly):
 ML-side, applied at load from the LoRA file (agreed with Tuvok 2026-11-28; run 10 for his gate in `_DevComms/anima-run10-turbo-lora-2026-11-28`):
 the file is PEFT lora_A / lora_B rank 32 without alpha, blocks.* (896) + llm_adapter.blocks.* (120); in ComfyUI the adapter's output is

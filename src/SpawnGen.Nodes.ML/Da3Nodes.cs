@@ -141,13 +141,13 @@ public sealed class DA3Render
             {
                 string norm = output.Get("normalization", "v2_style");
                 bool clip = output.Get("apply_sky_clip", false), turbo = output.Key == "depth_colored";
-                if (norm == "v2_style") await Da3Mono.RenderV2Static(acc).RenderV2Async(depth, result.View, plane, turbo, clip ? sky : null);
-                else if (norm == "min_max" && !turbo) await Da3Mono.RenderV2Static(acc).RenderMinMaxAsync(depth, result.View, plane, clip ? sky : null);
+                if (norm == "v2_style") await new Da3Renderer(acc).RenderV2Async(depth, result.View, plane, turbo, clip ? sky : null);
+                else if (norm == "min_max" && !turbo) await new Da3Renderer(acc).RenderMinMaxAsync(depth, result.View, plane, clip ? sky : null);
                 else { result.Dispose(); throw new NotSupportedException($"Render Depth Anything 3: {output.Key} with '{norm}' is not measured against ComfyUI yet."); }
                 break;
             }
             case "sky_mask":
-                Da3Mono.RenderV2Static(acc).RenderSkyMask(sky, result.View, plane, output.Get("colored", false));
+                new Da3Renderer(acc).RenderSkyMask(sky, result.View, plane, output.Get("colored", false));
                 break;
             case "confidence":
                 result.Dispose();

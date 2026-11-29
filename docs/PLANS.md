@@ -945,8 +945,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    M4 remote run.
    **Cross-peer cache key DONE (2026-11-29):** `PromptExecutor.ContentKey(graph, nodeId, backend, identity, settings)`: SHA-256 over the
    node type, its coerced values and its upstream keys (never node ids), the backend at the root, null for an always-run node or a value with
-   no text form; `ModelIdentity.Of` (Nodes.ML) is the identity: each model-file name's resolved kind / repo / file (limits: hosted files are not
-   pinned to a revision; local files are keyed by folder + name). Left: parallel remote slices (only across devices). Concurrency stays out of scope (local branches stay sequential: one big model at a time on 8 GB, shared stateful models).
+   no text form; `ModelIdentity.Of` (Nodes.ML) is the identity: each model-file name's resolved kind / repo / file SAME-PEER ONLY until content ids
+   (Seven: unpinned hosted files and folder + name local files can put different weights under one key = a silently wrong shared result).
+   Next: content ids, the HF LFS sha256 for hosted files (ML's IModelSource, asked of Tuvok) and a hash cached by (path, size, mtime) for local
+   files (DesktopModelSource); ModelIdentity then refuses (null key) when any file's content id is unknown. Left after that: parallel remote
+   slices (only across devices, after Seven's M4 wire). Concurrency stays out of scope (local branches stay sequential: one big model at a time on 8 GB, shared stateful models).
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

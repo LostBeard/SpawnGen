@@ -6,7 +6,9 @@ namespace SpawnGen.Nodes.ML;
 /// What a node's model-file names resolve to on this machine, for <see cref="Engine.Execution.PromptExecutor.ContentKey"/> (SpawnDev.Hive's
 /// cross-peer cache): two peers can list one ComfyUI file name under different files, so a shared result is keyed by where the file opens
 /// from (the Hugging Face repo and path of a hosted file, or "local/folder" and the name of a models-folder file), not by the name alone.
-/// Limits: a hosted file is not pinned to a revision, and two local files of one name in one folder are taken as the same file.
+/// SAME-PEER ONLY for now (Seven, 2026-11-29): a hosted file is not pinned to a revision and a local file is known by folder and name, so two
+/// peers can hold different weights under one key and a shared result would be silently wrong. Cross-peer reuse waits for content ids (the
+/// Hugging Face LFS sha256 of a hosted file, a cached content hash of a local one: asked of SpawnDev.ILGPU.ML's IModelSource).
 /// </summary>
 public static class ModelIdentity
 {

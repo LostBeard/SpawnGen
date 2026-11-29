@@ -490,6 +490,67 @@ public class AnimaTests
         Assert.That(third, Is.EqualTo(first), "a fresh runtime");
     }
 
+    /// <summary>
+    /// Gate 2 of the Hive slicer (docs/PLANS.md): the KSampler of an Anima graph cut out with its upstream (PromptSlicer), sent as JSON to a
+    /// second executor on a FRESH runtime (as another device would load the model itself), and its LATENT spliced back into the whole graph
+    /// (ExecutionOptions.ProvidedOutputs): the decoded picture is the plain run's byte for byte, and the spliced run neither loads the DiT nor
+    /// encodes the prompt.
+    /// </summary>
+    [Test, Explicit(Needs)]
+    public async Task A_sampler_slice_run_on_another_executor_gives_the_whole_graphs_bytes()
+    {
+        var root = Root();
+        PromptGraph Whole()
+        {
+            var g = new PromptGraph();
+            g.Add("unet", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+            g.Add("clip", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+            g.Add("vae", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
+            g.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Positive));
+            g.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Negative));
+            g.Add("latent", "EmptyLatentImage", ("width", 256L), ("height", 256L), ("batch_size", 1L));
+            g.Add("ks", "KSampler", ("model", PromptInput.Link("unet")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+                ("latent_image", PromptInput.Link("latent")), ("seed", 42L), ("steps", 4L), ("cfg", 4.0), ("sampler_name", "er_sde"),
+                ("scheduler", "simple"), ("denoise", 1.0));
+            g.Add("dec", "VAEDecode", ("samples", PromptInput.Link("ks")), ("vae", PromptInput.Link("vae")));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("dec")));
+            return g;
+        }
+        static async Task<float[]> Picture(ExecutionResult r) { var p = (ImageBatch)r.Outputs["dec"].Values[0]!; await p.ToHostAsync(); return p.Data; }
+        string[] outs = ["out", "dec"];
+        float[] plain;
+        using (var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders)))
+            plain = await Picture(await new PromptExecutor(Registry(), new Services(runtime)).ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = outs }));
+
+        // The slice: the sampler and what it reads, as text, run on a second executor with its own runtime.
+        string json = PromptJson.ToJson(PromptSlicer.Upstream(Whole(), "ks"));
+        LatentBatch remote;
+        using (var other = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders)))
+        {
+            var r = await new PromptExecutor(Registry(), new Services(other)).ExecuteAsync(PromptJson.Parse(json), new ExecutionOptions { OutputNodeIds = ["ks"] });
+            remote = (LatentBatch)r.Outputs["ks"].Values[0]!;
+            await remote.ToHostAsync();
+            remote = new LatentBatch([.. remote.Shape], (float[])remote.Data.Clone());   // what crosses the wire: the values, off that device
+        }
+
+        // The whole graph again on a third executor, the sampler's LATENT provided.
+        float[] spliced;
+        ExecutionResult run;
+        using (var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders)))
+        {
+            run = await new PromptExecutor(Registry(), new Services(runtime)).ExecuteAsync(Whole(), new ExecutionOptions
+            {
+                OutputNodeIds = outs,
+                ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["ks"] = new NodeOutputs([remote], null) },
+            });
+            spliced = await Picture(run);
+        }
+        int differ = Enumerable.Range(0, plain.Length).Count(i => BitConverter.SingleToInt32Bits(plain[i]) != BitConverter.SingleToInt32Bits(spliced[i]));
+        TestContext.Out.WriteLine($"slice: {json.Length} chars of JSON, {PromptSlicer.Upstream(Whole(), "ks").Nodes.Count} nodes; spliced run executed {string.Join(", ", run.Executed)}; picture values differing: {differ} of {plain.Length}");
+        Assert.That(differ, Is.EqualTo(0), "the spliced picture is the plain run's, bit for bit");
+        Assert.That(run.Executed, Does.Not.Contain("ks").And.Not.Contain("unet").And.Not.Contain("pos").And.Not.Contain("clip"), "the spliced run does not sample or encode");
+    }
+
     /// <summary>The preview template graph (its 1024 x 1024 and 30 steps cut to 512 x 512 and 4) as ComfyUI ran it: the final latent and the picture.</summary>
     [Test, Explicit(Needs)]
     public async Task The_template_graph_matches_ComfyUI()

@@ -73,6 +73,13 @@ public sealed class PromptExecutor
             observer?.OnStart(promptId, validation.Plan);
 
             var run = new Run(this, graph, options, observer, cancellationToken, validation.Loops);
+            // Outputs computed elsewhere (a slice run on another executor): the node's result, so it and what only it reads never run here.
+            if (options?.ProvidedOutputs is { } provided)
+                foreach (var (id, given) in provided)
+                {
+                    if (!graph.Nodes.ContainsKey(id)) throw new ArgumentException($"Provided outputs for node {id}, which is not in the prompt.", nameof(options));
+                    run.Values[id] = given;
+                }
             // A prompt that reuses no cached model (a different workflow, or the same one with another checkpoint): nothing it will run needs
             // the models earlier prompts left loaded, so their cache entries go and the ML layer is told it may free them, BEFORE this prompt
             // loads its own. Without this a page that ran the Stable Diffusion examples kept both checkpoints on the GPU while FLUX.2 Klein
@@ -102,7 +109,8 @@ public sealed class PromptExecutor
             var outputs = validation.OutputNodeIds.Distinct(StringComparer.Ordinal).Where(run.Values.ContainsKey)
                 .ToDictionary(id => id, id => run.Values[id], StringComparer.Ordinal);
             // GPU memory of this run's tensors that no cache entry holds and no caller is handed back is freed now.
-            Cache.ReleaseUnheld(run.Values.Values, outputs.Values);
+            // Provided outputs belong to the caller (the slice's run): never freed here.
+            Cache.ReleaseUnheld(run.Values.Values, options?.ProvidedOutputs is { } handed ? [.. outputs.Values, .. handed.Values] : outputs.Values);
             var finished = new ExecutionResult
             {
                 PromptId = promptId,

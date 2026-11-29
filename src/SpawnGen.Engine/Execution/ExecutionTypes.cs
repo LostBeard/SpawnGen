@@ -55,6 +55,13 @@ public sealed class ExecutionOptions
     /// fp8 LoRA rounding (<see cref="RunSettings"/> names them). They are part of every node's cache signature, so changing one runs again.
     /// </summary>
     public IReadOnlyDictionary<string, string>? Settings { get; init; }
+
+    /// <summary>
+    /// Node outputs computed elsewhere (a slice of this prompt run on another executor or device: <see cref="Graph.PromptSlicer"/>), by node id:
+    /// each such node takes them as its result instead of running, so nothing upstream of it runs for it. Downstream nodes see them as the
+    /// node's own outputs.
+    /// </summary>
+    public IReadOnlyDictionary<string, NodeOutputs>? ProvidedOutputs { get; init; }
 }
 
 /// <summary>The run settings SpawnGen knows (keys of <see cref="ExecutionOptions.Settings"/>), with what a run uses when one is not given.</summary>

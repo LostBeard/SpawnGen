@@ -106,7 +106,7 @@ public sealed class DA3Inference
 
 /// <summary>
 /// Render Depth Anything 3: depth (v2_style or min_max, with or without the sky clip), depth through the Turbo colour map, or the sky mask, as an
-/// IMAGE at the picture's size. Measured with ComfyUI (runs 17 / 18): min_max and the sky mask exactly; v2_style to ComfyUI's own sampling
+/// IMAGE at the picture's size. Measured with ComfyUI (runs 17 / 18 / 19): min_max (grey and Turbo) and the sky mask exactly; v2_style to ComfyUI's own sampling
 /// noise (its 1% / 99% bounds come from a random sample: two of its renders of one depth differ by up to 7e-4). The raw normalisation and the
 /// confidence map (Small/Base models) are refused.
 /// </summary>
@@ -129,6 +129,17 @@ public sealed class DA3Render
         [DynamicCombo(nameof(Outputs)), Input(Tooltip = "- depth: normalised greyscale depth image.\n- depth_colored: depth mapped through the Turbo colormap.\n- sky_mask: sky probability in [0, 1] (for Mono/Metric models only).\n- confidence: normalised depth confidence (for Small/Base models only).")]
         DynamicChoice output)
     {
+        // what is not measured is refused before any GPU work (ComfyUI's own message for the confidence map)
+        switch (output.Key)
+        {
+            case "depth" or "depth_colored":
+                if (output.Get("normalization", "v2_style") is not ("v2_style" or "min_max") and var n)
+                    throw new NotSupportedException($"Render Depth Anything 3: {output.Key} with '{n}' is not measured against ComfyUI yet.");
+                break;
+            case "sky_mask": break;
+            case "confidence": throw new NotSupportedException("da3_geometry has no confidence output; run with Small/Base models.");
+            default: throw new ArgumentException($"Unknown output '{output.Key}'.");
+        }
         var runtime = (MlRuntime)services.GetService(typeof(MlRuntime))!;
         var acc = runtime.Accelerator;
         int plane = da3Geometry.Height * da3Geometry.Width;
@@ -141,20 +152,15 @@ public sealed class DA3Render
             {
                 string norm = output.Get("normalization", "v2_style");
                 bool clip = output.Get("apply_sky_clip", false), turbo = output.Key == "depth_colored";
-                if (norm == "v2_style") await new Da3Renderer(acc).RenderV2Async(depth, result.View, plane, turbo, clip ? sky : null);
-                else if (norm == "min_max" && !turbo) await new Da3Renderer(acc).RenderMinMaxAsync(depth, result.View, plane, clip ? sky : null);
-                else { result.Dispose(); throw new NotSupportedException($"Render Depth Anything 3: {output.Key} with '{norm}' is not measured against ComfyUI yet."); }
+                // v2_style leaves the sky out of its bounds (and renders it 0) with or without the sky clip (measured, run 18); the clip option
+                // only changes min_max (run 18 / 19).
+                if (norm == "v2_style") await new Da3Renderer(acc).RenderV2Async(depth, result.View, plane, turbo, sky);
+                else if (norm == "min_max") await new Da3Renderer(acc).RenderMinMaxAsync(depth, result.View, plane, clip ? sky : null, turbo);
                 break;
             }
-            case "sky_mask":
+            default:   // sky_mask (checked above)
                 new Da3Renderer(acc).RenderSkyMask(sky, result.View, plane, output.Get("colored", false));
                 break;
-            case "confidence":
-                result.Dispose();
-                throw new NotSupportedException("da3_geometry has no confidence output; run with Small/Base models.");
-            default:
-                result.Dispose();
-                throw new ArgumentException($"Unknown output '{output.Key}'.");
         }
         await acc.SynchronizeAsync();
         return ImageBatch.FromDevice(1, da3Geometry.Height, da3Geometry.Width, 3, result);

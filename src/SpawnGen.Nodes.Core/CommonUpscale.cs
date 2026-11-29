@@ -122,10 +122,15 @@ public static class CommonUpscale
         weight[0] = 1f;
     }
 
-    /// <summary>bilinear: the source coordinate clamped at 0, its floor and the next pixel (the last pixel repeats), weights 1 - λ and λ.</summary>
+    /// <summary>
+    /// bilinear: the source coordinate clamped at 0, its floor and the next pixel (the last pixel repeats), weights 1 - λ and λ. The coordinate is
+    /// computed in FLOAT32 here (torch's opmath for a float tensor): measured 2026-11-29 against ComfyUI's ImageScale bilinear 400 x 400 -> 600 x 392,
+    /// 0 of 705,600 values differ (the double form left 4,116 values up to 2.7e-6 off, which flipped 47 values of Depth Anything 3's 8-bit input).
+    /// </summary>
     static void Bilinear(int dst, int inSize, int outSize, Span<int> index, Span<float> weight)
     {
-        float real = SourceCoordinate(Scale(inSize, outSize), dst);
+        float scale = Scale(inSize, outSize);
+        float real = scale * (dst + 0.5f) - 0.5f;
         if (real < 0) real = 0;
         int i0 = Math.Min((int)MathF.Floor(real), inSize - 1);
         float lambda = Math.Clamp(real - i0, 0f, 1f);

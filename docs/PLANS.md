@@ -703,7 +703,9 @@ RenderV2Async / RenderMinMaxAsync (skyClip) / RenderSkyMask.
 with v2_style or min_max and the sky clip, sky_mask grey / colored; v2_style ALWAYS leaves the sky out; raw, confidence, multiview,
 lower_bound_resize, batches refused). Da3Tests against runs 17 / 18 / 19 on the RX 590: depth 7.9e-7 / 1.3e-6, every render within ComfyUI's
 own sampling noise. On the way: ImageScale bilinear computed its source coordinate in double; torch does it in float32: now bit-exact
-(0 of 705,600 differ; the old form flipped 47 of DA3's 8-bit input values). Next: the depth LLLite template end to end, the browser drive.
+(0 of 705,600 differ; the old form flipped 47 of DA3's 8-bit input values). The depth LLLite TEMPLATE matches (run 20, Fixtures/anima/depth):
+with ComfyUI's depth picture provided (its v2_style is sampled) the 8 calls are 8.5e-7 .. 5.6e-6, final latent 1.6e-5, picture 74.5 dB; with
+SpawnGen's own depth picture 74.5 dB (red check, no LLLite: 13 dB). EVERY Anima template now opens and runs. Next: deploy + browser drive.
 **3-channel LLLite (any control) IN PROGRESS (2026-11-29):** ComfyUI run 16 (`_DevComms/anima-run16-any-control-2026-11-29`, fixtures
 Fixtures/anima/anycontrol: the template graph, Canny -> invert -> Apply Anima LLLite any-test-like-v2 with no mask, 512 x 512, turbo off,
 4 steps cfg 4 seed 42; the control picture is exactly 0 / 255). Waits on ML 5.8.45's AnimaKernels.ControlPicture (IMAGE [H, W, 3] in

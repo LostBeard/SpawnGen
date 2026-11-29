@@ -742,6 +742,108 @@ public class AnimaTests
         finally { InputFiles.Store = saved; }
     }
 
+    const string NeedsDepth = "Needs SPAWNGEN_MODELS_ROOT with anima-base-v1.0, model_patches/anima-lllite-depth-1, geometry_estimation/depth_anything_3_mono_large and a GPU.";
+
+    /// <summary>
+    /// The image_anima_lllite_depth_control_to_image template graph as the template wires it (Load Image -> Resize "scale total pixels" -> Run / Render
+    /// Depth Anything 3 (depth, v2_style) -> Preview Image -> Get Image Size -> Apply Anima LLLite with anima-lllite-depth-1, no mask), turbo off, 0.25 MP,
+    /// 4 steps cfg 4 seed 42, as ComfyUI ran it (run 20, Fixtures/anima/depth). ComfyUI's v2_style bounds are sampled at random, so the graph runs twice:
+    /// with ComfyUI's own render PROVIDED (ExecutionOptions.ProvidedOutputs) the rest is checked call by call and end to end; with SpawnGen's render the
+    /// picture is reported against ComfyUI's (the sampling noise of the depth picture carried through).
+    /// </summary>
+    [Test, Explicit(NeedsDepth)]
+    public async Task The_LLLite_depth_template_graph_matches_ComfyUI()
+    {
+        var root = Root();
+        string dir = Path.Combine(Dir, "depth"), lllite = Path.Combine(Dir, "lllite");
+        var store = new MemoryInputStore();
+        await store.SaveAsync("compositor-a.png", File.ReadAllBytes(Path.Combine(lllite, "compositor-a.png")));
+        var saved = InputFiles.Store;
+        InputFiles.Store = store;
+        float[] R(string pat) { var bb = File.ReadAllBytes(Directory.GetFiles(dir, pat).Single()); var dd = new float[bb.Length / 4]; Buffer.BlockCopy(bb, 0, dd, 0, bb.Length); return dd; }
+        try
+        {
+            PromptGraph Graph(string prefix)
+            {
+                var g = new PromptGraph();
+                PromptInput L(string id, int slot = 0) => PromptInput.Link(id, slot);
+                g.Add("91", "LoadImage", ("image", "compositor-a.png"));
+                g.Add("693", "ResizeImageMaskNode", ("input", L("91")), ("resize_type", "scale total pixels"), ("resize_type.megapixels", 0.25), ("scale_method", "lanczos"));
+                g.Add("m", "LoadDA3Model", ("model_name", "depth_anything_3_mono_large.safetensors"), ("weight_dtype", "default"));
+                g.Add("688", "DA3Inference", ("da3_model", L("m")), ("image", L("693")), ("resolution", 504L), ("resize_method", "upper_bound_resize"), ("mode", "mono"));
+                g.Add("687", "DA3Render", ("da3_geometry", L("688")), ("output", "depth"), ("output.normalization", "v2_style"), ("output.apply_sky_clip", false));
+                g.Add("92", "PreviewImage", ("images", L("687")));
+                g.Add("76", "GetImageSize", ("image", L("92")));
+                g.Add("78", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+                g.Add("79", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
+                g.Add("81", "EmptyLatentImage", ("width", L("76")), ("height", L("76", 1)), ("batch_size", 1L));
+                g.Add("82", "CLIPTextEncode", ("clip", L("78")), ("text", "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia"));
+                g.Add("84", "CLIPTextEncode", ("clip", L("78")), ("text", "a girl with red eyes, anime"));
+                g.Add("85", "UNETLoader", ("unet_name", "anima-base-v1.0.safetensors"), ("weight_dtype", "default"));
+                g.Add("86", "ModelPatchLoader", ("name", "anima-lllite-depth-1.safetensors"));
+                g.Add("87", "AnimaLLLiteApply", ("model", L("85")), ("model_patch", L("86")), ("image", L("92")), ("strength", 1.0), ("start_percent", 0.0), ("end_percent", 1.0));
+                g.Add("106", "KSampler", ("model", L("87")), ("positive", L("84")), ("negative", L("82")), ("latent_image", L("81")), ("seed", 42L), ("steps", 4L),
+                    ("cfg", 4.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 1.0));
+                g.Add("105", "VAEDecode", ("samples", L("106")), ("vae", L("79")));
+                g.Add("46", "SaveImage", ("images", L("105")), ("filename_prefix", prefix));
+                return g;
+            }
+            double Psnr(string outDir, string prefix)
+            {
+                var ours = PngReader.Decode(File.ReadAllBytes(Directory.GetFiles(outDir, prefix + "_*.png").Single()));
+                var theirs = PngReader.Decode(File.ReadAllBytes(Directory.GetFiles(dir, "anima_run20_*.png").Single()));
+                double mse = 0;
+                for (int i = 0; i < ours.Data.Length; i++) { double d = ours.Data[i] - theirs.Data[i]; mse += d * d; }
+                return 10 * Math.Log10(ours.Data.Length / mse);
+            }
+            var outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "anima_out", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(outDir);
+            ModelFolders.Scan(root!);
+            using var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders));
+            var executor = new PromptExecutor(Registry(), new Services(runtime, new OutputOptions { Directory = outDir, TempDirectory = outDir }));
+
+            // 1. ComfyUI's own depth picture provided: the LLLite, the sampler and the decode checked exactly
+            var comfyRender = new ImageBatch(1, 512, 512, 3, R("render_value_*.raw"));
+            var capture = new Capture();
+            await executor.ExecuteAsync(Graph("depth_provided"), new ExecutionOptions { ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["687"] = new NodeOutputs([comfyRender], null) } }, capture);
+            var model = (ModelHandle)capture.Outputs["87"].Values[0]!;
+            var pos = ((Conditioning)capture.Outputs["84"].Values[0]!).Entries[0];
+            var neg = ((Conditioning)capture.Outputs["82"].Values[0]!).Entries[0];
+            double worstCall = 0;
+            var perCall = new List<string>();
+            using (var urun = model.Model.BeginRun(runtime.Accelerator))
+                for (int call = 0; call < 4; call++)
+                {
+                    var xin = R($"call_{call}_input_*.raw"); var xout = R($"call_{call}_output_*.raw"); float sg = R($"call_{call}_timestep_*.raw")[0];
+                    int n = xin.Length / 2;
+                    var x0 = xin[..n];
+                    var opts = (model.Patches.UNet ?? UNetOptions.None).At(sg);
+                    foreach (var (name, e, row) in new[] { ("n", neg, 0), ("p", pos, 1) })
+                    {
+                        var v = await urun.PredictAsync(x0, 64, 64, sg, e, null, opts, null, CancellationToken.None);
+                        var den = x0.Select((xi, i) => xi - sg * v[i]).ToArray();
+                        double err = RelRms(den, xout[(row * n)..((row + 1) * n)]);
+                        worstCall = Math.Max(worstCall, err);
+                        perCall.Add($"{call}{name} {err:E1}");
+                    }
+                }
+            var latent = (LatentBatch)capture.Outputs["106"].Values[0]!;
+            await latent.ToHostAsync();
+            double latentErr = RelRms(latent.Data, R("out_samples_*.raw"));
+            double providedPsnr = Psnr(outDir, "depth_provided");
+
+            // 2. SpawnGen's own depth picture (its exact quantiles against ComfyUI's sampled ones)
+            await executor.ExecuteAsync(Graph("depth_own"), null, new Capture());
+            double ownPsnr = Psnr(outDir, "depth_own");
+            TestContext.Out.WriteLine($"{runtime.Accelerator.Name}: ComfyUI's depth picture provided: calls {string.Join(", ", perCall)}; final latent {latentErr:E2}, picture {providedPsnr:F1} dB; SpawnGen's own depth picture: {ownPsnr:F1} dB");
+            Assert.That(worstCall, Is.LessThan(1e-4), "each model call is ComfyUI's");
+            Assert.That(latentErr, Is.LessThan(1e-2));
+            Assert.That(providedPsnr, Is.GreaterThan(35));
+            Assert.That(ownPsnr, Is.GreaterThan(30), "with SpawnGen's own depth picture (ComfyUI's is sampled)");
+        }
+        finally { InputFiles.Store = saved; }
+    }
+
     /// <summary>The preview template graph (its 1024 x 1024 and 30 steps cut to 512 x 512 and 4) as ComfyUI ran it: the final latent and the picture.</summary>
     [Test, Explicit(Needs)]
     public async Task The_template_graph_matches_ComfyUI()

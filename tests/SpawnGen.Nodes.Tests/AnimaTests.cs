@@ -1,3 +1,5 @@
+using ILGPU;
+using ILGPU.Runtime;
 using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Graph;
 using SpawnGen.Engine.Nodes;
@@ -544,6 +546,20 @@ public class AnimaTests
                 ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["ks"] = new NodeOutputs([remote], null) },
             });
             spliced = await Picture(run);
+            // In the browser the hive uploads the received bytes straight to the GPU (no .NET float[]): a device-backed LATENT provided the same way.
+            var buffer = runtime.Accelerator.Allocate1D<float>(remote.Data.Length);
+            buffer.View.CopyFromCPU(remote.Data);
+            using var onDevice = LatentBatch.FromDevice([.. remote.Shape], buffer);
+            var deviceRun = await new PromptExecutor(Registry(), new Services(runtime)).ExecuteAsync(Whole(), new ExecutionOptions
+            {
+                OutputNodeIds = outs,
+                ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["ks"] = new NodeOutputs([onDevice], null) },
+            });
+            var fromDevice = await Picture(deviceRun);
+            int deviceDiffer = Enumerable.Range(0, plain.Length).Count(i => BitConverter.SingleToInt32Bits(plain[i]) != BitConverter.SingleToInt32Bits(fromDevice[i]));
+            TestContext.Out.WriteLine($"device-backed provided LATENT: picture values differing {deviceDiffer}; executed {string.Join(", ", deviceRun.Executed)}");
+            Assert.That(deviceDiffer, Is.EqualTo(0), "a device-backed provided LATENT gives the same picture");
+            Assert.That(deviceRun.Executed, Does.Not.Contain("ks"));
         }
         int differ = Enumerable.Range(0, plain.Length).Count(i => BitConverter.SingleToInt32Bits(plain[i]) != BitConverter.SingleToInt32Bits(spliced[i]));
         TestContext.Out.WriteLine($"slice: {json.Length} chars of JSON, {PromptSlicer.Upstream(Whole(), "ks").Nodes.Count} nodes; spliced run executed {string.Join(", ", run.Executed)}; picture values differing: {differ} of {plain.Length}");

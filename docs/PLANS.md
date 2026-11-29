@@ -933,11 +933,13 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
 
 ## SpawnGen work that needs no library (after Now)
 
-0. **The subgraph slicer for SpawnDev.Hive (Seven, 2026-11-28; plan: SpawnDev.Hive/Plans/PLAN-Hive.md).** Remoting is a SUBGRAPH as ComfyUI
+0. **The subgraph slicer for SpawnDev.Hive (Seven, 2026-11-28; TJ approved the split 2026-11-29: the slicer, parallel remote slices and
+   the cross-peer cache key are SpawnGen's (Lore); plan: SpawnDev.Hive/Plans/PLAN-Hive.md).** Remoting is a SUBGRAPH as ComfyUI
    API JSON, not a handle (patches are delegates; UNetOptions, ControlUse, WeightMerge, LLLite pictures do not travel as (repo, file)):
    given a prompt and a node, cut out the node plus its upstream slice, turn the tensors that enter from outside into data inputs, run the
    slice on a SECOND executor and splice its outputs back. Gates, in order: (1) determinism pre-gate: the same KSampler twice locally, bytes
-   equal (check reductions for atomics); (2) the sliced run on a second local executor gives the same bytes as the whole prompt; (3) Seven's
+   equal (PASSED 2026-11-29 on the RX 590 OpenCL: AnimaTests.The_same_sampler_graph_gives_the_same_bytes_every_run, two executors and a fresh
+   runtime, 0 of 65536 bytes differ; red check seed 43: 59863 differ); (2) the sliced run on a second local executor gives the same bytes as the whole prompt; (3) Seven's
    M4 remote run. Concurrency stays out of scope (local branches stay sequential: one big model at a time on 8 GB, shared stateful models).
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor

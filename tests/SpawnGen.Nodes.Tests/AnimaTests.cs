@@ -441,6 +441,55 @@ public class AnimaTests
         foreach (var (tag, err) in errs) Assert.That(err, Is.LessThan(1e-2), tag);
     }
 
+    /// <summary>
+    /// The determinism gate for remoting a subgraph (docs/PLANS.md, the subgraph slicer for SpawnDev.Hive): the same sampler graph run on two
+    /// executors with separate caches over one loaded model, and again on a fresh runtime that loads the model anew, gives the same bytes, so a
+    /// slice run elsewhere on the same backend can be compared byte for byte. Anima at 256 x 256, 4 steps er_sde (step noise on the way), cfg 4.
+    /// </summary>
+    [Test, Explicit(Needs)]
+    public async Task The_same_sampler_graph_gives_the_same_bytes_every_run()
+    {
+        var root = Root();
+        PromptGraph Graph()
+        {
+            var g = new PromptGraph();
+            g.Add("unet", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+            g.Add("clip", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+            g.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Positive));
+            g.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Negative));
+            g.Add("latent", "EmptyLatentImage", ("width", 256L), ("height", 256L), ("batch_size", 1L));
+            g.Add("ks", "KSampler", ("model", PromptInput.Link("unet")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+                ("latent_image", PromptInput.Link("latent")), ("seed", 42L), ("steps", 4L), ("cfg", 4.0), ("sampler_name", "er_sde"),
+                ("scheduler", "simple"), ("denoise", 1.0));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("ks")));
+            return g;
+        }
+        async Task<byte[]> RunAsync(MlRuntime runtime)
+        {
+            var capture = new Capture();
+            await new PromptExecutor(Registry(), new Services(runtime)).ExecuteAsync(Graph(), null, capture);
+            var latent = (LatentBatch)capture.Outputs["ks"].Values[0]!;
+            await latent.ToHostAsync();
+            var bytes = new byte[latent.Data.Length * 4];
+            Buffer.BlockCopy(latent.Data, 0, bytes, 0, bytes.Length);
+            return bytes;
+        }
+        byte[] first, second, third;
+        string device;
+        using (var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders)))
+        {
+            device = runtime.Accelerator.Name;
+            first = await RunAsync(runtime);
+            second = await RunAsync(runtime);   // a second executor: nothing from the first one's cache, the same loaded model
+        }
+        using (var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders)))
+            third = await RunAsync(runtime);    // a fresh runtime: the model and its kernels loaded again
+        int Diff(byte[] a, byte[] b) => Enumerable.Range(0, a.Length).Count(i => a[i] != b[i]);
+        TestContext.Out.WriteLine($"{device}: {first.Length} bytes; second run differs in {Diff(first, second)}, fresh runtime in {Diff(first, third)}");
+        Assert.That(second, Is.EqualTo(first), "two executors over one loaded model");
+        Assert.That(third, Is.EqualTo(first), "a fresh runtime");
+    }
+
     /// <summary>The preview template graph (its 1024 x 1024 and 30 steps cut to 512 x 512 and 4) as ComfyUI ran it: the final latent and the picture.</summary>
     [Test, Explicit(Needs)]
     public async Task The_template_graph_matches_ComfyUI()

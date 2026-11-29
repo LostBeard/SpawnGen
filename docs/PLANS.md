@@ -692,6 +692,12 @@ compositor-a.png, the preprocessed input [1, 3, 504, 504] (ImageNet-normalised, 
 at the picture's size) and five DA3Render outputs; confidence is refused for Mono models by ComfyUI. Then: LoadDA3Model, DA3Inference,
 DA3Render nodes measured on run 17, the depth LLLite (anima-lllite-depth-1) template run, the browser drive. Probe nodes added to
 comfyui-ref/custom_nodes/spawngen_dump.py: SpawnGenDumpAny (every tensor in any value) and SpawnGenHookDA3Input.
+Run 18 (`_DevComms/anima-run18-da3-sky-2026-11-29`: sky, a non-8-bit 600 x 392 input, v2_style twice) settled the rules (Tuvok): the
+picture is TRUNCATED to 8 bits, ONE Pillow LANCZOS step straight to the multiple-of-14 size (600 x 392 -> 504 x 336); DA3Inference applies
+NO mono sky overwrite; sky threshold 0.3; sky_mask grey = the raw sky, colored = Turbo (Google's polynomial) of it clipped; sky clip sets the
+sky depth to the non-sky 0.99 quantile; v2_style's 1% / 99% bounds come from a RANDOM sample in ComfyUI (two renders of one depth differ by
+up to 6.9e-4), so v2 renders match to ~1e-4, not exactly. ML 5.8.45: Da3Mono.LoadAsync / EstimateAsync (depth, sky at the picture's size) /
+RenderV2Async / RenderMinMaxAsync (skyClip) / RenderSkyMask.
 **3-channel LLLite (any control) IN PROGRESS (2026-11-29):** ComfyUI run 16 (`_DevComms/anima-run16-any-control-2026-11-29`, fixtures
 Fixtures/anima/anycontrol: the template graph, Canny -> invert -> Apply Anima LLLite any-test-like-v2 with no mask, 512 x 512, turbo off,
 4 steps cfg 4 seed 42; the control picture is exactly 0 / 255). Waits on ML 5.8.45's AnimaKernels.ControlPicture (IMAGE [H, W, 3] in

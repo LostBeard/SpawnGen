@@ -685,6 +685,11 @@ hold that test build. DONE: both on nuget.org; the LoRA is back on main (7d28f6c
 Anima GPU tests as on 5.8.40; deployed (21e1b0c), LIVE CHECK ALL GREEN: Pages 17 / 17 (FLUX 3 Klein 150 s), Space 5 / 5, 24 UI drives. Was: the live sites redeployed from branch deploy-rollback-5839 (68aefc5, ML 5.8.39: no Anima LoRA live; its turbo default
 refuses there). Main stays on 5.8.40 (desktop fine). Redeploy main when Tuvok's fix is out and FLUX 3 Klein passes in the browser.
 **Then on Anima:** the turbo-ON templates end to end once anima-lora merges; LLLite control-picture patches; Anima in the browser (4.2 GB DiT).
+**3-channel LLLite (any control) IN PROGRESS (2026-11-29):** ComfyUI run 16 (`_DevComms/anima-run16-any-control-2026-11-29`, fixtures
+Fixtures/anima/anycontrol: the template graph, Canny -> invert -> Apply Anima LLLite any-test-like-v2 with no mask, 512 x 512, turbo off,
+4 steps cfg 4 seed 42; the control picture is exactly 0 / 255). Waits on ML 5.8.45's AnimaKernels.ControlPicture (IMAGE [H, W, 3] in
+[0, 1] -> [3, H, W] in [-1, 1], asked of Tuvok; he gates it on run 16). Then: AnimaModels' LLLiteAsync takes Channels == 3 through it (no
+mask), a test of the template graph against run 16, the browser drive.
 (b, done above) LoRA on the Anima DiT (the base template's turbo LoRA: LoraLoaderModelOnly):
 ML-side, applied at load from the LoRA file (agreed with Tuvok 2026-11-28; run 10 for his gate in `_DevComms/anima-run10-turbo-lora-2026-11-28`):
 the file is PEFT lora_A / lora_B rank 32 without alpha, blocks.* (896) + llm_adapter.blocks.* (120); in ComfyUI the adapter's output is

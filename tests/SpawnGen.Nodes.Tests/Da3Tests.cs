@@ -155,6 +155,26 @@ public class Da3Tests
         Assert.That(cmmc, Is.LessThan(1e-2));
     }
 
+    sealed class BrowserRuntime : IMlRuntimeProvider
+    {
+        public Task<MlRuntime> GetAsync() => throw new InvalidOperationException("the browser's runtime provider was asked");
+    }
+
+    /// <summary>
+    /// The browser registers no MlRuntime, only an IMlRuntimeProvider: both nodes must ask it (the first deploy read the MlRuntime service
+    /// directly and failed in the browser with a NullReferenceException, while every desktop test passed).
+    /// </summary>
+    [Test]
+    public void The_nodes_reach_the_GPU_through_the_browsers_runtime_provider()
+    {
+        var services = new Services(new BrowserRuntime());
+        var geometry = new Da3Geometry(new MaskBatch(1, 2, 2), new MaskBatch(1, 2, 2), new ImageBatch(1, 2, 2, 3));
+        Assert.That(async () => await new DA3Inference().ExecuteAsync(new Da3ModelHandle("m", "repo", "file"), new ImageBatch(1, 2, 2, 3), services),
+            Throws.InvalidOperationException.With.Message.EqualTo("the browser's runtime provider was asked"));
+        Assert.That(async () => await new DA3Render().ExecuteAsync(geometry, services, new DynamicChoice("depth", new Dictionary<string, object?> { ["normalization"] = "v2_style" })),
+            Throws.InvalidOperationException.With.Message.EqualTo("the browser's runtime provider was asked"));
+    }
+
     /// <summary>What is not measured is refused, with ComfyUI's own message where it has one.</summary>
     [Test]
     public void Unmeasured_choices_are_refused()

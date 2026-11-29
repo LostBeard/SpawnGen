@@ -3055,6 +3055,13 @@
                 if (failedNode is { } badId) _visuals.Errors[badId] = (string?)data["exception_message"] ?? "failed";
                 FinishHistoryEntry("failed", (string?)data["exception_message"]);
                 var failure = (string?)data["exception_message"];
+                // the engine's stack goes to the console, so a failure in the browser can be traced (the toast keeps only the message)
+                if (data["traceback"] is JsonArray trace)
+                {
+                    var where = string.Join(" #", (string?)data["node_type"], (string?)data["node_id"]);
+                    var stack = string.Concat(trace.Select(l => (string?)l));
+                    _ = Interop.InvokeVoidAsync("console.error", "Run failed in " + where + ": " + (string?)data["exception_type"] + ": " + failure + Environment.NewLine + stack);
+                }
                 ShowMessage($"Run failed: {failure}" + SpawnGen.Editor.RunFailureAdvice.For(failure), 15000);
                 _running = false;
                 _visuals.EndRun();

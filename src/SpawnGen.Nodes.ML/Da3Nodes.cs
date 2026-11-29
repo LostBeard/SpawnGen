@@ -84,7 +84,7 @@ public sealed class DA3Inference
         if (resizeMethod != "upper_bound_resize") throw new NotSupportedException("Run Depth Anything 3: lower_bound_resize is not measured against ComfyUI yet; use upper_bound_resize.");
         if (image.Batch != 1) throw new NotSupportedException($"Run Depth Anything 3: one picture at a time so far (this batch has {image.Batch}); how ComfyUI runs a batch in mono mode is not measured.");
         if (image.Channels != 3) throw new NotSupportedException($"Run Depth Anything 3 takes an RGB picture; this one has {image.Channels} channels.");
-        var runtime = (MlRuntime)services.GetService(typeof(MlRuntime))!;
+        var runtime = await GpuHelpers.RuntimeAsync(services);
         var acc = runtime.Accelerator;
         var model = await runtime.GetOrLoadPipelineAsync($"da3:{da3Model.Repo}/{da3Model.File}", async () =>
         {
@@ -140,7 +140,7 @@ public sealed class DA3Render
             case "confidence": throw new NotSupportedException("da3_geometry has no confidence output; run with Small/Base models.");
             default: throw new ArgumentException($"Unknown output '{output.Key}'.");
         }
-        var runtime = (MlRuntime)services.GetService(typeof(MlRuntime))!;
+        var runtime = await GpuHelpers.RuntimeAsync(services);
         var acc = runtime.Accelerator;
         int plane = da3Geometry.Height * da3Geometry.Width;
         var depth = (await da3Geometry.Depth.ToDeviceAsync(acc)).SubView(0, plane);

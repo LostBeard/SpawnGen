@@ -672,7 +672,8 @@ takes main; not loosened), so main REVERTS the 5.8.40 merge (c422d82: ML 5.8.39 
 with `git revert c422d82` once ML 5.8.41 / ILGPU 5.4.57 pass the FLUX 3 Klein A/B. THE FIX IS PROVEN (2026-11-28 evening): ML 5.8.41-local.2 + ILGPU
 5.4.57-local.2 (register attention gated on SupportsWarpShuffleLanes) pass FLUX 3 Klein (137 s) and all 17 browser examples on the RX 590;
 an interpreted same-origin A/B against 5.4.55 shows no slowdown (SD1.5 191/217 vs 241/216 s). Worktree _scratch/wt-5841 + studio-5841
-hold that test build. Waiting for both on nuget.org, then: git revert c422d82, bump to 5.8.41 / 5.4.57, suite + Anima GPU tests, deploy. Was: the live sites redeployed from branch deploy-rollback-5839 (68aefc5, ML 5.8.39: no Anima LoRA live; its turbo default
+hold that test build. DONE: both on nuget.org; the LoRA is back on main (7d28f6c reverts c422d82) on ML 5.8.41 + ILGPU 5.4.57, suite 3573 / 0 / 3, the 7
+Anima GPU tests as on 5.8.40; deployed, live check below. Was: the live sites redeployed from branch deploy-rollback-5839 (68aefc5, ML 5.8.39: no Anima LoRA live; its turbo default
 refuses there). Main stays on 5.8.40 (desktop fine). Redeploy main when Tuvok's fix is out and FLUX 3 Klein passes in the browser.
 **Then on Anima:** the turbo-ON templates end to end once anima-lora merges; LLLite control-picture patches; Anima in the browser (4.2 GB DiT).
 (b, done above) LoRA on the Anima DiT (the base template's turbo LoRA: LoraLoaderModelOnly):

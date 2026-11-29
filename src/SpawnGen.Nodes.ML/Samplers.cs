@@ -54,6 +54,7 @@ public static partial class Samplers
 
         internal NoiseSource(long seed, int batch, int index, int channels, int height, int width)
         {
+            Seed = seed;
             _size = channels * height * width;
             _batch = Math.Max(batch, 1);
             _index = index;
@@ -73,73 +74,49 @@ public static partial class Samplers
 
         /// <summary>The next draw.</summary>
         public float[] Next() => At(_next++);
+
+        /// <summary>The seed of this stream, the batch it is a slice of, its picture's index and size.</summary>
+        internal long Seed { get; }
+
+        /// <summary>
+        /// The SDE samplers' Brownian tree entropy: the NOISE seed, where the step-noise stream is seeded with seed + 1 (measured, run 9: the
+        /// tree with the seed lands on ComfyUI's dpmpp_2m_sde / 3m_sde / sde inputs, with seed + 1 it is O(1) off). Defaults to this stream's seed.
+        /// </summary>
+        public long? BrownianSeed { get; init; }
+        internal int Batch => _batch;
+        internal int Index => _index;
+        internal int Size => _size;
     }
 
     /// <summary>
-    /// A Brownian path over sigma for the SDE samplers (a stand-in for torchsde's Brownian tree): W(sigma_min) = 0, W(sigma_max) from the first
-    /// draw, any other point drawn on the bridge between its known neighbours (or beyond the ends), so increments over nested intervals correlate.
+    /// The SDE samplers' noise (k-diffusion's BrownianTreeNoiseSampler over torchsde's BrownianTree, <see cref="BrownianTree"/>): one tree over
+    /// [sigma_min, sigma_max] of the whole batch, seeded with the noise seed (<see cref="NoiseSource.BrownianSeed"/>); <see cref="Increment"/> is (W(next) - W(sigma)) /
+    /// sqrt(|next - sigma|), a standard normal draw that is the same however the steps query it. Times are float32, as ComfyUI's sigmas are.
     /// </summary>
     internal sealed class BrownianNoise
     {
+        readonly BrownianTree _tree;
         readonly NoiseSource _source;
-        readonly SortedList<double, float[]> _points = new();
 
         public BrownianNoise(NoiseSource source, double sigmaMin, double sigmaMax)
         {
             _source = source;
-            var first = source.Next();
-            _points[sigmaMin] = new float[first.Length];
-            if (sigmaMax > sigmaMin) _points[sigmaMax] = Scale(first, Math.Sqrt(sigmaMax - sigmaMin));
+            double lo = (float)Math.Min(sigmaMin, sigmaMax), hi = (float)Math.Max(sigmaMin, sigmaMax);
+            _tree = new BrownianTree(lo, hi, source.BrownianSeed ?? source.Seed, source.Size * source.Batch);
         }
 
-        /// <summary>W(tau).</summary>
-        public float[] At(double tau)
-        {
-            var keys = _points.Keys;
-            foreach (var k in keys)
-                if (Math.Abs(k - tau) <= 1e-6 * Math.Max(Math.Abs(k), 1e-12)) return _points[k];
-            var z = _source.Next();
-            int hi = 0;
-            while (hi < keys.Count && keys[hi] < tau) hi++;
-            float[] w;
-            if (hi == 0) w = Add(_points[keys[0]], z, Math.Sqrt(keys[0] - tau));
-            else if (hi == keys.Count) w = Add(_points[keys[^1]], z, Math.Sqrt(tau - keys[^1]));
-            else
-            {
-                double a = keys[hi - 1], b = keys[hi];
-                float frac = (float)((tau - a) / (b - a)), std = (float)Math.Sqrt((tau - a) * (b - tau) / (b - a));
-                float[] pa = _points[a], pb = _points[b];
-                w = new float[pa.Length];
-                for (int i = 0; i < w.Length; i++) w[i] = pa[i] + frac * (pb[i] - pa[i]) + std * z[i];
-            }
-            _points[tau] = w;
-            return w;
-        }
+        /// <summary>For a sampler's schedule: the smallest nonzero and the largest sigma, as k-diffusion takes them.</summary>
+        public static BrownianNoise For(Run run, double[] s) => new(run.Noise, s.Where(v => v > 0).Min(), Math.Max(s.Max(), run.ScheduleMax));
 
         /// <summary>The normalised increment (W(next) - W(sigma)) / sqrt(|next - sigma|): a standard normal draw.</summary>
         public float[] Increment(double sigma, double sigmaNext)
         {
-            var w0 = At(sigma);
-            var w1 = At(sigmaNext);
-            float s = (float)Math.Sqrt(Math.Abs(sigmaNext - sigma));
-            var r = new float[w0.Length];
-            for (int i = 0; i < r.Length; i++) r[i] = (w1[i] - w0[i]) / s;
-            return r;
-        }
-
-        static float[] Scale(float[] a, double k)
-        {
-            float f = (float)k;
-            var r = new float[a.Length];
-            for (int i = 0; i < r.Length; i++) r[i] = a[i] * f;
-            return r;
-        }
-
-        static float[] Add(float[] a, float[] z, double k)
-        {
-            float f = (float)k;
-            var r = new float[a.Length];
-            for (int i = 0; i < r.Length; i++) r[i] = a[i] + z[i] * f;
+            float t0 = (float)sigma, t1 = (float)sigmaNext;
+            var w = t0 <= t1 ? _tree.Increment(t0, t1) : _tree.Increment(t1, t0);
+            float sign = t0 <= t1 ? 1 : -1, scale = MathF.Sqrt(MathF.Abs(t1 - t0));
+            int size = _source.Size, offset = _source.Batch == 1 ? 0 : _source.Index * size;
+            var r = new float[size];
+            for (int i = 0; i < size; i++) r[i] = w[offset + i] * sign / scale;
             return r;
         }
     }
@@ -150,6 +127,11 @@ public static partial class Samplers
     {
         public NoiseSource Noise { get; } = noise;
         public SamplerOptions Options { get; } = options;
+        /// <summary>
+        /// The schedule's largest sigma before the flow first-sigma offset (<see cref="OffsetsFirstSigma"/>): the Brownian tree spans the schedule
+        /// as given (measured, run 9: a tree to the offset sigma left the SDE samplers' noise 7e-3 off ComfyUI's), while the first step moves.
+        /// </summary>
+        public double ScheduleMax { get; set; }
         public ModelSampling Sampling { get; } = sampling;
         public CancellationToken Token { get; } = ct;
 
@@ -190,7 +172,10 @@ public static partial class Samplers
         // model's sigma at percent 1e-4 instead, x staying as noised at 1. Measured with ComfyUI (2026-11-28, Anima runs 7 and 8, every sampler on
         // sigmas 1, 0.5, 0): exactly these 15 moved the first model call to 0.99996668 (shift 3), 0.9999 (shift 1) and 0.99998333 (shift 6); the
         // other 30 called the model at 1.
-        if (OffsetsFirstSigma.Contains(sampler) && run.Sampling.IsConst && s[0] >= 1) s[0] = run.Sampling.PercentToSigma(1e-4);
+        run.ScheduleMax = s.Max();
+        // float32 like every sigma of ComfyUI's schedule tensor: next to 1 the log-SNR turns 1 - sigma's last bits into a different midpoint
+        // (measured, run 9: dpmpp_sde's midpoint 0.99425936 from the double against ComfyUI's 0.9942608 from the float).
+        if (OffsetsFirstSigma.Contains(sampler) && run.Sampling.IsConst && s[0] >= 1) s[0] = (float)run.Sampling.PercentToSigma(1e-4);
         return sampler switch
         {
             "euler" or "ddim" => await Euler(run, x, s),
@@ -540,8 +525,7 @@ public static partial class Samplers
     static async Task<float[]> DpmppSde(Run run, float[] x, double[] s)
     {
         double eta = run.Eta(), r = run.Options.R ?? 0.5;
-        double min = s.Where(v => v > 0).Min(), max = s.Max();
-        var brownian = new BrownianNoise(run.Noise, (float)min, (float)max);
+        var brownian = BrownianNoise.For(run, s);
         for (int i = 0; i < s.Length - 1; i++)
         {
             run.Check();
@@ -566,14 +550,16 @@ public static partial class Samplers
             var (sd, su) = AncestralStep(sigT, sigS, eta);
             float s_ = -Log(sd);
             var x2 = LinCombine(x, MathF.Exp(-s_) / sigT, denoised, -ExpM1(t - s_));
-            AddNoise(x2, brownian.Increment(sigT, sigS), run.SNoise * su);
+            // The tree is queried at the schedule's own sigmas (and the midpoint): measured with ComfyUI (Fixtures/sampling, the queries logged),
+            // its first query of a step is sigmas[i] as given, not exp(-t) of it, which can be an ulp off and round to another 1e-6 point.
+            AddNoise(x2, brownian.Increment(s[i], sigS), run.SNoise * su);
             var denoised2 = await run.Denoise(x2, sigS);
             // Step 2: the whole step from a blend of the two estimates.
             (sd, su) = AncestralStep(sigT, sigNext, eta);
             float tNext_ = -Log(sd);
             var dd = LinCombine(denoised, 1 - fac, denoised2, fac);
             x = LinCombine(x, MathF.Exp(-tNext_) / sigT, dd, -ExpM1(t - tNext_));
-            AddNoise(x, brownian.Increment(sigT, sigNext), run.SNoise * su);
+            AddNoise(x, brownian.Increment(s[i], s[i + 1]), run.SNoise * su);
             run.Step(i);
         }
         return x;
@@ -615,6 +601,7 @@ public static partial class Samplers
         double eta = run.Eta();
         float[]? old = null;
         float hLast = 0;
+        BrownianNoise? brownian = null;
         for (int i = 0; i < s.Length - 1; i++)
         {
             run.Check();
@@ -623,7 +610,7 @@ public static partial class Samplers
             if (s[i + 1] == 0) x = denoised;
             else if (run.Sampling.IsConst)
             {
-                (x, hLast) = await FlowDpmpp2MSdeStep(run, x, denoised, old, hLast, s[i], s[i + 1], eta, solverType);
+                (x, hLast) = await FlowDpmpp2MSdeStep(run, x, denoised, old, hLast, s[i], s[i + 1], eta, solverType, brownian ??= BrownianNoise.For(run, s));
             }
             else
             {
@@ -636,7 +623,7 @@ public static partial class Samplers
                     var diff = Subtract(denoised, old);
                     for (int k = 0; k < x.Length; k++) x[k] += c * diff[k];
                 }
-                if (eta != 0) AddNoise(x, run.Noise.Next(), (float)s[i + 1] * MathF.Sqrt(-ExpM1(-2 * etaH)) * (float)run.SNoise);
+                if (eta != 0) AddNoise(x, (brownian ??= BrownianNoise.For(run, s)).Increment(s[i], s[i + 1]), (float)s[i + 1] * MathF.Sqrt(-ExpM1(-2 * etaH)) * (float)run.SNoise);
                 hLast = h;
             }
             old = denoised;
@@ -648,6 +635,7 @@ public static partial class Samplers
     static async Task<float[]> Dpmpp3MSde(Run run, float[] x, double[] s)
     {
         double eta = run.Eta();
+        BrownianNoise? brownian = null;
         float[]? d1Prev = null, d2Prev = null;
         float? h1 = null, h2 = null;
         for (int i = 0; i < s.Length - 1; i++)
@@ -682,7 +670,7 @@ public static partial class Samplers
                     var dd = Subtract(denoised, d1Prev!);
                     for (int k = 0; k < x.Length; k++) x[k] += a * phi2 * (dd[k] / r);
                 }
-                if (eta != 0) AddNoise(x, run.Noise.Next(), (float)s[i + 1] * MathF.Sqrt(-ExpM1(-2 * h * (float)eta)) * (float)run.SNoise);
+                if (eta != 0) AddNoise(x, (brownian ??= BrownianNoise.For(run, s)).Increment(s[i], s[i + 1]), (float)s[i + 1] * MathF.Sqrt(-ExpM1(-2 * h * (float)eta)) * (float)run.SNoise);
                 (h1, h2) = (h, h1);
             }
             (d1Prev, d2Prev) = (denoised, d1Prev);

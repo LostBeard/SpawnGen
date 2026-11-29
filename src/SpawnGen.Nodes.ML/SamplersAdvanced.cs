@@ -1216,7 +1216,7 @@ public static partial class Samplers
     }
 
     static Task<(float[], float)> FlowDpmpp2MSdeStep(Run run, float[] x, float[] denoised, float[]? old, float hLast, double sigma, double sigmaNext, double eta,
-        string solverType)
+        string solverType, BrownianNoise brownian)
     {
         var w = ExpSdeWeights(run, sigma, sigmaNext, eta);
         double h = w[3], a = AlphaOf(run, sigmaNext), e = -Expm1D(-h - eta * h);
@@ -1228,7 +1228,7 @@ public static partial class Samplers
             var diff = Subtract(denoised, old);
             for (int k = 0; k < r.Length; k++) r[k] += (float)c * diff[k];
         }
-        if (eta != 0) AddNoise(r, run.Noise.Next(), w[2] * run.SNoise);
+        if (eta != 0) AddNoise(r, brownian.Increment(sigma, sigmaNext), w[2] * run.SNoise);
         return Task.FromResult((r, (float)h));
     }
 

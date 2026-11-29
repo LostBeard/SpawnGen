@@ -59,9 +59,15 @@ public class SamplerParityTests
         }
     }
 
-    /// <summary>Replays the recorded draws in order.</summary>
-    sealed class RecordedNoise(float[][] draws) : Samplers.NoiseSource(0, 1, 1, 1)
+    /// <summary>
+    /// Replays the recorded draws in order; the Brownian-tree samplers draw from torchsde's tree instead, seeded as the reference seeded it
+    /// (<c>brownian_seed</c>) over a tensor of the case's size.
+    /// </summary>
+    sealed class RecordedNoise(float[][] draws, int size = 1) : Samplers.NoiseSource(0, size, 1, 1)
     {
+        public static RecordedNoise For(JsonElement c, float[][] draws, int size) =>
+            c.TryGetProperty("brownian_seed", out var b) && b.ValueKind == JsonValueKind.Number ? new RecordedNoise(draws, size) { BrownianSeed = b.GetInt64() } : new RecordedNoise(draws);
+
         public override float[] At(int index) => index < draws.Length ? draws[index]
             : throw new InvalidOperationException($"The sampler asked for noise draw {index}; ComfyUI made only {draws.Length}.");
     }
@@ -124,7 +130,8 @@ public class SamplerParityTests
         float[]? lastDenoised = null;
         Samplers.DenoiseFn model = (x, sigma) => { calls++; return run.PredictAsync(x, sigma, (cond, scheduled, _) => standIn.Evaluate(cond, scheduled, x, sigma)); };
         var draws = c.GetProperty("draws").EnumerateArray().Select(Floats).ToArray();
-        var result = await Samplers.RunAsync(sampler, Floats(c.GetProperty("x")), Floats(c.GetProperty("sigmas")), model, new RecordedNoise(draws),
+        var start = Floats(c.GetProperty("x"));
+        var result = await Samplers.RunAsync(sampler, start, Floats(c.GetProperty("sigmas")), model, RecordedNoise.For(c, draws, start.Length),
             uncond: () => run.Last, options: options, sampling: sampling, onDenoised: d => { lastDenoised = d; return Task.CompletedTask; });
 
         Assert.That(calls, Is.EqualTo(c.GetProperty("calls").GetInt32()), "model calls");
@@ -203,7 +210,7 @@ public class SamplerParityTests
             };
             var x0 = sampling.NoiseScaling(sigmas[0], noise, latent, sampling.IsMaxDenoise(sigmas[0]));
             var draws = c.GetProperty("draws").EnumerateArray().Select(Floats).ToArray();
-            var result = await Samplers.RunAsync(sampler, x0, sigmas, model, new RecordedNoise(draws), sampling: sampling, onDenoised: d => { lastDenoised = d; return Task.CompletedTask; });
+            var result = await Samplers.RunAsync(sampler, x0, sigmas, model, RecordedNoise.For(c, draws, x0.Length), sampling: sampling, onDenoised: d => { lastDenoised = d; return Task.CompletedTask; });
             result = sampling.InverseNoiseScaling(sigmas[^1], result);
             Assert.That(calls, Is.EqualTo(c.GetProperty("calls").GetInt32()), name + " model calls");
             AssertClose(result, Floats(c.GetProperty("expected")), name);

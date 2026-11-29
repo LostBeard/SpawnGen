@@ -629,8 +629,12 @@ sigma at percent 1e-4 when the schedule starts at 1 (0.99996668 at shift 3, 0.99
 at 1; the other 30 call the model at 1 (`Samplers.OffsetsFirstSigma`). (2) The noise the samplers add on the way comes from the SEED + 1
 stream (the initial noise is the seed's): ddpm, er_sde, euler_ancestral, exp_heun_2_x0_sde, lcm, res_multistep_ancestral, sa_solver (+ pece),
 seeds_2 / 3 land on ComfyUI's next input to ~1.5e-7 with it (SamplingCore). Before both, the Anima graph was 0.73 / 13.2 dB off.
-**Still open from run 9:** the Brownian-tree samplers (dpmpp_sde, dpmpp_2m_sde, dpmpp_3m_sde) match neither stream: SpawnGen's Brownian
-path is a stand-in for torchsde's tree (Apache-2.0: portable) -> port it, gate on run 9; dpmpp_2s_ancestral's NaN from sigma 1 on a
+**Brownian-tree samplers DONE (2026-11-29):** torchsde's BrownianTree and NumPy's SeedSequence ported (`BrownianTree.cs`, checked value for
+value against both libraries: BrownianTreeTests); dpmpp_sde / 2m_sde / 2m_sde_heun / 3m_sde (+ _gpu) draw from it, measured against run 9: the
+tree is seeded with the NOISE seed (step noise stays on seed + 1), spans [smallest positive, largest sigma] of the schedule AS GIVEN (before the
+flow first-sigma offset), is queried at the schedule's own sigmas, and the offset first sigma is float32 (a double put dpmpp_sde's midpoint
+1.5e-6 off). Through SamplerCustom on Anima: final latents 5.9e-6 .. 6.7e-5 (were O(1)); the parity reference now uses the real tree.
+**Still open from run 9:** dpmpp_2s_ancestral's NaN from sigma 1 on a
 flow model is FIXED (run 12: ComfyUI's midpoint from sigma 1 is 0.9999 at any shift, the step taken as infinite; all three calls match);
 its cfg_pp variant calls 1, 0.5, 0.5 there (no 0.9999 midpoint: different, unsettled); the cfg_pp ancestral variants and dpm_2_ancestral are not settled by run 9's replay (needs the uncond
 estimate / a later call).

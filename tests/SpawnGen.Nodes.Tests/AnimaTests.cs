@@ -194,8 +194,14 @@ public class AnimaTests
         TestContext.Out.WriteLine(string.Join("\n", report));
         // Settled: these draw from seed + 1 and land on ComfyUI's input (~1.5e-7). Not settled here: dpm_2_ancestral (its second call is a stage
         // before any noise), the cfg_pp variants (they need the unconditional estimate, which this replay does not give), dpmpp_2s_ancestral (its second call
-        // is the midpoint, before any noise: Dpmpp_2s_ancestral_from_sigma_1_on_a_flow_model_is_ComfyUIs checks its third), and the Brownian-tree samplers dpmpp_sde / 2m_sde / 3m_sde (SpawnGen's Brownian path is a stand-in for torchsde's
-        // tree and matches neither stream): docs/PLANS.md.
+        // is the midpoint, before any noise: Dpmpp_2s_ancestral_from_sigma_1_on_a_flow_model_is_ComfyUIs checks its third), and nothing else: the Brownian-tree samplers are asserted above.
+        // The Brownian-tree samplers (torchsde's tree, seeded with the NOISE seed: "seed+0" here) are settled too (2026-11-29).
+        foreach (var b in (string[])["dpmpp_sde", "dpmpp_sde_gpu", "dpmpp_2m_sde", "dpmpp_2m_sde_gpu", "dpmpp_2m_sde_heun", "dpmpp_3m_sde"])
+        {
+            var line = report.Single(r => r.StartsWith(b + ":", StringComparison.Ordinal));
+            var plus0 = double.Parse(line.Split("seed+0: ")[1].Split(',')[0], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.That(plus0, Is.LessThan(5e-5), b);
+        }
         string[] settled = ["ddpm", "er_sde", "euler_ancestral", "exp_heun_2_x0_sde", "lcm", "res_multistep_ancestral", "sa_solver", "sa_solver_pece", "seeds_2", "seeds_3"];
         foreach (var s in settled)
         {
@@ -565,6 +571,38 @@ public class AnimaTests
         TestContext.Out.WriteLine($"slice: {json.Length} chars of JSON, {PromptSlicer.Upstream(Whole(), "ks").Nodes.Count} nodes; spliced run executed {string.Join(", ", run.Executed)}; picture values differing: {differ} of {plain.Length}");
         Assert.That(differ, Is.EqualTo(0), "the spliced picture is the plain run's, bit for bit");
         Assert.That(run.Executed, Does.Not.Contain("ks").And.Not.Contain("unet").And.Not.Contain("pos").And.Not.Contain("clip"), "the spliced run does not sample or encode");
+    }
+
+    /// <summary>
+    /// The Brownian-tree samplers through SamplerCustom as ComfyUI ran them (run 9: Fixtures/anima/noise, queue_run9.py: Anima at 128 x 128, "a cat",
+    /// cfg 1, seed 7, sigmas 1, 0.5, 0): the final latent, so the production seeding (the tree on the noise seed, the step noise on seed + 1) and
+    /// the tree's span (the schedule as given, before the first-sigma offset) are both checked.
+    /// </summary>
+    [TestCase("dpmpp_sde"), TestCase("dpmpp_2m_sde"), TestCase("dpmpp_2m_sde_heun"), TestCase("dpmpp_3m_sde"), Explicit(Needs)]
+    public async Task A_Brownian_tree_sampler_gives_ComfyUIs_final_latent(string sampler)
+    {
+        var root = Root();
+        using var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders));
+        var g = new PromptGraph();
+        g.Add("1", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+        g.Add("3", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+        g.Add("4", "CLIPTextEncode", ("clip", PromptInput.Link("3")), ("text", "a cat"));
+        g.Add("5", "EmptyLatentImage", ("width", 128L), ("height", 128L), ("batch_size", 1L));
+        g.Add("6", "ManualSigmas", ("sigmas", "1.0, 0.5, 0"));
+        g.Add("k", "KSamplerSelect", ("sampler_name", sampler));
+        g.Add("c", "SamplerCustom", ("model", PromptInput.Link("1")), ("add_noise", true), ("noise_seed", 7L), ("cfg", 1.0), ("positive", PromptInput.Link("4")),
+            ("negative", PromptInput.Link("4")), ("sampler", PromptInput.Link("k")), ("sigmas", PromptInput.Link("6")), ("latent_image", PromptInput.Link("5")));
+        g.Add("o", "PreviewAny", ("source", PromptInput.Link("c")));
+        var capture = new Capture();
+        await new PromptExecutor(Registry(), new Services(runtime)).ExecuteAsync(g, null, capture);
+        var latent = (LatentBatch)capture.Outputs["c"].Values[0]!;
+        await latent.ToHostAsync();
+        var b = File.ReadAllBytes(Directory.GetFiles(Path.Combine(Dir, "noise"), $"out_{sampler}_samples_*.raw").Single());
+        var theirs = new float[b.Length / 4];
+        Buffer.BlockCopy(b, 0, theirs, 0, b.Length);
+        double err = RelRms(latent.Data, theirs);
+        TestContext.Out.WriteLine($"{runtime.Accelerator.Name}: {sampler} final latent {err:E2} relative RMS vs ComfyUI's");
+        Assert.That(err, Is.LessThan(1e-3));
     }
 
     /// <summary>The preview template graph (its 1024 x 1024 and 30 steps cut to 512 x 512 and 4) as ComfyUI ran it: the final latent and the picture.</summary>

@@ -82,7 +82,7 @@ class _Tqdm:
 
 package('tqdm')
 module('tqdm.auto', trange=lambda *a, **k: range(*a), tqdm=_Tqdm)
-module('torchsde', BrownianTree=None)
+import torchsde as _torchsde  # the real one (Apache-2.0): the Brownian-tree samplers' noise is torchsde's tree, as in ComfyUI
 comfy = package('comfy')
 for p in ['comfy.ldm', 'comfy.ldm.modules', 'comfy.ldm.modules.diffusionmodules', 'comfy.k_diffusion', 'comfy.extra_samplers']:
     package(p)
@@ -224,39 +224,21 @@ class Draws:
         return self.draw()
 
 
-class Brownian:
-    """SpawnGen's Brownian path over sigma (the stand-in for torchsde's tree), from the same draws: see Samplers.BrownianNoise."""
-    def __init__(self, draws, smin, smax):
-        self.draws = draws
-        first = draws.draw()
-        self.points = {float(smin): torch.zeros(SHAPE)}
-        if smax > smin:
-            self.points[float(smax)] = first * math.sqrt(float(smax) - float(smin))
+BROWNIAN_SAMPLERS = ('dpmpp_sde', 'dpmpp_sde_gpu', 'dpmpp_2m_sde', 'dpmpp_2m_sde_gpu', 'dpmpp_2m_sde_heun', 'dpmpp_2m_sde_heun_gpu',
+                     'dpmpp_3m_sde', 'dpmpp_3m_sde_gpu')
 
-    def at(self, tau):
-        tau = float(tau)
-        if tau in self.points:
-            return self.points[tau]
-        keys = sorted(self.points)
-        z = self.draws.draw()
-        hi = 0
-        while hi < len(keys) and keys[hi] < tau:
-            hi += 1
-        if hi == 0:
-            w = self.points[keys[0]] + z * math.sqrt(keys[0] - tau)
-        elif hi == len(keys):
-            w = self.points[keys[-1]] + z * math.sqrt(tau - keys[-1])
-        else:
-            a, b = keys[hi - 1], keys[hi]
-            frac, std = (tau - a) / (b - a), math.sqrt((tau - a) * (b - tau) / (b - a))
-            w = self.points[a] + frac * (self.points[b] - self.points[a]) + std * z
-        self.points[tau] = w
-        return w
+
+class Tree:
+    """k-diffusion's BrownianTreeNoiseSampler over torchsde's BrownianTree (one tree for the whole x, w0 zeros): (W(next) - W(sigma)) /
+    sqrt(|next - sigma|), the tree over [smallest positive sigma, largest sigma] of the schedule as given. SpawnGen: Samplers.BrownianNoise."""
+    def __init__(self, smin, smax, seed):
+        self.tree = _torchsde.BrownianTree(float(smin), torch.zeros(SHAPE), float(smax), entropy=seed)
 
     def __call__(self, sigma, sigma_next):
-        w0 = self.at(sigma)
-        w1 = self.at(sigma_next)
-        return (w1 - w0) / math.sqrt(abs(float(sigma_next) - float(sigma)))
+        t0, t1 = float(torch.as_tensor(sigma, dtype=torch.float32)), float(torch.as_tensor(sigma_next, dtype=torch.float32))
+        lo, hi, sign = (t0, t1, 1.0) if t0 <= t1 else (t1, t0, -1.0)
+        w = self.tree(lo, hi) * sign
+        return w / torch.tensor(abs(t1 - t0), dtype=torch.float32).sqrt()
 
 
 def flat(t):
@@ -290,16 +272,18 @@ def run_case(case_name, sampler_name, sigmas, cfg=2.0, extra=None, kind='eps', s
     callbacks = []
     sig = torch.tensor(sigmas, dtype=torch.float32)
     kwargs = dict(extra)
-    if sampler_name in ('dpmpp_sde', 'dpmpp_sde_gpu'):
+    brownian_seed = None
+    if sampler_name in BROWNIAN_SAMPLERS:
         positive = sig[sig > 0]
-        kwargs['noise_sampler'] = Brownian(draws, positive.min(), sig.max())
+        brownian_seed = 500 + seed
+        kwargs['noise_sampler'] = Tree(positive.min(), sig.max(), brownian_seed)
     elif sampler_name not in ('uni_pc', 'uni_pc_bh2', 'dpm_fast', 'dpm_adaptive') and 'noise_sampler' in __import__('inspect').signature(func).parameters:
         kwargs['noise_sampler'] = draws.sampler
     elif sampler_name in ('dpm_adaptive',):
         kwargs['noise_sampler'] = draws.sampler
     x = func(model, x0.clone(), sig.clone(), extra_args=extra_args, callback=lambda d: callbacks.append(d['denoised']), disable=True, **kwargs)
     CASES.append({'name': case_name, 'sampler': sampler_name, 'kind': kind, 'cfg': cfg, 'sigmas': [float(v) for v in sig], 'x': flat(x0),
-                  'draws': [flat(d) for d in draws.list], 'expected': flat(x), 'calls': model.calls,
+                  'draws': [flat(d) for d in draws.list], 'expected': flat(x), 'calls': model.calls, 'brownian_seed': brownian_seed,
                   'last_denoised': flat(callbacks[-1]) if callbacks else None, 'options': {k: v for k, v in (extra or {}).items() if isinstance(v, (int, float, str, bool))}})
 
 

@@ -477,7 +477,9 @@ public static partial class Samplers
             run.Check();
             var denoised = await run.Denoise(x, s[i]);
             await run.Callback(denoised);
-            if (run.Sampling.IsConst)
+            // On a flow model the plain form takes the flow step; the CFG++ form keeps the sigma-space (eps) step below, ComfyUI's as measured
+            // (2026-11-29, Anima runs 14 / 15, cfg 4: every coefficient of both model calls and the noise, at sigma 1 and 0.9).
+            if (run.Sampling.IsConst && !cfgPP)
             {
                 x = await FlowDpmpp2SAncestralStep(run, x, denoised, s[i], s[i + 1], eta);
                 run.Step(i);

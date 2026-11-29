@@ -71,7 +71,16 @@ public static partial class Samplers
             var denoised = await run.Denoise(x, s[i]);
             var u = run.Uncond(denoised);
             await run.Callback(denoised);
-            x = Step(denoised, ToD(x, s[i], u), s[i + 1]);
+            if (run.Sampling.IsConst)
+            {
+                // A flow model: to D at sigma', keeping the noise of the unconditional estimate, x' = (1 - s') D + s' (x - (1 - s) U) / s
+                // (measured, Anima runs 14 / 15: exact at sigma 1, 0.9 and 0.6; the sigma-space form below was 0.48 off).
+                float sg = (float)s[i], sn = (float)s[i + 1];
+                var nx = new float[x.Length];
+                for (int k = 0; k < nx.Length; k++) nx[k] = (1 - sn) * denoised[k] + sn * (x[k] - (1 - sg) * u[k]) / sg;
+                x = nx;
+            }
+            else x = Step(denoised, ToD(x, s[i], u), s[i + 1]);
             run.Step(i);
         }
         return x;
@@ -1135,7 +1144,15 @@ public static partial class Samplers
     static float[] FlowCfgPPAncestralStep(Run run, float[] x, float[] denoised, float[] uncond, double sigma, double sigmaNext, double eta)
     {
         double sg = (float)sigma, sn = (float)sigmaNext;
-        var (downVe, _) = AncestralStep(sg / (1 - sg), sn / (1 - sn), eta);
+        // The split is taken in VE sigmas (s / (1 - s)); from sigma 1 that is infinite, and the limit is up = min(s'_ve, eta s'_ve) (measured,
+        // run 14: from 1 to 0.5 the step is 0.5 D + 0.5 z, down = 0 at eta 1; the plain formula gave NaN).
+        double downVe;
+        if (sg >= 1)
+        {
+            double snVe = sn / (1 - sn), up = Math.Min(snVe, eta * snVe);
+            downVe = Math.Sqrt(Math.Max(snVe * snVe - up * up, 0));
+        }
+        else (downVe, _) = AncestralStep(sg / (1 - sg), sn / (1 - sn), eta);
         double down = downVe / (1 + downVe), scale = (1 - sn) / (1 - down);
         double noise = Math.Sqrt(Math.Max(sn * sn - down * down * scale * scale, 0));
         var xd = new float[x.Length];

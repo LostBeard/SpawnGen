@@ -637,8 +637,11 @@ flow first-sigma offset), is queried at the schedule's own sigmas, and the offse
 46237023234), live check all green: Pages 17 / 17, Space 5 / 5, 24 UI drives.
 **Still open from run 9:** dpmpp_2s_ancestral's NaN from sigma 1 on a
 flow model is FIXED (run 12: ComfyUI's midpoint from sigma 1 is 0.9999 at any shift, the step taken as infinite; all three calls match);
-its cfg_pp variant calls 1, 0.5, 0.5 there (no 0.9999 midpoint: different, unsettled); the cfg_pp ancestral variants and dpm_2_ancestral are not settled by run 9's replay (needs the uncond
-estimate / a later call).
+**the CFG++ samplers on flow models DONE (2026-11-29, Anima runs 14 / 15, cfg 4, sigmas 1/0.5/0 and 0.9/0.6/0.3/0):** all eight
+CFG++ samplers, dpm_2_ancestral and euler give ComfyUI's final latent to 5.5e-6 .. 7.3e-5 through SamplerCustom. Three were wrong and are fixed:
+euler_cfg_pp takes the flow form x' = (1 - s') D + s' (x - (1 - s) U) / s (was the sigma-space form, 0.48 off); euler_ancestral_cfg_pp's VE-space
+split now has its sigma-1 limit (down 0 at eta 1; was NaN); dpmpp_2s_ancestral_cfg_pp keeps the sigma-space (eps) step on flow models, as
+ComfyUI does (was the flow step, 0.48 off). Fitted per call from the dumps: every coefficient and the noise weight exact to ~4e-8.
 **LLLite DONE (2026-11-28, ML 5.8.39-local.2):** `AnimaLLLiteNodes.cs`: Load Model Patch (model_patches folder, MODEL_PATCH) and Apply
 Anima LLLite (UNetOptions.AnimaLLLite, in force inside its sigma window like Deep Shrink); the Anima run loads the patch once, gives it the
 picture once (the IMAGE goes to the device as [H, W, C] and is reordered there by the library's transpose; InpaintPicture with the mask),

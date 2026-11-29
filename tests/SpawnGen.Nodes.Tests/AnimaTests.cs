@@ -605,6 +605,43 @@ public class AnimaTests
         Assert.That(err, Is.LessThan(1e-3));
     }
 
+    /// <summary>
+    /// The CFG++ samplers (and dpm_2_ancestral) on a flow model through SamplerCustom as ComfyUI ran them (run 14: Fixtures/anima/cfgpp,
+    /// queue_run14.py: Anima at 128 x 128, "a cat" / "blurry, low quality", cfg 4, seed 7, sigmas 1, 0.5, 0): the final latent. euler is the
+    /// control. Reported for every sampler; the bound is the same as the other samplers'.
+    /// </summary>
+    [TestCase("euler"), TestCase("euler_cfg_pp"), TestCase("euler_ancestral_cfg_pp"), TestCase("dpmpp_2m_cfg_pp"), TestCase("dpmpp_2s_ancestral_cfg_pp"),
+     TestCase("res_multistep_cfg_pp"), TestCase("res_multistep_ancestral_cfg_pp"), TestCase("gradient_estimation_cfg_pp"), TestCase("dpm_2_ancestral"),
+     // run 15 (Fixtures/anima/cfgpp_mid): the same graph on sigmas 0.9, 0.6, 0.3, 0, below 1 where the steps take their general form
+     TestCase("euler_cfg_pp", "cfgpp_mid", "0.9, 0.6, 0.3, 0"), TestCase("euler_ancestral_cfg_pp", "cfgpp_mid", "0.9, 0.6, 0.3, 0"),
+     TestCase("dpmpp_2s_ancestral_cfg_pp", "cfgpp_mid", "0.9, 0.6, 0.3, 0"), TestCase("euler_ancestral", "cfgpp_mid", "0.9, 0.6, 0.3, 0"), Explicit(Needs)]
+    public async Task A_CFGpp_sampler_on_a_flow_model_gives_ComfyUIs_final_latent(string sampler, string fixtures = "cfgpp", string sigmas = "1.0, 0.5, 0")
+    {
+        var root = Root();
+        using var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders));
+        var g = new PromptGraph();
+        g.Add("1", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+        g.Add("3", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+        g.Add("4", "CLIPTextEncode", ("clip", PromptInput.Link("3")), ("text", "a cat"));
+        g.Add("4n", "CLIPTextEncode", ("clip", PromptInput.Link("3")), ("text", "blurry, low quality"));
+        g.Add("5", "EmptyLatentImage", ("width", 128L), ("height", 128L), ("batch_size", 1L));
+        g.Add("6", "ManualSigmas", ("sigmas", sigmas));
+        g.Add("k", "KSamplerSelect", ("sampler_name", sampler));
+        g.Add("c", "SamplerCustom", ("model", PromptInput.Link("1")), ("add_noise", true), ("noise_seed", 7L), ("cfg", 4.0), ("positive", PromptInput.Link("4")),
+            ("negative", PromptInput.Link("4n")), ("sampler", PromptInput.Link("k")), ("sigmas", PromptInput.Link("6")), ("latent_image", PromptInput.Link("5")));
+        g.Add("o", "PreviewAny", ("source", PromptInput.Link("c")));
+        var capture = new Capture();
+        await new PromptExecutor(Registry(), new Services(runtime)).ExecuteAsync(g, null, capture);
+        var latent = (LatentBatch)capture.Outputs["c"].Values[0]!;
+        await latent.ToHostAsync();
+        var b = File.ReadAllBytes(Directory.GetFiles(Path.Combine(Dir, fixtures), $"out_{sampler}_samples_*.raw").Single());
+        var theirs = new float[b.Length / 4];
+        Buffer.BlockCopy(b, 0, theirs, 0, b.Length);
+        double err = RelRms(latent.Data, theirs);
+        TestContext.Out.WriteLine($"{runtime.Accelerator.Name}: {sampler} on {sigmas}: final latent {err:E2} relative RMS vs ComfyUI's");
+        Assert.That(err, Is.LessThan(1e-3));
+    }
+
     /// <summary>The preview template graph (its 1024 x 1024 and 30 steps cut to 512 x 512 and 4) as ComfyUI ran it: the final latent and the picture.</summary>
     [Test, Explicit(Needs)]
     public async Task The_template_graph_matches_ComfyUI()

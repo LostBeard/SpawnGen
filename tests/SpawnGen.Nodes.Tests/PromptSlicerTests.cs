@@ -106,6 +106,50 @@ public class PromptSlicerTests
         Assert.That(SpawnGen.Nodes.ML.ModelIdentity.Of(node), Is.EqualTo($"unet_name=diffusion_models:some-org/some-repo/split/{name}"));
     }
 
+    /// <summary>
+    /// Cross-peer identity is by content: a models-folder file's sha256 (hashed once, remembered by path, size and time, hashed again when it
+    /// changes), and nothing to share with when a named model's content is unknown (a hosted file, for now).
+    /// </summary>
+    [Test]
+    public async Task Sharing_keys_a_model_by_its_content_and_refuses_an_unknown_one()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "spawngen-ids-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "diffusion_models"));
+        try
+        {
+            string name = "ids-" + Guid.NewGuid().ToString("N")[..8] + ".safetensors";
+            var path = Path.Combine(root, "diffusion_models", name);
+            await File.WriteAllBytesAsync(path, [1, 2, 3, 4, 5]);
+            SpawnGen.Nodes.ML.ModelFolders.Scan(root);
+            var source = new SpawnGen.Nodes.ML.DesktopModelSource(root, SpawnGen.Nodes.ML.MlRuntime.RepoFolders);
+            var (repo, file) = SpawnGen.Nodes.ML.ModelFolders.Locate(SpawnGen.Nodes.ML.ModelFolders.DiffusionModels, name);
+            string want = "sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(new byte[] { 1, 2, 3, 4, 5 })).ToLowerInvariant();
+            Assert.That(await source.GetContentIdAsync(repo, file), Is.EqualTo(want));
+            Assert.That(File.ReadAllText(Path.Combine(root, ".spawngen-content-ids.json")), Does.Contain(want), "remembered");
+            Assert.That(await source.GetContentIdAsync(repo, file), Is.EqualTo(want), "from the record");
+
+            var g = new PromptGraph();
+            g.Add("u", "UNETLoader", ("unet_name", name), ("weight_dtype", "default"));
+            var identity = await SpawnGen.Nodes.ML.ModelIdentity.ForSharingAsync(g, source.GetContentIdAsync);
+            Assert.That(identity, Is.Not.Null);
+            Assert.That(identity!(g.Nodes["u"]), Is.EqualTo($"unet_name=diffusion_models:{want}"));
+
+            // The same name with other bytes (another peer's file, or this one edited): another identity.
+            await File.WriteAllBytesAsync(path, [9, 9, 9]);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+            var edited = await SpawnGen.Nodes.ML.ModelIdentity.ForSharingAsync(g, source.GetContentIdAsync);
+            Assert.That(edited!(g.Nodes["u"]), Is.Not.EqualTo(identity(g.Nodes["u"])));
+
+            // A hosted file (no content id yet): nothing to share with.
+            string hosted = "ids-hosted-" + Guid.NewGuid().ToString("N")[..8] + ".safetensors";
+            SpawnGen.Nodes.ML.ModelFolders.AddHosted(SpawnGen.Nodes.ML.ModelFolders.DiffusionModels, hosted, "some-org/some-repo", hosted);
+            var h = new PromptGraph();
+            h.Add("u", "UNETLoader", ("unet_name", hosted), ("weight_dtype", "default"));
+            Assert.That(await SpawnGen.Nodes.ML.ModelIdentity.ForSharingAsync(h, source.GetContentIdAsync), Is.Null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Test]
     public void Provided_outputs_for_a_node_not_in_the_prompt_are_refused()
     {

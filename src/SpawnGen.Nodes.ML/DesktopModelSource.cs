@@ -32,4 +32,41 @@ public sealed class DesktopModelSource : IModelSource
 
     public Task<byte[]> FetchBytesAsync(string repoId, string filePath, CancellationToken cancellationToken = default) =>
         For(repoId).FetchBytesAsync(repoId, filePath, cancellationToken);
+
+    /// <summary>The file holding the local hashes: &lt;models&gt;/.spawngen-content-ids.json (path|size|mtime -> sha256).</summary>
+    string HashFile => Path.Combine(_root, ".spawngen-content-ids.json");
+    readonly SemaphoreSlim _hashGate = new(1, 1);
+
+    /// <summary>
+    /// What the bytes <see cref="OpenAsync"/> returns are, as "sha256:&lt;64 hex&gt;", for keying a result by the weights it came from (SpawnDev.Hive's
+    /// cross-peer cache: ModelIdentity). A file in the models folder is hashed once and remembered by its path, size and modification time
+    /// (a changed file hashes again). A downloaded (hosted) file answers null until the library's source can name its Hugging Face sha256:
+    /// whoever keys by content must then not share.
+    /// </summary>
+    public async Task<string?> GetContentIdAsync(string repoId, string filePath, CancellationToken cancellationToken = default)
+    {
+        if (!ReferenceEquals(For(repoId), _local)) return null;
+        var path = Path.GetFullPath(Path.Combine(_root, _localRepos[repoId], filePath));
+        if (!File.Exists(path)) return null;
+        var info = new FileInfo(path);
+        string key = $"{path}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        await _hashGate.WaitAsync(cancellationToken);
+        try
+        {
+            var known = File.Exists(HashFile)
+                ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(HashFile, cancellationToken)) ?? []
+                : [];
+            if (known.TryGetValue(key, out var id)) return id;
+            await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan | FileOptions.Asynchronous))
+                id = "sha256:" + Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream, cancellationToken)).ToLowerInvariant();
+            // Entries for this path with another size or time are stale: replaced.
+            foreach (var stale in known.Keys.Where(k => k.StartsWith(path + "|", StringComparison.Ordinal)).ToList()) known.Remove(stale);
+            known[key] = id;
+            var tmp = HashFile + ".tmp";
+            await File.WriteAllTextAsync(tmp, System.Text.Json.JsonSerializer.Serialize(known), cancellationToken);
+            File.Move(tmp, HashFile, overwrite: true);
+            return id;
+        }
+        finally { _hashGate.Release(); }
+    }
 }

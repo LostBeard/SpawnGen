@@ -3,30 +3,56 @@ using SpawnGen.Engine.Graph;
 namespace SpawnGen.Nodes.ML;
 
 /// <summary>
-/// What a node's model-file names resolve to on this machine, for <see cref="Engine.Execution.PromptExecutor.ContentKey"/> (SpawnDev.Hive's
-/// cross-peer cache): two peers can list one ComfyUI file name under different files, so a shared result is keyed by where the file opens
-/// from (the Hugging Face repo and path of a hosted file, or "local/folder" and the name of a models-folder file), not by the name alone.
-/// SAME-PEER ONLY for now (Seven, 2026-11-29): a hosted file is not pinned to a revision and a local file is known by folder and name, so two
-/// peers can hold different weights under one key and a shared result would be silently wrong. Cross-peer reuse waits for content ids (the
-/// Hugging Face LFS sha256 of a hosted file, a cached content hash of a local one: asked of SpawnDev.ILGPU.ML's IModelSource).
+/// What a node's model-file names stand for, for <see cref="Engine.Execution.PromptExecutor.ContentKey"/> (SpawnDev.Hive's cache).
+/// <see cref="Of"/> names where each file opens from on this machine: SAME-PEER ONLY (Seven, 2026-11-29), since a hosted file is not pinned
+/// to a revision and a local one is known by folder and name, so two peers can hold different weights under one key and a shared result would
+/// be silently wrong. <see cref="ForSharingAsync"/> keys by the files' CONTENT instead, and gives nothing to share with when a file's content
+/// is not known.
 /// </summary>
 public static class ModelIdentity
 {
-    /// <summary>The resolved files of the node's text inputs that name a model (checkpoints, LoRAs, component files), or null when none do.</summary>
-    public static string? Of(PromptNode node)
+    /// <summary>The model files a node's text inputs name: (input, kind, repo, file) for every listing that knows the name.</summary>
+    static IEnumerable<(string Input, string Kind, string Repo, string File)> Files(PromptNode node)
     {
-        var parts = new List<string>();
         foreach (var (input, value) in node.Inputs.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             if (value.IsLink || value.Literal is not string name || name.Length == 0) continue;
-            foreach (var (kind, repo, file) in ModelFolders.Resolve(name)) parts.Add($"{input}={kind}:{repo}/{file}");
+            foreach (var (kind, repo, file) in ModelFolders.Resolve(name)) yield return (input, kind, repo, file);
             if (CheckpointCatalog.Loras.Contains(name))
             {
                 var (repo, file) = CheckpointCatalog.LocateLora(name);
-                parts.Add($"{input}=loras:{repo}/{file}");
+                yield return (input, "loras", repo, file);
             }
-            if (CheckpointCatalog.Repos.TryGetValue(name, out var checkpoint)) parts.Add($"{input}=checkpoints:{checkpoint}");
+            if (CheckpointCatalog.Repos.TryGetValue(name, out var checkpoint)) yield return (input, "checkpoints", checkpoint, "");
         }
+    }
+
+    /// <summary>Same-peer identity: the resolved files of the node's model names (kind / repo / file), or null when none are model names.</summary>
+    public static string? Of(PromptNode node)
+    {
+        var parts = Files(node).Select(f => $"{f.Input}={f.Kind}:{f.Repo}/{f.File}").ToList();
         return parts.Count == 0 ? null : string.Join(";", parts);
+    }
+
+    /// <summary>
+    /// Cross-peer identity for <paramref name="graph"/>: a function giving each node's model files by content ("sha256:..." from
+    /// <paramref name="contentId"/>, e.g. <see cref="DesktopModelSource.GetContentIdAsync"/>), or null when any model file the graph names has
+    /// no known content (a hosted file before the library can name its sha256, a checkpoint folder): then nothing may be shared.
+    /// </summary>
+    public static async Task<Func<PromptNode, string?>?> ForSharingAsync(PromptGraph graph,
+        Func<string, string, CancellationToken, Task<string?>> contentId, CancellationToken cancellationToken = default)
+    {
+        var ids = new Dictionary<PromptNode, string>(ReferenceEqualityComparer.Instance);
+        foreach (var node in graph.Nodes.Values)
+        {
+            var parts = new List<string>();
+            foreach (var f in Files(node))
+            {
+                if (f.File.Length == 0 || await contentId(f.Repo, f.File, cancellationToken) is not { } id) return null;
+                parts.Add($"{f.Input}={f.Kind}:{id}");
+            }
+            if (parts.Count > 0) ids[node] = string.Join(";", parts);
+        }
+        return node => ids.GetValueOrDefault(node);
     }
 }

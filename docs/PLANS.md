@@ -633,7 +633,8 @@ seeds_2 / 3 land on ComfyUI's next input to ~1.5e-7 with it (SamplingCore). Befo
 value against both libraries: BrownianTreeTests); dpmpp_sde / 2m_sde / 2m_sde_heun / 3m_sde (+ _gpu) draw from it, measured against run 9: the
 tree is seeded with the NOISE seed (step noise stays on seed + 1), spans [smallest positive, largest sigma] of the schedule AS GIVEN (before the
 flow first-sigma offset), is queried at the schedule's own sigmas, and the offset first sigma is float32 (a double put dpmpp_sde's midpoint
-1.5e-6 off). Through SamplerCustom on Anima: final latents 5.9e-6 .. 6.7e-5 (were O(1)); the parity reference now uses the real tree.
+1.5e-6 off). Through SamplerCustom on Anima: final latents 5.9e-6 .. 6.7e-5 (were O(1)); the parity reference now uses the real tree. DEPLOYED (72b68cd, Pages
+46237023234), live check all green: Pages 17 / 17, Space 5 / 5, 24 UI drives.
 **Still open from run 9:** dpmpp_2s_ancestral's NaN from sigma 1 on a
 flow model is FIXED (run 12: ComfyUI's midpoint from sigma 1 is 0.9999 at any shift, the step taken as infinite; all three calls match);
 its cfg_pp variant calls 1, 0.5, 0.5 there (no 0.9999 midpoint: different, unsettled); the cfg_pp ancestral variants and dpm_2_ancestral are not settled by run 9's replay (needs the uncond

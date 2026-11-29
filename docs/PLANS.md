@@ -960,7 +960,10 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    (sha256, remembered in <models>/.spawngen-content-ids.json by path|size|mtime) and `ModelIdentity.ForSharingAsync(graph, contentId)` gives
    the content identity, or null (share nothing) when any named model has no content id. HOSTED SIDE: Tuvok, after ML 5.8.42 (mirror index
    carries sha256s; the downloader records the host's claimed sha256 + resolved commit per store entry; IModelSource.GetContentIdAsync returns
-   it; query again after OpenAsync since `main` can move). Until then hosted files return null, so nothing hosted is shared. Left after that: parallel remote
+   it; query again after OpenAsync since `main` can move). Until then hosted files return null, so nothing hosted is shared.
+   ML side DONE (Tuvok, ML master 1b26f486, ships in 5.8.44): IModelSource.GetContentIdAsync, "sha256:<hex>" of the exact bytes OpenAsync
+   returns or null (copies cached before it answer null until re-downloaded). On 5.8.44: DesktopModelSource asks `Remote.GetContentIdAsync`
+   for hosted files (after the open), StreamingModelSource the hub's; then ForSharingAsync covers hosted models too. Left after that: parallel remote
    slices (only across devices, after Seven's M4 wire). Concurrency stays out of scope (local branches stay sequential: one big model at a time on 8 GB, shared stateful models).
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor

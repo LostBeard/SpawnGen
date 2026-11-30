@@ -1038,7 +1038,14 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    **Executor bug found by that red check, fixed:** a node's cache signature came from the graph alone, so on a WARM executor a node
    downstream of a provided output was served from the cache entry of its plain run (the spliced run executed nothing and returned the old
    picture). A provided node now gets a unique signature in its run (like an always-run node): PromptSlicerTests.A_provided_output_on_a_warm_
-   executor_is_used_not_the_cache, red-checked. Next: (c) two machines through a tracker (SwarmConnector), then (d).
+   executor_is_used_not_the_cache, red-checked.
+   **(c) DONE 2026-11-30: two machines.** TwoMachineTests (b5eb4d8): requester on NV1080 (keeps the root key, signs the registry enrolling
+   both devices), peer on YODA (Tuvok, a fresh clone: "YODA: 1 session(s), 1 slice(s) answered", Passed), meeting through SwarmConnector on a
+   self-hosted SpawnDev.RTC.ServerApp 2.5.2 tracker on NV1080 (ws://192.168.1.158:5590/announce; TJ allowed dotnet.exe on Private networks),
+   enrolment bytes swapped through D:\users\tj\Projects\_DevComms\hive-m4. CPU slice (invert + sharpen, a provided tensor in): round trip
+   850 ms, 0 of 18,432 values differ across the machines, spliced picture identical. Byte-identical GPU across machines needs a second
+   machine on the same backend (none yet). Next: (d) the executor places a slice on a peer (parallel remote slices), VAE / text-encoder
+   slices, progress / previews / cancel.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

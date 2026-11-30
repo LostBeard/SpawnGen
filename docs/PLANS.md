@@ -1134,6 +1134,9 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    sender bursts 4 chunks per 50 ms by default (Seven found it); RTCPeerConnectionConfig { X_SctpMaxBurst = 256,
    X_SctpBurstPeriodMilliseconds = 2 } measured 10.5 MB/s (sender side only; browsers unaffected). SpawnGen's connectors and links use it;
    the same 32 MB send went from ~6 min to 9 s. Congestion control in the SIPSorcery fork (RTC, Seven) is the real fix.
+   CAVEAT (Seven): 256 / 2 makes the sender ignore its congestion window (broken in the fork: it never grows), so it is for LAN and in-process
+   hives ONLY; over the public internet it can flood a slow path. Any internet-facing SpawnGen hive keeps the defaults until RTC's fix (PLAN-Swarm
+   open item 2b) ships at the tuned speed.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

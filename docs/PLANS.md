@@ -1167,6 +1167,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    what really runs, for the skill. GPU gate: the requester encodes the prompts and sends only the sampler with both conditionings (194 KB):
    the skill is the DiT alone, the peer leases only the DiT, the picture is identical (red: T5 ids dropped -> refused). Next: the executor
    itself sending remote nodes with locally computed inputs (encode here, sample there), so ExecutionOptions.Remote can cut at the encoders.
+   PLAN (2026-11-30): ExecutionOptions.RemoteComputeHere (remote node id -> node ids computed HERE and provided to its slice). At prompt start a
+   remote node with no such list starts at once (as now); one with a list has those nodes evaluated here first, then its slice starts with
+   their values provided, before the rest of the prompt runs. HiveSliceRunner's transfer estimate counts provided CONDITIONINGs too. Tests:
+   CPU (the provided node runs here, the slice gets it, plain bytes) and GPU (Anima: encode here, sample on the peer, identical picture,
+   the peer leases only the DiT).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

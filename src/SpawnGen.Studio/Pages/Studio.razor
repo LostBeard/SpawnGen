@@ -18,6 +18,7 @@
 @inject NodeRegistry Registry
 @inject ServerClient Server
 @inject BrowserEngine Browser
+@inject HiveLeadership Hive
 @inject HttpClient Http
 @implements IDisposable
 
@@ -32,6 +33,7 @@
         <button class="@(_propsOpen ? "on" : "")" title="Properties of the selected node: title, mode, colour, every parameter and where its inputs come from (I)" @onclick="ToggleProperties">Properties</button>
         <button class="@(_modelsOpen ? "on" : "")" title="Models: what this engine has downloaded, what is downloading, free the space" @onclick="ToggleModels">Models</button>
         <button class="@(_settingsOpen ? "on" : "")" title="Settings: how links are drawn, snap to grid, minimap" @onclick="() => { _settingsOpen = !_settingsOpen; _studio?.Focus(); }">Settings</button>
+        <button class="@(_hiveOpen ? "on" : "")" title="Hive: share work with your other devices" @onclick="() => { _hiveOpen = !_hiveOpen; _studio?.Focus(); }">Hive</button>
         <button class="@(_settings.ShowMinimap ? "on" : "")" title="Overview of the whole graph in the corner: click or drag on it to move the view" @onclick="() => { _settings.ShowMinimap = !_settings.ShowMinimap; ApplySettings(); _studio?.Focus(); }">Map</button>
         <button title="Fit all nodes in view (F)" @onclick="() => { _view.FitToView(); _studio?.Focus(); }">Fit</button>
         <button class="@(_appView != AppView.Graph ? "on" : "")" title="App mode: run this workflow from a simple form of the inputs and outputs you chose, without the node graph (the App Builder sets them up)" @onclick="ToggleAppMode">App</button>
@@ -364,6 +366,18 @@
                         <div class="hist-none">Nothing has run yet. Press Queue.</div>
                     }
                 </div>
+            </div>
+        }
+
+        @if (_hiveOpen)
+        {
+            <div class="settings hive-panel">
+                <div class="set-head"><span>Hive</span><button title="Close" @onclick="() => _hiveOpen = false">&times;</button></div>
+                <p class="hive-role" data-leader="@(Hive.IsLeader ? "true" : "false")">
+                    @(Hive.IsLeader ? "This tab holds this browser's hive membership: it shares work with your other devices."
+                                    : "Another tab of SpawnGen holds this browser's hive membership; this tab runs its prompts here.")
+                </p>
+                <p class="hint">Joining a hive (pairing with your desktop app) comes next.</p>
             </div>
         }
 
@@ -1043,6 +1057,9 @@
 
     protected override void OnInitialized()
     {
+        // this tab asks for the browser's hive membership (one tab per origin holds it); the panel shows which
+        Hive.Changed += () => InvokeAsync(StateHasChanged);
+        Hive.Start();
         _doc = new EditorDocument(Registry);
         _view = new EditorView(_doc, text => _renderer!.MeasureText(text));
         _images ??= new ImageCache(JS);
@@ -2420,7 +2437,7 @@
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { } // this browser keeps them; the next change tries again
     }
     StudioSettings _settings = new();
-    bool _settingsOpen;
+    bool _settingsOpen, _hiveOpen;
 
     /// <summary>Puts the settings to work (view, renderer) and remembers them in the browser.</summary>
     void OnLtx2PrecisionChosen(ChangeEventArgs e)

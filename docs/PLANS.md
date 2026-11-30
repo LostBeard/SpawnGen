@@ -1233,6 +1233,9 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    bytes would be readable by any script on the origin). Waits on two library pieces, not hand-rolled here: SwarmKey.FromKey(crypto,
    PortableEd25519Key) (Seven) and SpawnJS.Cryptography Save / Load / DeleteEd25519KeyAsync (Data, after his ILGPU 5.4.61 release). Meanwhile:
    (a) the Web Locks leader election and (c) the Hive panel.
+   (a) DONE 2026-11-30: SpawnGen.Studio.Run.HiveLeadership (every tab requests the Web Lock "spawngen-hive"; the holder keeps it until it
+   closes) and a Hive toolbar panel showing this tab's role. drive-hive-leader.js (local publish): one leader of two tabs, the panel says
+   which, closing the leader hands over; red: without the lock both tabs lead. Membership itself waits on the key pieces above.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

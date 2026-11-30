@@ -1147,6 +1147,14 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    forward IModelSource.GetSizeAsync (a models-folder file's length; hosted: the library's cached copy or the host). SliceSkills.Of(those,
    backend) is a real skill. Next: the host's Resident from ML 5.8.48's ModelStats (needs residency key -> files -> content ids: record the
    files each load opens), then a GPU gate where the hive places a real Anima sampler slice by its actual weights.
+   **Measured resident models DONE 2026-11-30 (ML 5.8.48):** recording the files each load opens was dropped (lazy models load outside the
+   acquire). Instead: MlRuntime.EndPromptAsync returns the keys the prompt leased; SlicePeer (given the runtime) ends each slice's leases and
+   raises SliceRan(skill, keys); SpawnGenSkillHost (given the runtime) remembers the skill a load directive named and the keys its last slice
+   leased, and advertises the skill's models as resident only while ALL those keys are still kept, at the runtime's measured bytes (split
+   across the skill's models by file size), with the latest use and the leases held; nothing is claimed for a placed skill that has not run.
+   GPU gate (RX 590): an Anima sampler slice, skill from its real weights: nothing claimed before, exactly its 2 models after, measured 4.22 GB
+   in total; red-checked. Open: the runtime reads the kept Qwen3 encoder's key at 0.00 GB (asked Tuvok: overlap with the DiT's measurement,
+   or a lazy-load gap?); until then the per-model split is approximate, the total is right.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

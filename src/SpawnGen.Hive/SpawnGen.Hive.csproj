@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SpawnGen.Engine\SpawnGen.Engine.csproj" />
+    <ProjectReference Include="..\SpawnGen.Nodes.ML\SpawnGen.Nodes.ML.csproj" />
   </ItemGroup>
 
 </Project>

@@ -314,4 +314,64 @@ public class RemoteSliceTests
             Assert.That(peer.Completed, Is.EqualTo(2));
         }
     }
+
+    /// <summary>
+    /// The peer's hive host advertises what a real slice really loaded (ML 5.8.48's residency): an Anima sampler slice, its skill built from
+    /// the slice's actual weights (ModelIdentity.ModelsAsync: content ids and sizes), runs on the peer; before it nothing is claimed, after it
+    /// the skill's models are resident at the bytes the runtime measured; a second run is timed for the skill (the first is not).
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT with anima-preview3-base, qwen_3_06b_base, qwen_image_vae and a GPU.")]
+    public async Task The_peer_advertises_the_models_a_real_slice_loaded_at_their_measured_size()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        if (string.IsNullOrEmpty(root)) Assert.Ignore("SPAWNGEN_MODELS_ROOT is not set.");
+        ModelFolders.Scan(root);
+        var registry = Registry();
+        var source = new DesktopModelSource(root, MlRuntime.RepoFolders);
+        using var peerRuntime = new MlRuntime(source);
+        if (!peerRuntime.KeepsModelsByBudget) peerRuntime.ModelMemoryBytes = 7L << 30;
+        string backend = SliceBackend.Of(peerRuntime.Accelerator);
+        var g = new PromptGraph();
+        g.Add("unet", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+        g.Add("clip", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+        g.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Positive));
+        g.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Negative));
+        g.Add("latent", "EmptyLatentImage", ("width", 256L), ("height", 256L), ("batch_size", 1L));
+        g.Add("ks", "KSampler", ("model", PromptInput.Link("unet")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+            ("latent_image", PromptInput.Link("latent")), ("seed", 42L), ("steps", 2L), ("cfg", 4.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 1.0));
+        var slice = PromptSlicer.Upstream(g, "ks");
+        var models = await ModelIdentity.ModelsAsync(slice, source);
+        Assert.That(models, Is.Not.Null.And.Count.EqualTo(2), "the DiT and the text encoder, by content");
+        var skill = SliceSkills.Of(models!, backend);
+
+        var peer = new SlicePeer(new PromptExecutor(registry, new Services(peerRuntime)), backend, peerRuntime);
+        var host = new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>([.. models!.Select(m => m.ContentId)]), peerRuntime);
+        Assert.That((await host.LoadAsync(skill, [.. skill.Models.Select(m => m.Key)], null, null, CancellationToken.None)).Status, Is.EqualTo(SpawnDev.Hive.Wire.HiveAckStatus.Ready));
+        Assert.That((await host.GetStateAsync()).Resident, Is.Empty, "placed but not run: nothing is claimed as loaded");
+
+        var crypto = new DotNetCrypto();
+        var rootKey = await SwarmKey.GenerateAsync(crypto);
+        var hive = await SwarmKey.HiveIdAsync(crypto, rootKey.PublicKey);
+        var a = await SwarmKey.GenerateAsync(crypto);
+        var b = await SwarmKey.GenerateAsync(crypto);
+        var reg = await SwarmRegistry.CreateSignedAsync(rootKey, hive, 1, [new SwarmMember(a.PublicKey, SwarmRole.Worker, 10, "a", 1), new SwarmMember(b.PublicKey, SwarmRole.Worker, 10, "b", 1)],
+            [new SwarmOwner(rootKey.PublicKey, "root", 1)], []);
+        async Task<RegistryVerifier> V() { var v = new RegistryVerifier(crypto, hive, rootKey.PublicKey); await v.AcceptAsync(reg.ToWire()); return v; }
+        using var link = await SwarmLink.ConnectAsync(crypto, a, await V(), b, await V());
+        var client = new SliceClient(link.A);
+        peer.Attach(link.B);
+        link.A.Start(); link.B.Start();
+
+        await client.RunAsync(slice, backend, ["ks"], null, skill.Key);
+        var state = await host.GetStateAsync();
+        var kept = peerRuntime.Residency.Resident.ToList();
+        TestContext.Out.WriteLine($"{backend}: runtime keeps {string.Join(", ", kept.Select(k => $"{k.Key} {k.Bytes / 1e9:F2} GB"))}; host advertises " +
+            string.Join(", ", state.Resident.Select(r => $"{r.Key[..15]}.. {r.Bytes / 1e9:F2} GB")));
+        Assert.That(state.Resident.Select(r => r.Key).Order(), Is.EqualTo(skill.Models.Select(m => m.Key).Order()), "exactly the slice's models");
+        Assert.That(state.Resident.All(r => r.Bytes > 0 && r.State == SpawnDev.Hive.Planning.HiveModelState.Ready), Is.True);
+        Assert.That(state.Resident.Sum(r => r.Bytes), Is.GreaterThan(1L << 30), "measured device bytes, the DiT alone is several GB");
+        Assert.That(state.MeasuredSecondsPerRequest.ContainsKey(skill.Key), Is.False, "the first run is not timed");
+        await client.RunAsync(slice, backend, ["ks"], null, skill.Key);
+        Assert.That((await host.GetStateAsync()).MeasuredSecondsPerRequest.ContainsKey(skill.Key), Is.True, "the second is");
+    }
 }

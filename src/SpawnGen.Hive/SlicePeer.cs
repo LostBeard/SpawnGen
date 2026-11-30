@@ -21,11 +21,19 @@ public sealed class SlicePeer
 
     /// <param name="executor">Runs the slices (its services hold this device's runtime).</param>
     /// <param name="backend">This device's backend (<see cref="SliceBackend"/>); a request for any other is refused.</param>
-    public SlicePeer(PromptExecutor executor, string backend)
+    readonly SpawnGen.Nodes.ML.MlRuntime? _runtime;
+
+    /// <param name="runtime">This device's runtime, when it keeps models by budget: each slice's model leases end after it (as an engine host
+    /// ends a prompt's), and <see cref="SliceRan"/> says which models the slice used.</param>
+    public SlicePeer(PromptExecutor executor, string backend, SpawnGen.Nodes.ML.MlRuntime? runtime = null)
     {
         _executor = executor;
         Backend = backend;
+        _runtime = runtime;
     }
+
+    /// <summary>A slice of a hive skill ran here: the skill key and the runtime's model keys it leased (empty without a runtime).</summary>
+    public event Action<string, IReadOnlyList<string>>? SliceRan;
 
     public string Backend { get; }
 
@@ -97,8 +105,18 @@ public sealed class SlicePeer
                 foreach (var v in group) { values[v.Slot] = v.Item; if (v.Item is HostTensor t) provided.Add(t); }
                 providedOutputs[group.Key] = new NodeOutputs(values, null);
             }
-            var result = await _executor.ExecuteAsync(graph, new ExecutionOptions { OutputNodeIds = request.OutputNodeIds, ProvidedOutputs = providedOutputs },
-                cancellationToken: cts.Token).ConfigureAwait(false);
+            ExecutionResult result;
+            try
+            {
+                result = await _executor.ExecuteAsync(graph, new ExecutionOptions { OutputNodeIds = request.OutputNodeIds, ProvidedOutputs = providedOutputs },
+                    cancellationToken: cts.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                // the slice's model leases end (its models stay loaded, droppable when another needs the room); which ones it used is the skill's
+                var keys = _runtime is null ? [] : await _runtime.EndPromptAsync().ConfigureAwait(false);
+                if (request.SkillKey is { } ranSkill) SliceRan?.Invoke(ranSkill, keys);
+            }
             if (request.SkillKey is { } skill) Record(skill, result.Elapsed.TotalSeconds);
             var outputs = new List<SliceWire.Value>();
             foreach (var id in request.OutputNodeIds)

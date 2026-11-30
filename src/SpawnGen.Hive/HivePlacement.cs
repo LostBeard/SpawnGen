@@ -26,12 +26,47 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
     /// <param name="peer">The slice peer of this device (its queue is advertised).</param>
     /// <param name="budgetBytes">The model budget (the accelerator's memory).</param>
     /// <param name="cached">The content ids of the models this device has on disk (models folder, hosted cache).</param>
-    public SpawnGenSkillHost(SlicePeer peer, long budgetBytes, Func<Task<IReadOnlyList<string>>> cached)
+    readonly SpawnGen.Nodes.ML.MlRuntime? _runtime;
+    readonly ConcurrentDictionary<string, HiveSkill> _skills = new();
+    readonly ConcurrentDictionary<string, IReadOnlyList<string>> _skillKeys = new();
+
+    /// <param name="runtime">This device's runtime. With it the host advertises what is REALLY loaded: a skill's models are resident while every
+    /// model its last slice leased is still kept by the runtime, at the bytes the runtime measured (ML 5.8.48), so a model that will be swapped
+    /// out is not claimed (Data's review; Hive finding G). Without it (tests), a placed skill counts as resident.</param>
+    public SpawnGenSkillHost(SlicePeer peer, long budgetBytes, Func<Task<IReadOnlyList<string>>> cached, SpawnGen.Nodes.ML.MlRuntime? runtime = null)
     {
         _peer = peer;
         BudgetBytes = budgetBytes;
         _cached = cached;
+        _runtime = runtime;
         peer.QueueChanged += () => Changed?.Invoke();
+        peer.SliceRan += (skill, keys) => { if (keys.Count > 0) _skillKeys[skill] = keys; Changed?.Invoke(); };
+    }
+
+    /// <summary>
+    /// The resident models by content id from the runtime: for each skill that ran here, if every model key its last slice leased is still
+    /// kept, its models with the measured bytes of those keys split by the models' file sizes, the most recent use, and the leases held.
+    /// </summary>
+    IReadOnlyList<HiveResidentModel> MeasuredResident()
+    {
+        if (_runtime is null || !_runtime.KeepsModelsByBudget) return [];
+        var kept = _runtime.Residency.Resident.ToDictionary(m => m.Key, StringComparer.Ordinal);
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        var byModel = new Dictionary<string, HiveResidentModel>(StringComparer.Ordinal);
+        foreach (var (skillKey, keys) in _skillKeys)
+        {
+            if (!_skills.TryGetValue(skillKey, out var skill) || keys.Count == 0 || !keys.All(kept.ContainsKey)) continue;
+            var held = keys.Select(k => kept[k]).ToList();
+            long total = held.Sum(m => m.Bytes), files = Math.Max(1, skill.Models.Sum(m => m.Bytes));
+            long lastUsedMs = nowMs - (long)((nowTicks - held.Max(m => m.LastUsedTimestamp)) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+            int leases = held.Max(m => m.Leases);
+            foreach (var m in skill.Models)
+            {
+                var r = new HiveResidentModel(m.Key, (long)((double)total * m.Bytes / files), HiveModelState.Ready, Leases: leases, LastUsedMs: lastUsedMs);
+                if (!byModel.TryGetValue(m.Key, out var had) || had.LastUsedMs < r.LastUsedMs) byModel[m.Key] = r;
+            }
+        }
+        return [.. byModel.Values];
     }
 
     public long BudgetBytes { get; }
@@ -45,7 +80,8 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
     {
         var cached = await _cached().ConfigureAwait(false);
         _lastCached = cached;
-        return new(_peer.Backend, BudgetBytes, [.. _resident.Values], cached, _peer.InFlight, _peer.MeasuredSeconds, 1.0, true, []);
+        IReadOnlyList<HiveResidentModel> resident = _runtime is null ? [.. _resident.Values] : MeasuredResident();
+        return new(_peer.Backend, BudgetBytes, resident, cached, _peer.InFlight, _peer.MeasuredSeconds, 1.0, true, []);
     }
 
     /// <summary>
@@ -67,9 +103,12 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
             return Task.FromResult(new HiveHostResult(HiveAckStatus.Refused, $"This peer runs on {_peer.Backend}; the skill needs {wanted}."));
         foreach (var m in skill.Models.Where(m => m.Bytes > BudgetBytes))
             return Task.FromResult(new HiveHostResult(HiveAckStatus.Refused, $"Model {m.Key} ({m.Bytes} bytes) does not fit this peer's budget ({BudgetBytes})."));
+        _skills[skill.Key] = skill;
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        foreach (var m in skill.Models.Where(m => models.Contains(m.Key)))
-            _resident[m.Key] = new HiveResidentModel(m.Key, m.Bytes, HiveModelState.Ready, LastUsedMs: now);
+        // with a runtime, nothing is claimed until a slice has really loaded the models (MeasuredResident); models load in turns when it runs
+        if (_runtime is null)
+            foreach (var m in skill.Models.Where(m => models.Contains(m.Key)))
+                _resident[m.Key] = new HiveResidentModel(m.Key, m.Bytes, HiveModelState.Ready, LastUsedMs: now);
         progress?.Report(1);
         Changed?.Invoke();
         return Task.FromResult(new HiveHostResult(HiveAckStatus.Ready));

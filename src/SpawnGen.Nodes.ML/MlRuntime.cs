@@ -212,15 +212,18 @@ public sealed class MlRuntime : IDisposable
     }
 
     /// <summary>Ends the running prompt's leases: its models stay on the device, and from now on may be dropped when another needs the room.</summary>
-    public async Task EndPromptAsync()
+    /// <returns>The keys of the models the prompt leased (what it ran on), e.g. for a hive host to tell which models a skill keeps loaded.</returns>
+    public async Task<IReadOnlyList<string>> EndPromptAsync()
     {
         IAsyncDisposable[] leases;
-        lock (_gate) { leases = [.. _leases]; _leases.Clear(); _leased.Clear(); _room.Clear(); }
+        string[] keys;
+        lock (_gate) { leases = [.. _leases]; keys = [.. _leased]; _leases.Clear(); _leased.Clear(); _room.Clear(); }
         foreach (var lease in leases)
         {
             try { await lease.DisposeAsync(); }
             catch (Exception ex) { Console.WriteLine("[models] ending a lease: " + ex.Message); }
         }
+        return keys;
     }
 
     /// <summary>The device is gone (a lost WebGPU device): the manager forgets its models without touching them.</summary>

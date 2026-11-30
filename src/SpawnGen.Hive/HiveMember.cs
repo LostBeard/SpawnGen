@@ -194,6 +194,9 @@ public sealed class HiveMember : IAsyncDisposable
     /// <summary>The device's sessions to other members (the client of each), for <see cref="HiveSliceRunner"/>'s session lookup.</summary>
     public SliceClient? ClientFor(SwarmSession session) => _clients.GetValueOrDefault(session);
 
+    /// <summary>This device's id in the hive (its public key, hex).</summary>
+    public string DeviceId { get; private set; } = "";
+
     /// <summary>How many members this device has a session with now.</summary>
     public int Sessions => _clients.Keys.Count(s => !s.Closed.IsCompleted);
 
@@ -220,7 +223,7 @@ public sealed class HiveMember : IAsyncDisposable
                 return Task.CompletedTask;
             },
         };
-        member = new HiveMember(connector, coordinator, node) { _verifier = verifier, _folder = identity.Folder };
+        member = new HiveMember(connector, coordinator, node) { _verifier = verifier, _folder = identity.Folder, DeviceId = Convert.ToHexString(identity.DeviceKey.PublicKey).ToLowerInvariant() };
         coordinator.Start();
         node.Start();
         await connector.StartAsync();

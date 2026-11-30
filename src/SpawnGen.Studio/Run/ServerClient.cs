@@ -172,6 +172,37 @@ public sealed class ServerClient(HttpClient http, SpawnJSRuntime js) : IEngineCl
 
     public Task RemoveCachedModelAsync(string key) => http.DeleteAsync("models/cache/" + Uri.EscapeDataString(key), _stop.Token);
 
+    // ---- the hive (the server's /hive endpoints: is it the owner or a member; the owner pairs new devices) ----
+
+    /// <summary>The server's hive role: (owner, member, sessions), or null when it does not answer.</summary>
+    public async Task<(bool Owner, bool Member, int Sessions)?> HiveStatusAsync()
+    {
+        try
+        {
+            var j = System.Text.Json.Nodes.JsonNode.Parse(await http.GetStringAsync("hive/status", _stop.Token))!;
+            return ((bool)j["owner"]!, (bool)j["member"]!, (int)j["sessions"]!);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>Starts pairing a new device (the server is the owner): the pairing's id and the invite to give the device.</summary>
+    public async Task<(string Id, string Invite)?> StartPairingAsync(double minutes = 5)
+    {
+        var r = await http.PostAsync($"hive/pair?minutes={minutes}", null, _stop.Token);
+        var j = System.Text.Json.Nodes.JsonNode.Parse(await r.Content.ReadAsStringAsync(_stop.Token))!;
+        return r.IsSuccessStatusCode ? ((string)j["id"]!, (string)j["invite"]!) : null;
+    }
+
+    /// <summary>A pairing's state: waiting, confirm (with the device's code and label), paired or failed (with why).</summary>
+    public async Task<(string State, string? Code, string? Label, string? Detail)> PairingStateAsync(string id)
+    {
+        var j = System.Text.Json.Nodes.JsonNode.Parse(await http.GetStringAsync($"hive/pair/{id}", _stop.Token))!;
+        return ((string)j["state"]!, (string?)j["code"], (string?)j["label"], (string?)j["detail"]);
+    }
+
+    /// <summary>The owner's answer: does the new device show the same code?</summary>
+    public Task ConfirmPairingAsync(string id, bool match) => http.PostAsync($"hive/pair/{id}/confirm?match={(match ? "true" : "false")}", null, _stop.Token);
+
     public Task ClearModelCacheAsync() => http.PostAsync("models/cache/clear", null, _stop.Token);
 
     /// <summary>The Load Image choices the server offers, read from its node catalogue (<c>/object_info</c>).</summary>

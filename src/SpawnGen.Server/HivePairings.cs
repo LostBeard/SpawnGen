@@ -30,6 +30,8 @@ public sealed class HivePairings(ServerOptions options, IServiceProvider service
 
     public static void Map(WebApplication app)
     {
+        // what the Studio's Hive panel shows: is this server the hive's owner (it can add devices), is it a member, and with whom
+        app.MapGet("/hive/status", (HivePairings p) => Results.Json(p.Status()));
         app.MapPost("/hive/pair", async (HivePairings p, double? minutes) => await p.StartAsync(minutes ?? 5) is { } started
             ? Results.Json(new { id = started.Id, invite = started.Invite })
             : Results.Json(new { error = "This server is not a hive owner (set SpawnGen:HiveOwnerFolder; create a hive with 'hive init')." }, statusCode: 409));
@@ -42,6 +44,18 @@ public sealed class HivePairings(ServerOptions options, IServiceProvider service
             x.Answer.TrySetResult(match);
             return Results.Ok();
         });
+    }
+
+    object Status()
+    {
+        var member = services.GetService<HiveService>()?.Member;
+        return new
+        {
+            owner = !string.IsNullOrWhiteSpace(options.HiveOwnerFolder) && File.Exists(Path.Combine(options.HiveOwnerFolder, "registry.bin")),
+            member = member is not null,
+            device = member?.DeviceId,
+            sessions = member?.Sessions ?? 0,
+        };
     }
 
     async Task<(string Id, string Invite)?> StartAsync(double minutes)

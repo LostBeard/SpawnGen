@@ -33,7 +33,7 @@
         <button class="@(_propsOpen ? "on" : "")" title="Properties of the selected node: title, mode, colour, every parameter and where its inputs come from (I)" @onclick="ToggleProperties">Properties</button>
         <button class="@(_modelsOpen ? "on" : "")" title="Models: what this engine has downloaded, what is downloading, free the space" @onclick="ToggleModels">Models</button>
         <button class="@(_settingsOpen ? "on" : "")" title="Settings: how links are drawn, snap to grid, minimap" @onclick="() => { _settingsOpen = !_settingsOpen; _studio?.Focus(); }">Settings</button>
-        <button class="@(_hiveOpen ? "on" : "")" title="Hive: share work with your other devices" @onclick="() => { _hiveOpen = !_hiveOpen; _studio?.Focus(); }">Hive</button>
+        <button class="@(_hiveOpen ? "on" : "")" title="Hive: share work with your other devices" @onclick="async () => { _hiveOpen = !_hiveOpen; _studio?.Focus(); if (_hiveOpen) await RefreshHiveAsync(); }">Hive</button>
         <button class="@(_settings.ShowMinimap ? "on" : "")" title="Overview of the whole graph in the corner: click or drag on it to move the view" @onclick="() => { _settings.ShowMinimap = !_settings.ShowMinimap; ApplySettings(); _studio?.Focus(); }">Map</button>
         <button title="Fit all nodes in view (F)" @onclick="() => { _view.FitToView(); _studio?.Focus(); }">Fit</button>
         <button class="@(_appView != AppView.Graph ? "on" : "")" title="App mode: run this workflow from a simple form of the inputs and outputs you chose, without the node graph (the App Builder sets them up)" @onclick="ToggleAppMode">App</button>
@@ -377,7 +377,39 @@
                     @(Hive.IsLeader ? "This tab holds this browser's hive membership: it shares work with your other devices."
                                     : "Another tab of SpawnGen holds this browser's hive membership; this tab runs its prompts here.")
                 </p>
-                <p class="hint">Joining a hive (pairing with your desktop app) comes next.</p>
+                @if (_hiveServer is { } hs)
+                {
+                    <p class="hive-server">This app's server: @(hs.Owner ? "the hive's owner" : hs.Member ? "a hive member" : "not in a hive")@(hs.Member ? $", connected to {hs.Sessions} device(s)" : "").</p>
+                    @if (hs.Owner)
+                    {
+                        @if (_pairing is null || _pairing.Value.State is "paired" or "failed")
+                        {
+                            <button class="hive-add" @onclick="AddDeviceAsync">Add a device</button>
+                        }
+                        @if (_pairing is { } pr)
+                        {
+                            @if (pr.State == "waiting")
+                            {
+                                <p>On the new device, join with this invite (valid 5 minutes):</p>
+                                <textarea class="hive-invite" readonly rows="3">@pr.Invite</textarea>
+                            }
+                            else if (pr.State == "confirm")
+                            {
+                                <p class="hive-code">The device "@pr.Label" shows <b>@pr.Code</b>. Does the new device show the same code?</p>
+                                <button class="hive-yes" @onclick="() => ConfirmPairingAsync(true)">Yes, it matches</button>
+                                <button class="hive-no" @onclick="() => ConfirmPairingAsync(false)">No</button>
+                            }
+                            else
+                            {
+                                <p class="hive-result">@(pr.State == "paired" ? "Paired: the device is now in your hive." : $"Not paired: {pr.Detail}")</p>
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    <p class="hint">Joining a hive from this browser comes next.</p>
+                }
             </div>
         }
 
@@ -2438,6 +2470,39 @@
     }
     StudioSettings _settings = new();
     bool _settingsOpen, _hiveOpen;
+    (bool Owner, bool Member, int Sessions)? _hiveServer;
+    (string Id, string Invite, string State, string? Code, string? Label, string? Detail)? _pairing;
+
+    /// <summary>The Hive panel opened: the server's hive role (when this page has a server).</summary>
+    async Task RefreshHiveAsync()
+    {
+        _hiveServer = _serverStore ? await Server.HiveStatusAsync() : null;
+        StateHasChanged();
+    }
+
+    /// <summary>"Add a device": the server (the owner) issues an invite and waits for the device; the panel follows the pairing.</summary>
+    async Task AddDeviceAsync()
+    {
+        if (await Server.StartPairingAsync() is not { } started) { ShowMessage("This server could not start pairing.", 6000); return; }
+        _pairing = (started.Id, started.Invite, "waiting", null, null, null);
+        StateHasChanged();
+        while (_pairing is { State: "waiting" or "confirm" } p && p.Id == started.Id)
+        {
+            await Task.Delay(1000);
+            var (state, code, label, detail) = await Server.PairingStateAsync(started.Id);
+            if (_pairing?.Id != started.Id) return;
+            _pairing = (started.Id, started.Invite, state, code, label, detail);
+            StateHasChanged();
+        }
+        await RefreshHiveAsync();
+    }
+
+    async Task ConfirmPairingAsync(bool match)
+    {
+        if (_pairing is not { } p) return;
+        await Server.ConfirmPairingAsync(p.Id, match);
+        _pairing = p with { State = "waiting" };   // the server finishes it; the poll above shows the result
+    }
 
     /// <summary>Puts the settings to work (view, renderer) and remembers them in the browser.</summary>
     void OnLtx2PrecisionChosen(ChangeEventArgs e)

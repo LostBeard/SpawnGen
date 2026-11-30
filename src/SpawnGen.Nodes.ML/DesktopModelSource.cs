@@ -43,6 +43,19 @@ public sealed class DesktopModelSource : IModelSource
     /// (a changed file hashes again); a downloaded (hosted) one answers what the library recorded for its cached copy, or null: whoever keys by
     /// content must then not share.
     /// </summary>
+    /// <summary>The content ids already recorded for the models folder's files (no hashing): what a hive host can advertise at once.</summary>
+    public async Task<IReadOnlyList<string>> KnownContentIdsAsync(CancellationToken cancellationToken = default)
+    {
+        await _hashGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (!File.Exists(HashFile)) return [];
+            var known = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(HashFile, cancellationToken)) ?? [];
+            return [.. known.Values.Distinct()];
+        }
+        finally { _hashGate.Release(); }
+    }
+
     /// <summary>The file's size without opening it: a models-folder file's length; a hosted one's from the library (its cached copy, else the host).</summary>
     public async Task<long?> GetSizeAsync(string repoId, string filePath, CancellationToken cancellationToken = default)
     {

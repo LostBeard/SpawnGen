@@ -116,6 +116,28 @@ public static class HiveOwner
     }
 }
 
+public static partial class HiveOwnerKeys
+{
+    /// <summary>
+    /// Signs a registry enrolling devices by their public keys (their device.pub, from other machines) and writes the membership files a
+    /// member needs into <paramref name="outFolder"/> (root.pub, hive.id, registry.bin, tracker.txt), to copy into each member's folder.
+    /// </summary>
+    public static async Task EnrollAsync(IPortableCrypto crypto, string ownerFolder, string trackerUrl, ulong sequence,
+        IReadOnlyList<(byte[] DevicePublicKey, string Label, SwarmRole Role)> members, string outFolder)
+    {
+        var root = await HiveOwner.RootKeyAsync(crypto, ownerFolder);
+        var hive = await SwarmKey.HiveIdAsync(crypto, root.PublicKey);
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var registry = await SwarmRegistry.CreateSignedAsync(root, hive, sequence,
+            [.. members.Select(m => new SwarmMember(m.DevicePublicKey, m.Role, 10, m.Label, now))], [new SwarmOwner(root.PublicKey, "owner", now)], []);
+        Directory.CreateDirectory(outFolder);
+        await File.WriteAllBytesAsync(Path.Combine(outFolder, "root.pub"), root.PublicKey);
+        await File.WriteAllBytesAsync(Path.Combine(outFolder, "hive.id"), hive);
+        await File.WriteAllBytesAsync(Path.Combine(outFolder, "registry.bin"), registry.ToWire());
+        await File.WriteAllTextAsync(Path.Combine(outFolder, "tracker.txt"), trackerUrl);
+    }
+}
+
 static class HiveFiles
 {
     /// <summary>Writes a private key file readable by this user only (POSIX mode 600; on Windows the file's ACL grants only the current user).</summary>

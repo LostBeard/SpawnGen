@@ -28,6 +28,12 @@ public sealed class ServerOptions
     /// <summary>Where the templates are fetched from (Comfy-Org's MIT repository, at the commit the Studio's template-needs.json was read from); empty serves only what <see cref="TemplatesPath"/> holds.</summary>
     public string TemplatesSource { get; set; } = "https://raw.githubusercontent.com/Comfy-Org/workflow_templates/2fbb6d071de37a5f61e9910f7295e72eeb0f9e66/templates";
 
+    /// <summary>
+    /// A hive membership folder (SpawnGen.Hive.HiveIdentity): when set, the server joins that hive as a GPU peer and runs other members' slices
+    /// in turn with its own prompts. Not enrolled yet: the server logs its device key to enrol and runs as usual.
+    /// </summary>
+    public string? HiveFolder { get; set; }
+
     /// <summary>What the custom node loader found at start-up (set by the server, reported by /system_stats).</summary>
     public IReadOnlyList<CustomNodes.Loaded> LoadedCustomNodes { get; set; } = [];
 

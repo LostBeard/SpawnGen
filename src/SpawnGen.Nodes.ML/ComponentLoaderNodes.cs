@@ -41,6 +41,12 @@ public static class ModelFolders
     static readonly Dictionary<string, SortedDictionary<string, (string Repo, string File)>> Files =
         Folders.Keys.ToDictionary(k => k, _ => new SortedDictionary<string, (string, string)>(StringComparer.Ordinal));
 
+    /// <summary>Every listed model file: its folder kind, the name the loaders show, and where it opens from (repo, file).</summary>
+    public static IReadOnlyList<(string Kind, string Name, string Repo, string File)> All()
+    {
+        lock (Gate) return [.. Files.SelectMany(k => k.Value.Select(f => (k.Key, f.Key, f.Value.Repo, f.Value.File)))];
+    }
+
     /// <summary>The repo id each folder's files are opened under ("local/vae" for &lt;models&gt;/vae), for the model source.</summary>
     public static IEnumerable<KeyValuePair<string, string>> RepoFolders =>
         Folders.Values.SelectMany(f => f).Select(f => new KeyValuePair<string, string>("local/" + f, f));

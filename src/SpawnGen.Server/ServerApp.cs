@@ -61,10 +61,11 @@ public static class ServerApp
                 }
                 return runtime;
             }
+            IReadOnlyList<string> lastRunModels = [];
             async Task EndPromptAsync()
             {
                 var runtime = Runtime();
-                await runtime.EndPromptAsync();
+                lastRunModels = await runtime.EndPromptAsync();
                 if (!runtime.KeepsModelsByBudget) return;
                 var json = runtime.ModelSizesJson();
                 if (json == savedSizes || json == "{}") return;
@@ -77,8 +78,10 @@ public static class ServerApp
                 // asked at the start of every prompt: the models it loads are tagged with its workflow (the Studio's tab)
                 ReacquireModels = () => { var runtime = Runtime(); runtime.PromptTag = queue?.RunningWorkflow; return runtime.KeepsModelsByBudget; },
                 AfterRun = EndPromptAsync,
+                RunModels = () => lastRunModels,
             };
         });
+        if (!string.IsNullOrWhiteSpace(options.HiveFolder)) builder.Services.AddHostedService<HiveService>();
         configure?.Invoke(builder);
 
         var app = builder.Build();

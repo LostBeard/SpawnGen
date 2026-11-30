@@ -10,6 +10,22 @@ using SpawnDev.Swarm.Transport;
 namespace SpawnGen.Hive;
 
 /// <summary>
+/// What a device needs to be a hive member, wherever it is kept: its key, the hive's pinned root and id, the owner-signed registry and the
+/// tracker. A folder keeps it on the desktop (<see cref="HiveIdentity"/>); the browser keeps it in IndexedDB.
+/// </summary>
+public sealed record HiveMembership(SwarmKey DeviceKey, byte[] RootPublicKey, byte[] HiveId, byte[] Registry, string TrackerUrl)
+{
+    /// <summary>A verifier pinned to the hive's root, holding its registry (refused when the registry does not verify).</summary>
+    public async Task<RegistryVerifier> VerifierAsync(IPortableCrypto crypto)
+    {
+        var v = new RegistryVerifier(crypto, HiveId, RootPublicKey);
+        var decision = await v.AcceptAsync(Registry);
+        if (decision != RegistryDecision.Accepted) throw new InvalidOperationException($"The hive registry was refused ({decision}).");
+        return v;
+    }
+}
+
+/// <summary>
 /// A device's hive membership as files in one folder (Swarm persists nothing itself; PLAN-Hive "Apps joining a hive"):
 /// <list type="bullet">
 /// <item><c>device.key</c> (PKCS#8, readable by this user only) and <c>device.pub</c>: the device's own key, created on first use, kept across
@@ -63,14 +79,11 @@ public sealed class HiveIdentity
         };
     }
 
+    /// <summary>The membership this folder holds.</summary>
+    public HiveMembership Membership => new(DeviceKey, RootPublicKey, HiveId, Registry, TrackerUrl);
+
     /// <summary>A verifier pinned to the hive's root, holding its registry (refused when the registry does not verify).</summary>
-    public async Task<RegistryVerifier> VerifierAsync(IPortableCrypto crypto)
-    {
-        var v = new RegistryVerifier(crypto, HiveId, RootPublicKey);
-        var decision = await v.AcceptAsync(Registry);
-        if (decision != RegistryDecision.Accepted) throw new InvalidOperationException($"The hive registry in {Folder} was refused ({decision}).");
-        return v;
-    }
+    public Task<RegistryVerifier> VerifierAsync(IPortableCrypto crypto) => Membership.VerifierAsync(crypto);
 }
 
 /// <summary>
@@ -176,7 +189,7 @@ public sealed class HiveMember : IAsyncDisposable
     readonly ConcurrentDictionary<SwarmSession, SliceClient> _clients = new();
 
     RegistryVerifier _verifier = null!;
-    string _folder = "";
+    Func<byte[], Task>? _keep;
 
     HiveMember(SwarmConnector connector, SwarmCoordinator coordinator, HiveNode node)
     {
@@ -201,8 +214,13 @@ public sealed class HiveMember : IAsyncDisposable
     public int Sessions => _clients.Keys.Count(s => !s.Closed.IsCompleted);
 
     /// <param name="peer">This device's slice peer (with <paramref name="host"/>), or null for a member that only sends slices.</param>
-    public static async Task<HiveMember> StartAsync(IPortableCrypto crypto, HiveIdentity identity, SlicePeer? peer, SpawnGenSkillHost? host,
-        HiveNodeOptions? nodeOptions = null)
+    public static Task<HiveMember> StartAsync(IPortableCrypto crypto, HiveIdentity identity, SlicePeer? peer, SpawnGenSkillHost? host,
+        HiveNodeOptions? nodeOptions = null) =>
+        StartAsync(crypto, identity.Membership, peer, host, nodeOptions, registry => File.WriteAllBytesAsync(Path.Combine(identity.Folder, "registry.bin"), registry));
+
+    /// <param name="keepRegistry">Where a newer registry this member accepts is kept for its next start (a folder, IndexedDB), or null.</param>
+    public static async Task<HiveMember> StartAsync(IPortableCrypto crypto, HiveMembership identity, SlicePeer? peer, SpawnGenSkillHost? host,
+        HiveNodeOptions? nodeOptions = null, Func<byte[], Task>? keepRegistry = null)
     {
         var verifier = await identity.VerifierAsync(crypto);
         // the measured 6 s lease (Swarm 0.2.9 makes it SwarmCoordinator.DefaultLeaseDuration); every member of a hive uses the same
@@ -223,7 +241,7 @@ public sealed class HiveMember : IAsyncDisposable
                 return Task.CompletedTask;
             },
         };
-        member = new HiveMember(connector, coordinator, node) { _verifier = verifier, _folder = identity.Folder, DeviceId = Convert.ToHexString(identity.DeviceKey.PublicKey).ToLowerInvariant() };
+        member = new HiveMember(connector, coordinator, node) { _verifier = verifier, _keep = keepRegistry, DeviceId = Convert.ToHexString(identity.DeviceKey.PublicKey).ToLowerInvariant() };
         coordinator.Start();
         node.Start();
         await connector.StartAsync();
@@ -237,7 +255,7 @@ public sealed class HiveMember : IAsyncDisposable
     public async Task<RegistryDecision> AcceptRegistryAsync(byte[] registry)
     {
         var decision = await _verifier.AcceptAsync(registry);
-        if (decision == RegistryDecision.Accepted) await File.WriteAllBytesAsync(Path.Combine(_folder, "registry.bin"), registry);
+        if (decision == RegistryDecision.Accepted && _keep is not null) await _keep(registry);
         return decision;
     }
 

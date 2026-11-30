@@ -41,14 +41,26 @@ public static class HivePairing
     public static async Task<PairingResult> JoinAsync(IPortableCrypto crypto, string folder, byte[] invite, string label, Action<string> showCode,
         CancellationToken cancellationToken = default)
     {
-        var key = await HiveIdentity.DeviceKeyAsync(crypto, folder);
-        var scanned = PairingInvite.FromBytes(invite);
-        var (result, verifier) = await PairingGuest.JoinViaTrackerAsync(crypto, scanned, key, label, showCode, cancellationToken: cancellationToken);
-        if (!result.Succeeded || verifier?.Current is null) return result;
-        await File.WriteAllBytesAsync(Path.Combine(folder, "root.pub"), verifier.PinnedRoot, cancellationToken);
-        await File.WriteAllBytesAsync(Path.Combine(folder, "hive.id"), verifier.HiveId, cancellationToken);
-        await File.WriteAllBytesAsync(Path.Combine(folder, "registry.bin"), verifier.Current.ToWire(), cancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(folder, "tracker.txt"), scanned.TrackerUrl!, cancellationToken);
+        var (result, membership) = await JoinAsync(crypto, await HiveIdentity.DeviceKeyAsync(crypto, folder), invite, label, showCode, cancellationToken);
+        if (membership is null) return result;
+        await File.WriteAllBytesAsync(Path.Combine(folder, "root.pub"), membership.RootPublicKey, cancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "hive.id"), membership.HiveId, cancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "registry.bin"), membership.Registry, cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "tracker.txt"), membership.TrackerUrl, cancellationToken);
         return result;
+    }
+
+    /// <summary>
+    /// The new device's side with a key it already holds (the browser's, kept in IndexedDB): on success the membership to start with
+    /// <see cref="HiveMember.StartAsync(IPortableCrypto, HiveMembership, SlicePeer?, SpawnGenSkillHost?, SpawnDev.Hive.HiveNodeOptions?, Func{byte[], Task}?)"/>
+    /// and to keep.
+    /// </summary>
+    public static async Task<(PairingResult Result, HiveMembership? Membership)> JoinAsync(IPortableCrypto crypto, SpawnDev.Swarm.Identity.SwarmKey deviceKey,
+        byte[] invite, string label, Action<string> showCode, CancellationToken cancellationToken = default)
+    {
+        var scanned = PairingInvite.FromBytes(invite);
+        var (result, verifier) = await PairingGuest.JoinViaTrackerAsync(crypto, scanned, deviceKey, label, showCode, cancellationToken: cancellationToken);
+        if (!result.Succeeded || verifier?.Current is null) return (result, null);
+        return (result, new HiveMembership(deviceKey, verifier.PinnedRoot, verifier.HiveId, verifier.Current.ToWire(), scanned.TrackerUrl!));
     }
 }

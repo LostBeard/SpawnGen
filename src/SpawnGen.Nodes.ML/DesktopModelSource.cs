@@ -43,6 +43,14 @@ public sealed class DesktopModelSource : IModelSource
     /// (a changed file hashes again); a downloaded (hosted) one answers what the library recorded for its cached copy, or null: whoever keys by
     /// content must then not share.
     /// </summary>
+    /// <summary>The file's size without opening it: a models-folder file's length; a hosted one's from the library (its cached copy, else the host).</summary>
+    public async Task<long?> GetSizeAsync(string repoId, string filePath, CancellationToken cancellationToken = default)
+    {
+        if (!ReferenceEquals(For(repoId), _local)) return await ((SpawnDev.ILGPU.ML.Hub.IModelSource)Remote).GetSizeAsync(repoId, filePath, cancellationToken);
+        var path = Path.GetFullPath(Path.Combine(_root, _localRepos[repoId], filePath));
+        return File.Exists(path) ? new FileInfo(path).Length : null;
+    }
+
     public async Task<string?> GetContentIdAsync(string repoId, string filePath, CancellationToken cancellationToken = default)
     {
         // A downloaded file: the id the library recorded for the cached copy (ML 5.8.44: the host's sha256 for the bytes it served), null when

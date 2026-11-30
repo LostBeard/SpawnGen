@@ -1142,6 +1142,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    **SUPERSEDED 2026-11-30 (Swarm 0.2.7 / RTC 2.5.3 / SIPSorcery 10.0.14):** the real cause was the fork's DTLS receive polling with
    Thread.Sleep(25) whenever its queue was empty (Seven); fixed, the DEFAULT settings reach 6.6 MB/s (Seven) and 8.8 MB/s measured here on
    SpawnGen's session test, internet-safe. The 256 / 2 tuning is removed from SpawnGen; nothing sets X_SctpMaxBurst any more.
+   **Real model sets, 2026-11-30:** ModelIdentity.ModelsAsync(slice, source) = ("sha256:...", bytes) for every model file the slice's nodes
+   name, each once, or null when any content id or size is unknown (that slice is not placed); DesktopModelSource and StreamingModelSource
+   forward IModelSource.GetSizeAsync (a models-folder file's length; hosted: the library's cached copy or the host). SliceSkills.Of(those,
+   backend) is a real skill. Next: the host's Resident from ML 5.8.48's ModelStats (needs residency key -> files -> content ids: record the
+   files each load opens), then a GPU gate where the hive places a real Anima sampler slice by its actual weights.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

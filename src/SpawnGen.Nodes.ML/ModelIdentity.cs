@@ -55,4 +55,25 @@ public static class ModelIdentity
         }
         return node => ids.GetValueOrDefault(node);
     }
+
+    /// <summary>
+    /// The models a graph (a slice) loads, by content: ("sha256:...", bytes) for every model file its nodes name, each file once, for a hive
+    /// skill (SpawnGen.Hive.SliceSkills.Of). Null when any file's content or size is not known: such a slice is not placed (it runs here).
+    /// </summary>
+    public static async Task<IReadOnlyList<(string ContentId, long Bytes)>?> ModelsAsync(PromptGraph graph, SpawnDev.ILGPU.ML.Hub.IModelSource source,
+        CancellationToken cancellationToken = default)
+    {
+        var seen = new HashSet<(string, string)>();
+        var models = new List<(string, long)>();
+        foreach (var node in graph.Nodes.Values)
+            foreach (var f in Files(node))
+            {
+                if (!seen.Add((f.Repo, f.File))) continue;
+                if (f.File.Length == 0) return null;   // a checkpoint folder: no single file to name
+                if (await source.GetContentIdAsync(f.Repo, f.File, cancellationToken) is not { } id) return null;
+                if (await source.GetSizeAsync(f.Repo, f.File, cancellationToken) is not { } bytes) return null;
+                models.Add((id, bytes));
+            }
+        return models;
+    }
 }

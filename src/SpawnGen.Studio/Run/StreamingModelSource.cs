@@ -60,4 +60,7 @@ public sealed class StreamingModelSource(HubModelSource hub) : IModelSource
     /// </summary>
     public Task<string?> GetContentIdAsync(string repoId, string filePath, CancellationToken cancellationToken = default) =>
         hub.GetContentIdAsync(repoId, filePath, cancellationToken);
+
+    public Task<long?> GetSizeAsync(string repoId, string filePath, CancellationToken cancellationToken = default) =>
+        ((SpawnDev.ILGPU.ML.Hub.IModelSource)hub).GetSizeAsync(repoId, filePath, cancellationToken);
 }

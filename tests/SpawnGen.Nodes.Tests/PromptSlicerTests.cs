@@ -266,6 +266,35 @@ public class PromptSlicerTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Test]
+    public async Task A_slices_models_are_named_by_content_and_size_for_the_hive()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "spawngen-models-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "diffusion_models"));
+        Directory.CreateDirectory(Path.Combine(root, "text_encoders"));
+        try
+        {
+            string dit = "m-" + Guid.NewGuid().ToString("N")[..8] + ".safetensors", te = "t-" + Guid.NewGuid().ToString("N")[..8] + ".safetensors";
+            await File.WriteAllBytesAsync(Path.Combine(root, "diffusion_models", dit), new byte[300]);
+            await File.WriteAllBytesAsync(Path.Combine(root, "text_encoders", te), new byte[120]);
+            SpawnGen.Nodes.ML.ModelFolders.Scan(root);
+            var source = new SpawnGen.Nodes.ML.DesktopModelSource(root, SpawnGen.Nodes.ML.MlRuntime.RepoFolders);
+            static string Sha(int n) => "sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(new byte[n])).ToLowerInvariant();
+            var g = new PromptGraph();
+            g.Add("u", "UNETLoader", ("unet_name", dit), ("weight_dtype", "default"));
+            g.Add("c", "CLIPLoader", ("clip_name", te), ("type", "stable_diffusion"), ("device", "default"));
+            g.Add("c2", "CLIPLoader", ("clip_name", te), ("type", "stable_diffusion"), ("device", "default"));   // the same file twice: once
+            var models = await SpawnGen.Nodes.ML.ModelIdentity.ModelsAsync(g, source);
+            Assert.That(models!.OrderBy(m => m.Bytes), Is.EqualTo(new[] { (Sha(120), 120L), (Sha(300), 300L) }));
+            // a model whose content is unknown (hosted, not downloaded): no model set, so the slice is not placed
+            string hosted = "h-" + Guid.NewGuid().ToString("N")[..8] + ".safetensors";
+            SpawnGen.Nodes.ML.ModelFolders.AddHosted(SpawnGen.Nodes.ML.ModelFolders.DiffusionModels, hosted, "some-org/some-repo", hosted);
+            g.Add("u2", "UNETLoader", ("unet_name", hosted), ("weight_dtype", "default"));
+            Assert.That(await SpawnGen.Nodes.ML.ModelIdentity.ModelsAsync(g, source), Is.Null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     /// <summary>
     /// A hosted file's content id (ML 5.8.44): downloaded through the desktop source into a fresh cache, it is the sha256 of the bytes OpenAsync
     /// returned. Needs the network (distilgpt2's config.json from Hugging Face, a few hundred bytes).

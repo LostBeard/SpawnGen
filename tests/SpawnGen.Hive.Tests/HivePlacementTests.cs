@@ -78,7 +78,7 @@ public class HivePlacementTests
         for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
             {
-                var link = await SwarmLink.ConnectAsync(crypto, list[i].Key, list[i].Verifier, list[j].Key, list[j].Verifier);
+                var link = await SwarmLink.ConnectAsync(crypto, list[i].Key, list[i].Verifier, list[j].Key, list[j].Verifier, rtcConfig: RemoteSliceTests.LanRtc);
                 list[i].Links.Add(link); list[j].Links.Add(link);
                 Wire(list[i], link.A); Wire(list[j], link.B);
                 link.A.Start(); link.B.Start();
@@ -135,5 +135,47 @@ public class HivePlacementTests
             Assert.That(second, Is.EqualTo(p2.PeerId), "the requester has no host, so the other peer serves it");
         }
         finally { foreach (var m in members) m.Dispose(); }
+    }
+
+    [Test, CancelAfter(240_000)]
+    public async Task A_slice_whose_tensors_cost_more_to_move_than_to_run_stays_on_the_requester()
+    {
+        // The requester can run the slice itself (it hosts the skill, models on its disk) and so can p1. A slice with a large tensor going in
+        // (32 MB: about 3 s at the router's default 10 MB/s link) against 0.1 s of work stays here: moving it costs more than it saves.
+        var registry = Registry();
+        const string dit = "sha256:aa", encoder = "sha256:bb";
+        var skill = SliceSkills.Of([(dit, 3L << 30), (encoder, 1L << 30)], "cpu");
+        var members = await HiveAsync(("requester", [dit, encoder]), ("p1", [dit, encoder]));
+        try
+        {
+            var (r, p1) = (members[0], members[1]);
+            var runner = new HiveSliceRunner(r.Node, skill, 0.1, s => r.Clients.GetValueOrDefault(s), new PromptExecutor(registry));
+            var big = new ImageBatch(1, 1024, 2048, 4);   // 32 MB of floats provided into the slice
+            var g = new PromptGraph();
+            g.Add("pic", "EmptyImage", ("width", 2048L), ("height", 1024L), ("batch_size", 1L), ("color", 0L));
+            g.Add("inv", "ImageInvert", ("image", PromptInput.Link("pic")));
+            var provided = new Dictionary<string, NodeOutputs> { ["pic"] = new NodeOutputs([big], null) };
+            Assert.That(runner.TransferBytes(PromptSlicer.Upstream(g, "inv"), provided), Is.GreaterThan(32L << 20));
+            var outputs = await runner.RunAsync(PromptSlicer.Upstream(g, "inv"), ["inv"], provided, CancellationToken.None);
+            Assert.That(outputs["inv"].Values[0], Is.TypeOf<ImageBatch>());
+            TestContext.Out.WriteLine($"a 32 MB slice was served by {runner.Served.Last()}");
+            Assert.That(runner.Served.Last(), Is.EqualTo("local"), "the transfer term keeps it on the requester");
+            Assert.That(p1.Peer!.Completed, Is.EqualTo(0));
+        }
+        finally { foreach (var m in members) m.Dispose(); }
+    }
+
+    [Test]
+    public async Task The_host_serves_a_skill_locally_only_with_its_models_on_disk_fitting_the_budget_on_its_backend()
+    {
+        var peer = new SlicePeer(new PromptExecutor(Registry()), "OpenCL/Ellesmere");
+        var host = new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>(["sha256:aa", "sha256:bb"]));
+        var both = SliceSkills.Of([("sha256:aa", 3L << 30), ("sha256:bb", 1L << 30)], "OpenCL/Ellesmere");
+        Assert.That(host.CanServeLocally(both), Is.False, "nothing advertised yet: no claim");
+        await host.GetStateAsync();
+        Assert.That(host.CanServeLocally(both), Is.True);
+        Assert.That(host.CanServeLocally(SliceSkills.Of([("sha256:aa", 3L << 30), ("sha256:cc", 1L << 30)], "OpenCL/Ellesmere")), Is.False, "a model not on this disk");
+        Assert.That(host.CanServeLocally(SliceSkills.Of([("sha256:aa", 9L << 30)], "OpenCL/Ellesmere")), Is.False, "a model larger than the budget");
+        Assert.That(host.CanServeLocally(SliceSkills.Of([("sha256:aa", 3L << 30)], "WebGPU/amd gcn-4")), Is.False, "another backend");
     }
 }

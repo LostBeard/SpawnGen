@@ -84,6 +84,9 @@ public sealed class SliceClient
     public long LastRequestBytes { get; private set; }
     public long LastResultBytes { get; private set; }
 
+    /// <summary>The last slice's time on the wire (its round trip minus the peer's own time), what the hive router's link estimate takes.</summary>
+    public TimeSpan LastWireTime { get; private set; }
+
     /// <summary>Estimated seconds to move <paramref name="bytes"/> over this session (null before anything was measured).</summary>
     public double? TransferSeconds(long bytes) => BytesPerSecond is { } speed ? bytes / speed : null;
 
@@ -119,6 +122,7 @@ public sealed class SliceClient
         double wire = roundTrip.Elapsed.TotalSeconds - result.RunSeconds;
         LastRequestBytes = payload.Length;
         LastResultBytes = resultBytes;
+        LastWireTime = TimeSpan.FromSeconds(Math.Max(0, wire));
         if (wire > 0)
             lock (_linkGate) { _bytes += payload.Length + resultBytes; _seconds += wire; }
         var outputs = new Dictionary<string, NodeOutputs>();

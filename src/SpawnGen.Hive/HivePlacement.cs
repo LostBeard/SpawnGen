@@ -8,6 +8,7 @@ using SpawnDev.Swarm.Transport;
 using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Graph;
 using SpawnGen.Engine.Nodes;
+using SpawnGen.Engine.Types;
 
 namespace SpawnGen.Hive;
 
@@ -37,9 +38,27 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
 
     public event Action? Changed;
 
-    public async Task<HiveHostState> GetStateAsync() =>
-        new(_peer.Backend, BudgetBytes, [.. _resident.Values], await _cached().ConfigureAwait(false), _peer.InFlight,
-            _peer.MeasuredSeconds, 1.0, true, []);
+    // what the last advert reported as on this device's disk (CanServeLocally is synchronous; the advert refreshes it every interval)
+    volatile IReadOnlyList<string> _lastCached = [];
+
+    public async Task<HiveHostState> GetStateAsync()
+    {
+        var cached = await _cached().ConfigureAwait(false);
+        _lastCached = cached;
+        return new(_peer.Backend, BudgetBytes, [.. _resident.Values], cached, _peer.InFlight, _peer.MeasuredSeconds, 1.0, true, []);
+    }
+
+    /// <summary>
+    /// Whether this device can run the skill's slices itself whatever the planner placed (Hive 0.2.3): the backend matches and every model is
+    /// on this device's disk and fits its budget alone (models load in turns). The router then counts this device as a candidate with no
+    /// transfer, so a requester keeps its own work when moving it costs more than it saves.
+    /// </summary>
+    public bool CanServeLocally(HiveSkill skill)
+    {
+        if (skill.RequiredBackend is { } wanted && wanted != _peer.Backend) return false;
+        var cached = _lastCached;
+        return skill.Models.All(m => m.Bytes <= BudgetBytes && cached.Contains(m.Key));
+    }
 
     public Task<HiveHostResult> LoadAsync(HiveSkill skill, IReadOnlyList<string> models, IReadOnlyList<string>? mayEvict, IProgress<double>? progress,
         CancellationToken cancellationToken)
@@ -88,6 +107,22 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
     /// <summary>Where each request ended up (a peer id, or "local"), for tests and logs.</summary>
     public ConcurrentQueue<string> Served { get; } = new();
 
+    long _lastResultBytes;
+
+    /// <summary>
+    /// The bytes a run of this slice moves: what goes out (the slice and its provided tensors) plus what came back last time (the router
+    /// charges a peer transferBytes / its link speed; this device costs nothing, so a slice whose tensors cost more than its compute
+    /// saves stays here: the offload policy's rule 3).
+    /// </summary>
+    public long TransferBytes(PromptGraph slice, IReadOnlyDictionary<string, NodeOutputs>? provided)
+    {
+        long bytes = PromptJson.ToJson(slice).Length + Interlocked.Read(ref _lastResultBytes);
+        foreach (var outs in provided?.Values ?? [])
+            foreach (var v in outs.Values)
+                if (v is HostTensor t) bytes += (long)t.Length * sizeof(float);
+        return bytes;
+    }
+
     public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
         IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken)
     {
@@ -97,7 +132,7 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var route = await node.PickAsync(skill, expectedSeconds, requestId, exclude, cancellationToken).ConfigureAwait(false);
+            using var route = await node.PickAsync(skill, expectedSeconds, requestId, TransferBytes(slice, provided), exclude, cancellationToken).ConfigureAwait(false);
             if (route.Session is null)
             {
                 var r = await local.ExecuteAsync(slice, new ExecutionOptions { OutputNodeIds = outputNodeIds, ProvidedOutputs = provided },
@@ -109,6 +144,9 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
             try
             {
                 var outputs = await client.RunAsync(slice, skill.RequiredBackend ?? "", outputNodeIds, provided, skill.Key, cancellationToken).ConfigureAwait(false);
+                // the measured link goes to the router, which scores the next pick with it
+                node.ReportTransfer(route.PeerId, client.LastRequestBytes + client.LastResultBytes, client.LastWireTime);
+                Interlocked.Exchange(ref _lastResultBytes, client.LastResultBytes);
                 Served.Enqueue(route.PeerId);
                 return outputs;
             }

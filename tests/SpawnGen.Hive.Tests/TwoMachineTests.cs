@@ -24,6 +24,12 @@ public class TwoMachineTests
 {
     const string Explain = "Two-machine M4 gate: needs HIVE_EXCHANGE, HIVE_TRACKER and the other half running on another PC.";
 
+    /// <summary>
+    /// The desktop WebRTC stack's SCTP sender for a LAN (Seven, 2026-11-30): its defaults (4 chunks per 50 ms) cap bulk transfer near 0.2 MB/s;
+    /// 256 per 2 ms measured 10.5 MB/s. Only the sender's setting matters; the browser's native stack ignores it.
+    /// </summary>
+    static readonly SpawnDev.RTC.RTCPeerConnectionConfig LanRtc = new() { X_SctpMaxBurst = 256, X_SctpBurstPeriodMilliseconds = 2 };
+
     static (string Exchange, string Tracker) Settings()
     {
         var exchange = Environment.GetEnvironmentVariable("HIVE_EXCHANGE");
@@ -75,7 +81,7 @@ public class TwoMachineTests
         Assert.That(await verifier.AcceptAsync(registry), Is.EqualTo(RegistryDecision.Accepted));
         var peer = new SlicePeer(new PromptExecutor(Registry()), "cpu");
         var sessions = 0;
-        await using var connector = new SwarmConnector(crypto, me, verifier, tracker)
+        await using var connector = new SwarmConnector(crypto, me, verifier, tracker, LanRtc)
         {
             OnSession = s => { peer.Attach(s); s.Start(); Interlocked.Increment(ref sessions); return Task.CompletedTask; },
         };
@@ -107,7 +113,7 @@ public class TwoMachineTests
         await File.WriteAllBytesAsync(Path.Combine(exchange, "registry.bin"), registry.ToWire());
 
         var sessionReady = new TaskCompletionSource<(SwarmSession Session, SliceClient Client)>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var connector = new SwarmConnector(crypto, me, verifier, tracker)
+        await using var connector = new SwarmConnector(crypto, me, verifier, tracker, LanRtc)
         {
             OnSession = s =>
             {

@@ -1126,6 +1126,14 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    and the peer's seconds (extension 2) travel as extensions; tensors are read with BytesSlice (one copy, into the tensor); SlicePeer and
    SliceClient ReserveRange(0x200, 0x2FF). Tests: every message decodes with unknown extensions; an unknown 0x2FE over a real session is
    dropped (IgnoredMessages 1) and the next slice runs. Both red-checked. Every SpawnGen hive member must be on this build at once.
+   **Rule 3 live, 2026-11-30 (Hive 0.2.2 / 0.2.3, Swarm 0.2.6):** HiveSliceRunner passes PickAsync a transferBytes estimate (slice JSON +
+   provided tensors + the last result's size) and reports each slice's bytes and wire time (node.ReportTransfer, the router's per-link
+   EWMA); SpawnGenSkillHost.CanServeLocally = backend matches and every model is on this disk and fits the budget, so the requester is a
+   zero-transfer candidate whatever the planner placed. A 32 MB / 0.1 s slice stays local 3 / 3 (before CanServeLocally it depended on
+   placement: local 1 of 3); the rule has a deterministic unit test (red-checked). **Desktop transfer was ~0.1 MB/s:** SIPSorcery's SCTP
+   sender bursts 4 chunks per 50 ms by default (Seven found it); RTCPeerConnectionConfig { X_SctpMaxBurst = 256,
+   X_SctpBurstPeriodMilliseconds = 2 } measured 10.5 MB/s (sender side only; browsers unaffected). SpawnGen's connectors and links use it;
+   the same 32 MB send went from ~6 min to 9 s. Congestion control in the SIPSorcery fork (RTC, Seven) is the real fix.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

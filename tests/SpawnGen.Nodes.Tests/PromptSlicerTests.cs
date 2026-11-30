@@ -43,6 +43,28 @@ public class PromptSlicerTests
     }
 
     [Test]
+    public async Task A_provided_output_on_a_warm_executor_is_used_not_the_cache()
+    {
+        // The same executor first runs the whole prompt (its cache now holds blur2 computed from its own inv), then runs it again with a
+        // DIFFERENT inv provided: blur2 must come from the provided picture.
+        var executor = new PromptExecutor(Registry());
+        var plain = (ImageBatch)(await executor.ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "blur2"] })).Outputs["blur2"].Values[0]!;
+        var other = new ImageBatch(1, 16, 24, 3, Enumerable.Repeat(0.5f, 16 * 24 * 3).ToArray());
+        var run = await executor.ExecuteAsync(Whole(), new ExecutionOptions
+        {
+            OutputNodeIds = ["out", "blur2"],
+            ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["inv"] = new NodeOutputs([other], null) },
+        });
+        var got = (ImageBatch)run.Outputs["blur2"].Values[0]!;
+        Assert.That(run.Executed, Does.Contain("blur2"), "blur2 ran on the provided picture, not taken from the cache");
+        Assert.That(got.Data.All(v => Math.Abs(v - 0.5f) < 1e-6), Is.True, "a blur of a flat 0.5 picture is flat 0.5");
+        Assert.That(got.Data, Is.Not.EqualTo(plain.Data));
+        // and a plain run afterwards still reuses the plain results
+        var again = await executor.ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "blur2"] });
+        Assert.That(((ImageBatch)again.Outputs["blur2"].Values[0]!).Data, Is.EqualTo(plain.Data));
+    }
+
+    [Test]
     public async Task A_slice_run_elsewhere_and_spliced_back_gives_the_whole_prompts_bytes()
     {
         var registry = Registry();

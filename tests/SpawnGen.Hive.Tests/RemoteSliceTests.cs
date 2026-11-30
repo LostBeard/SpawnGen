@@ -1,0 +1,230 @@
+using SpawnDev.SpawnJS.Cryptography;
+using SpawnDev.Swarm.Identity;
+using SpawnDev.Swarm.Registry;
+using SpawnDev.Swarm.Transport;
+using SpawnGen.Engine.Execution;
+using SpawnGen.Engine.Graph;
+using SpawnGen.Engine.Nodes;
+using SpawnGen.Engine.Types;
+using SpawnGen.Hive;
+using SpawnGen.Nodes.Core;
+using SpawnGen.Nodes.ML;
+
+namespace SpawnGen.Hive.Tests;
+
+/// <summary>A node that waits until it is cancelled (for the cancel and peer-drop tests).</summary>
+[Node("HiveTestWait", Category = "testing")]
+public sealed class HiveTestWait
+{
+    public static int Started;
+    public async Task<ImageBatch> ExecuteAsync(ImageBatch image, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref Started);
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        return image;
+    }
+}
+
+/// <summary>
+/// Remote slices (Hive M4) over two REAL Swarm sessions in this process (SwarmLink: two RTC peer connections, real DTLS, the real
+/// handshake against a signed registry): device A asks, device B runs. The slice's result spliced into the whole prompt must give the
+/// plain run's bytes.
+/// </summary>
+public class RemoteSliceTests
+{
+    sealed class Services(params object[] instances) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => instances.FirstOrDefault(serviceType.IsInstanceOfType);
+    }
+
+    static NodeRegistry Registry() =>
+        new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(KSampler).Assembly).AddAssembly(typeof(HiveTestWait).Assembly);
+
+    /// <summary>Two enrolled devices linked over real RTC: A gets a <see cref="SliceClient"/>, B a <see cref="SlicePeer"/>; both sessions started.</summary>
+    static async Task<(SwarmLink Link, SliceClient Client, SlicePeer Peer)> LinkAsync(PromptExecutor peerExecutor, string peerBackend)
+    {
+        var crypto = new DotNetCrypto();
+        var root = await SwarmKey.GenerateAsync(crypto);
+        var hive = await SwarmKey.HiveIdAsync(crypto, root.PublicKey);
+        var a = await SwarmKey.GenerateAsync(crypto);
+        var b = await SwarmKey.GenerateAsync(crypto);
+        var registry = await SwarmRegistry.CreateSignedAsync(root, hive, 1,
+            [new SwarmMember(a.PublicKey, SwarmRole.Worker, 10, "requester", 1), new SwarmMember(b.PublicKey, SwarmRole.Worker, 10, "peer", 1)],
+            [new SwarmOwner(root.PublicKey, "root", 1)], []);
+        async Task<RegistryVerifier> Verifier()
+        {
+            var v = new RegistryVerifier(crypto, hive, root.PublicKey);
+            Assert.That(await v.AcceptAsync(registry.ToWire()), Is.EqualTo(RegistryDecision.Accepted));
+            return v;
+        }
+        var link = await SwarmLink.ConnectAsync(crypto, a, await Verifier(), b, await Verifier());
+        var client = new SliceClient(link.A);
+        var peer = new SlicePeer(peerExecutor, peerBackend);
+        peer.Attach(link.B);
+        link.A.Start();
+        link.B.Start();
+        return (link, client, peer);
+    }
+
+    // picture -> blur -> invert -> blur -> preview; the slice is the invert and what it reads
+    static PromptGraph Whole()
+    {
+        var g = new PromptGraph();
+        g.Add("pic", "EmptyImage", ("width", 48L), ("height", 32L), ("batch_size", 1L), ("color", 0x3366CCL));
+        g.Add("blur", "ImageBlur", ("image", PromptInput.Link("pic")), ("blur_radius", 3L), ("sigma", 1.7));
+        g.Add("inv", "ImageInvert", ("image", PromptInput.Link("blur")));
+        g.Add("blur2", "ImageBlur", ("image", PromptInput.Link("inv")), ("blur_radius", 2L), ("sigma", 0.9));
+        g.Add("out", "PreviewAny", ("source", PromptInput.Link("blur2")));
+        return g;
+    }
+
+    static int Differ(float[] a, float[] b) => Enumerable.Range(0, a.Length).Count(i => BitConverter.SingleToInt32Bits(a[i]) != BitConverter.SingleToInt32Bits(b[i]));
+
+    [Test, CancelAfter(120_000)]
+    public async Task A_slice_run_by_the_peer_and_spliced_back_gives_the_whole_prompts_bytes()
+    {
+        var registry = Registry();
+        var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "blur2"] })).Outputs["blur2"].Values[0]!;
+        var (link, client, peer) = await LinkAsync(new PromptExecutor(registry), "cpu");
+        using (link)
+        {
+            // the peer gets the slice AND a provided tensor (the blurred picture A already has): it runs only the invert
+            var blurred = (await new PromptExecutor(registry).ExecuteAsync(PromptSlicer.Upstream(Whole(), "blur"), new ExecutionOptions { OutputNodeIds = ["blur"] })).Outputs["blur"];
+            var remote = await client.RunAsync(PromptSlicer.Upstream(Whole(), "inv"), "cpu", ["inv"], new Dictionary<string, NodeOutputs> { ["blur"] = blurred });
+            var spliced = await new PromptExecutor(registry).ExecuteAsync(Whole(),
+                new ExecutionOptions { OutputNodeIds = ["out", "blur2"], ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["inv"] = remote["inv"] } });
+            var got = (ImageBatch)spliced.Outputs["blur2"].Values[0]!;
+            var inv = (ImageBatch)remote["inv"].Values[0]!;
+            var localInv = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(PromptSlicer.Upstream(Whole(), "inv"), new ExecutionOptions { OutputNodeIds = ["inv"] })).Outputs["inv"].Values[0]!;
+            TestContext.Out.WriteLine($"remote inv values differing from local {Differ(localInv.Data, inv.Data)}; spliced picture differing {Differ(plain.Data, got.Data)}; spliced executed {string.Join(", ", spliced.Executed)}");
+            Assert.That(Differ(localInv.Data, inv.Data), Is.EqualTo(0), "the peer's result is the local slice's, bit for bit");
+            Assert.That(Differ(plain.Data, got.Data), Is.EqualTo(0), "the spliced picture is the plain run's, bit for bit");
+            Assert.That(spliced.Executed, Does.Not.Contain("inv"));
+            Assert.That(spliced.Executed, Does.Contain("blur2"));
+            Assert.That(peer.Completed, Is.EqualTo(1));
+        }
+    }
+
+    [Test, CancelAfter(120_000)]
+    public async Task A_peer_on_another_backend_refuses_the_slice()
+    {
+        var (link, client, peer) = await LinkAsync(new PromptExecutor(Registry()), "OpenCL/Ellesmere");
+        using (link)
+        {
+            var e = Assert.ThrowsAsync<RemoteSliceException>(async () => await client.RunAsync(PromptSlicer.Upstream(Whole(), "inv"), "WebGPU/amd gcn-4", ["inv"]));
+            Assert.That(e!.Code, Is.EqualTo(SliceWire.Codes.Backend));
+            Assert.That(e.Message, Does.Contain("OpenCL/Ellesmere").And.Contain("WebGPU/amd gcn-4"));
+            Assert.That(peer.Completed, Is.EqualTo(0));
+        }
+    }
+
+    static PromptGraph Waiting()
+    {
+        var g = new PromptGraph();
+        g.Add("pic", "EmptyImage", ("width", 8L), ("height", 8L), ("batch_size", 1L), ("color", 0L));
+        g.Add("wait", "HiveTestWait", ("image", PromptInput.Link("pic")));
+        return g;
+    }
+
+    [Test, CancelAfter(120_000)]
+    public async Task Cancelling_stops_the_slice_on_the_peer()
+    {
+        var registry = Registry();
+        var (link, client, peer) = await LinkAsync(new PromptExecutor(registry), "cpu");
+        using (link)
+        {
+            int before = HiveTestWait.Started;
+            using var cts = new CancellationTokenSource();
+            var run = client.RunAsync(Waiting(), "cpu", ["wait"], cancellationToken: cts.Token);
+            while (HiveTestWait.Started == before) await Task.Delay(20);
+            cts.Cancel();
+            Assert.That(async () => await run, Throws.InstanceOf<OperationCanceledException>());
+            // the peer is free again: the next slice runs (the executor runs one prompt at a time, so a stuck one would block it)
+            var next = await client.RunAsync(PromptSlicer.Upstream(Whole(), "inv"), "cpu", ["inv"]).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.That(next["inv"].Values[0], Is.TypeOf<ImageBatch>());
+            Assert.That(peer.Completed, Is.EqualTo(1));
+        }
+    }
+
+    [Test, CancelAfter(120_000)]
+    public async Task A_peer_that_drops_fails_the_pending_slice()
+    {
+        var (link, client, _) = await LinkAsync(new PromptExecutor(Registry()), "cpu");
+        using (link)
+        {
+            int before = HiveTestWait.Started;
+            var run = client.RunAsync(Waiting(), "cpu", ["wait"]);
+            while (HiveTestWait.Started == before) await Task.Delay(20);
+            link.PcB.Close();
+            var e = Assert.ThrowsAsync<RemoteSliceException>(async () => await run.WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.That(e!.Code, Is.EqualTo("closed"));
+        }
+    }
+
+    // ---- the gate on the GPU ----
+
+    const string Positive = "masterpiece, best quality, score_7, safe, anime, a girl with a red umbrella standing in the rain";
+    const string Negative = "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts";
+
+    /// <summary>
+    /// M4's remote gate on one PC: an Anima KSampler slice (PromptSlicer) sent over a real Swarm session to the peer, which runs it on its
+    /// own runtime; its LATENT comes back over the wire byte-identical to the same slice run locally, and spliced into the whole graph it
+    /// gives the plain run's picture bit for bit.
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT with anima-preview3-base, qwen_3_06b_base, qwen_image_vae and a GPU.")]
+    public async Task The_sampler_slice_run_by_a_peer_over_a_swarm_session_gives_the_whole_graphs_bytes()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        if (string.IsNullOrEmpty(root)) Assert.Ignore("SPAWNGEN_MODELS_ROOT is not set.");
+        ModelFolders.Scan(root);
+        PromptGraph Anima()
+        {
+            var g = new PromptGraph();
+            g.Add("unet", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+            g.Add("clip", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+            g.Add("vae", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
+            g.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Positive));
+            g.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Negative));
+            g.Add("latent", "EmptyLatentImage", ("width", 256L), ("height", 256L), ("batch_size", 1L));
+            g.Add("ks", "KSampler", ("model", PromptInput.Link("unet")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+                ("latent_image", PromptInput.Link("latent")), ("seed", 42L), ("steps", 4L), ("cfg", 4.0), ("sampler_name", "er_sde"),
+                ("scheduler", "simple"), ("denoise", 1.0));
+            g.Add("dec", "VAEDecode", ("samples", PromptInput.Link("ks")), ("vae", PromptInput.Link("vae")));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("dec")));
+            return g;
+        }
+        static async Task<float[]> Host(object? v) { var t = (HostTensor)v!; await t.ToHostAsync(); return t.Data; }
+        string[] outs = ["out", "dec"];
+        var registry = Registry();
+
+        // A's own runtime: the plain run, and the slice run locally (what the peer's answer must equal)
+        using var runtime = new MlRuntime(new DesktopModelSource(root, MlRuntime.RepoFolders));
+        string backend = SliceBackend.Of(runtime.Accelerator);
+        var mine = new PromptExecutor(registry, new Services(runtime));
+        float[] plain = await Host((await mine.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs })).Outputs["dec"].Values[0]);
+        float[] localLatent = await Host((await mine.ExecuteAsync(PromptSlicer.Upstream(Anima(), "ks"), new ExecutionOptions { OutputNodeIds = ["ks"] })).Outputs["ks"].Values[0]);
+
+        // B: another runtime (loads the models itself), behind a real Swarm session
+        using var peerRuntime = new MlRuntime(new DesktopModelSource(root, MlRuntime.RepoFolders));
+        var (link, client, peer) = await LinkAsync(new PromptExecutor(registry, new Services(peerRuntime)), SliceBackend.Of(peerRuntime.Accelerator));
+        using (link)
+        {
+            var slice = PromptSlicer.Upstream(Anima(), "ks");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var remote = await client.RunAsync(slice, backend, ["ks"]);
+            sw.Stop();
+            var latent = (LatentBatch)remote["ks"].Values[0]!;
+            int latentDiffer = Differ(localLatent, latent.Data);
+            // spliced on A's warm executor (its cache holds the plain run): the provided LATENT must be what is decoded
+            var spliced = await mine.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs, ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["ks"] = remote["ks"] } });
+            int pictureDiffer = Differ(plain, await Host(spliced.Outputs["dec"].Values[0]));
+            TestContext.Out.WriteLine($"{backend}: slice {slice.Nodes.Count} nodes, round trip {sw.Elapsed.TotalSeconds:F1} s; LATENT [{string.Join(",", latent.Shape)}] values differing {latentDiffer}; " +
+                $"spliced picture values differing {pictureDiffer} of {plain.Length}; spliced run executed {string.Join(", ", spliced.Executed)}");
+            Assert.That(latentDiffer, Is.EqualTo(0), "the peer's LATENT is the local slice's, byte for byte");
+            Assert.That(pictureDiffer, Is.EqualTo(0), "the spliced picture is the plain run's");
+            Assert.That(spliced.Executed, Does.Not.Contain("ks").And.Not.Contain("unet").And.Not.Contain("pos"));
+            Assert.That(spliced.Executed, Does.Contain("dec"), "the provided LATENT is decoded, not the cached picture");
+            Assert.That(peer.Completed, Is.EqualTo(1));
+        }
+    }
+}

@@ -478,6 +478,10 @@ public sealed class PromptExecutor
         string Signature(string id)
         {
             if (_signatures.TryGetValue(id, out var known)) return known;
+            // A provided output (a slice run elsewhere) is not what the graph would compute here: a unique signature, so nothing downstream of
+            // it is taken from a cache entry made from this node's own run (2026-11-30: a warm executor handed back the old decode of a provided
+            // LATENT, found by the M4 gate's red check).
+            if (options?.ProvidedOutputs?.ContainsKey(id) == true) return _signatures[id] = "provided#" + owner.Cache.NextUnique();
             var node = Node(id);
             owner._registry.TryGet(node.ClassType, out var registered);
             var sig = new System.Text.StringBuilder(registered.Schema.Id).Append('(');

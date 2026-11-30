@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SpawnGen.Hive\SpawnGen.Hive.csproj" />
+    <ProjectReference Include="..\..\src\SpawnGen.Nodes.Core\SpawnGen.Nodes.Core.csproj" />
+    <ProjectReference Include="..\..\src\SpawnGen.Nodes.ML\SpawnGen.Nodes.ML.csproj" />
   </ItemGroup>
 
 </Project>

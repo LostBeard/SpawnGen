@@ -1029,6 +1029,16 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    its LATENT back byte-identical to the local run, spliced into the whole graph (picture bit-identical); red-checked; plus Backend-mismatch,
    cancel and peer-drop tests. (c) Gate across devices: two machines through a tracker (SwarmConnector). (d) Then the executor places a
    slice on a peer (parallel remote slices), VAE / text-encoder slices, progress / previews / cancel across the wire.
+   **(a) + (b) DONE 2026-11-30 (Swarm 0.2.3, SwarmLink):** SpawnGen.Hive (SliceWire, SlicePeer, SliceClient, SliceBackend.Of =
+   "AcceleratorType/Name"). Over two REAL sessions in one process: a CPU slice with a provided tensor spliced back bit for bit; a backend
+   mismatch refused (code "backend"); a cancel stops the peer's run and frees it for the next slice; the peer's connection closed fails the
+   pending slice (code "closed"). THE GATE (RX 590, OpenCL/Ellesmere): an Anima KSampler slice (6 nodes) to a peer with its own runtime,
+   round trip 23.6 s, LATENT 0 values differ from the local slice, spliced picture 0 of 196,608 differ. Red check: one received value
+   corrupted -> LATENT 1, picture 195,316 differ.
+   **Executor bug found by that red check, fixed:** a node's cache signature came from the graph alone, so on a WARM executor a node
+   downstream of a provided output was served from the cache entry of its plain run (the spliced run executed nothing and returned the old
+   picture). A provided node now gets a unique signature in its run (like an always-run node): PromptSlicerTests.A_provided_output_on_a_warm_
+   executor_is_used_not_the_cache, red-checked. Next: (c) two machines through a tracker (SwarmConnector), then (d).
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

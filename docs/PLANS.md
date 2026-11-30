@@ -1046,6 +1046,15 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    850 ms, 0 of 18,432 values differ across the machines, spliced picture identical. Byte-identical GPU across machines needs a second
    machine on the same backend (none yet). Next: (d) the executor places a slice on a peer (parallel remote slices), VAE / text-encoder
    slices, progress / previews / cancel.
+   **(d) the plan (2026-11-30):** the Engine gets a transport-free seam, `IRemoteSliceRunner` (RunAsync(slice graph, output node ids,
+   provided, ct) -> NodeOutputs per node) and `ExecutionOptions.Remote` (node id -> runner). At prompt start the executor cuts each remote
+   node's slice (PromptSlicer.Upstream), starts ALL remote slices at once (parallel across peers), and runs the local graph as before;
+   a remote node's value is its slice's result, awaited when something needs it (so local work overlaps the remote work). Remote outputs
+   are seeded like provided ones (unique signatures, not cached under graph signatures). Cancelling the prompt cancels every slice; a slice
+   error fails the prompt with the peer's message and node id. SpawnGen.Hive adapts SliceClient to IRemoteSliceRunner (backend fixed per
+   runner). Placement stays explicit (the caller marks nodes) until Seven's M2 router gives Place(ModelRefs, constraints). Gates: CPU, two
+   branches on two peers in parallel (real sessions) spliced = plain run bit for bit, overlap measured; GPU, an Anima graph whose sampler
+   runs on a peer while the requester encodes / decodes.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

@@ -1062,6 +1062,17 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    two peers joined = the plain run bit for bit. GPU (RX 590): the Anima sampler marked remote, the executor sends it itself and decodes
    here: picture 0 of 196,608 differ. Left: automatic placement via Seven's M2 router (Place(ModelRefs, constraints)), conditioning on the
    wire (text-encoder slices), progress / previews across the wire.
+   **(e) automatic placement, the plan (2026-11-30; Seven: SpawnDev.Hive master 5959efc has it, M2 in-process gate green desktop + Chrome).**
+   Waits for SpawnDev.Hive 0.1.0 on nuget.org (asked; not a local feed: CI builds the site, S: is not on NV1080). A slice's model set is a
+   HiveSkill(key = hash of the sorted content ids, models = (content id, bytes), HiveFitMode.Turns, RequiredBackend = SliceBackend.Of);
+   `node.PickAsync(skill, expectedSeconds, requestId, exclude)` -> route.Session (null = run locally). Peer side: SpawnGenSkillHost :
+   IHiveSkillHost (GetStateAsync: Backend, BudgetBytes = accelerator memory, Resident = the runtime's loaded models by content id with
+   leases while a slice runs, Cached = models-folder / hosted-cache content ids, QueueDepth and seconds per skill from SlicePeer;
+   LoadAsync -> Ready for Turns (the executor loads in turns); UnloadAsync drops idle; Changed on load / evict / slice done); per member
+   `new HiveNode(coordinator, deviceKey.PublicKey, host)`, node.Attach(session) before Start. Requester: HivePlacement builds each remote
+   candidate's skill from its slice's loader content ids (ModelIdentity.ForSharingAsync), picks, fills ExecutionOptions.Remote. A refusal
+   -> node.ReportStale(peer, skill); only a dropped session goes in exclude; a slice whose models are still loading on the peer WAITS.
+   Which nodes are candidates (every sampler? only when a peer is idle?) is a product choice for TJ once it runs.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

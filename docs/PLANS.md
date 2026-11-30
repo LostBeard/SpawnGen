@@ -1012,6 +1012,23 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    for hosted files (after the open), StreamingModelSource the hub's; then ForSharingAsync covers hosted models too. DONE (5.8.44): DesktopModelSource
    and StreamingModelSource forward GetContentIdAsync; a downloaded file's id is the sha256 of its bytes (network test, red-checked). Left after that: parallel remote
    slices (only across devices, after Seven's M4 wire). Concurrency stays out of scope (local branches stay sequential: one big model at a time on 8 GB, shared stateful models).
+   **M4 remote slices: the plan (2026-11-30, Seven: build it on SpawnDev.Swarm 0.2.2 now).** Transport: `SwarmSession` app messages (NOT
+   AiWireFrame: that carries JSON bodies; tensors must travel as raw bytes). SpawnGen owns types 0x200..0x2FF (Seven records it in PLAN-Hive):
+   0x200 SliceRequest {RequestId (16 bytes), Backend, SliceJson, OutputNodeIds, Tensors[] (NodeId, Slot, Kind, Shape, f32 LE bytes)}
+   on Bulk; 0x201 SliceResult {RequestId, Outputs[] the same form} on Bulk; 0x202 Cancel {RequestId} on Control; 0x203 SliceError
+   {RequestId, Code, Message} on Control. Encoded with SpawnDev.Swarm.Canonical.CanonicalWriter / Reader. Register handlers on both sides
+   BEFORE session.Start(). A peer refuses a Backend mismatch (never runs a slice on another backend). Peer drop: session.Closed fails the
+   pending requests. Max message 64 MiB (ask Seven for a connector property if a slice needs more). Known copy: in the browser the payload
+   reaches .NET as byte[] once (RTC delivers it there), so receive is byte[] -> GPU upload -> FromDevice; a JS-backed payload would be an
+   RTC / Swarm change (Seven offered).
+   Parts: (a) `src/SpawnGen.Hive` (new): `SliceWire` (encode / decode), `SlicePeer` (registers 0x200 / 0x202 on a session, runs the slice
+   with OutputNodeIds + ProvidedOutputs on its PromptExecutor, answers 0x201 / 0x203, cancels by RequestId), `SliceClient` (registers
+   0x201 / 0x203, RunAsync(slice, backend, outputs, provided, ct) -> the outputs, Cancel on ct, fails on Closed). Tensors: LATENT, IMAGE,
+   MASK and scalars; anything else refused by name. (b) Gate on this PC: two REAL sessions in one process (two RTC peer connections,
+   swarm-ctl + swarm-bulk, the real handshake, as Swarm's own SessionTests build them), an Anima KSampler slice sent to the peer side,
+   its LATENT back byte-identical to the local run, spliced into the whole graph (picture bit-identical); red-checked; plus Backend-mismatch,
+   cancel and peer-drop tests. (c) Gate across devices: two machines through a tracker (SwarmConnector). (d) Then the executor places a
+   slice on a peer (parallel remote slices), VAE / text-encoder slices, progress / previews / cancel across the wire.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

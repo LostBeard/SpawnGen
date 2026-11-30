@@ -104,7 +104,8 @@ public sealed class SlicePeer
             if (SliceWire.TryRequestId(SliceWire.RequestType, payload) is { } id) await ErrorAsync(session, id, SliceWire.Codes.BadRequest, e.Message);
             return;
         }
-        if (request.Backend != Backend)
+        // "" = any backend (an interactive request: rule 10); otherwise byte-identical, only this exact backend
+        if (request.Backend.Length > 0 && request.Backend != Backend)
         {
             await ErrorAsync(session, request.RequestId, SliceWire.Codes.Backend, $"This peer runs on {Backend}; the slice asks for {request.Backend}.");
             return;

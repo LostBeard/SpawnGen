@@ -233,6 +233,12 @@ public sealed class PromptQueue : IDisposable
     public Func<Task>? BeforeRun { get; set; }
 
     /// <summary>
+    /// Asked before each QUEUED prompt runs (not direct runs: a slice served for another device is never sent on): the nodes to run on other
+    /// devices, with their runners (SpawnGen.Hive.HiveOffload), or null / empty for none.
+    /// </summary>
+    public Func<PromptGraph, CancellationToken, Task<IReadOnlyDictionary<string, IRemoteSliceRunner>?>>? PlanRemote { get; set; }
+
+    /// <summary>
     /// Runs at the start of a prompt that reuses no cached model (<see cref="PromptExecutor.UnrelatedPromptStarting"/>): an engine frees the
     /// models of earlier workflows here, before this one loads its own.
     /// </summary>
@@ -301,8 +307,14 @@ public sealed class PromptQueue : IDisposable
         ExecutionResult? result = null;
         try
         {
+            IReadOnlyDictionary<string, IRemoteSliceRunner>? remote = null;
+            if (PlanRemote is { } plan)
+            {
+                try { remote = await plan(item.Graph, ct); }
+                catch (Exception e) when (e is not OperationCanceledException) { remote = null; Console.WriteLine($"[hive] offload plan failed, running here: {e.Message}"); }
+            }
             result = await _executor.ExecuteAsync(item.Graph, new ExecutionOptions { PromptId = item.Id, ExtraPngInfo = item.ExtraPngInfo, PreviewMethod = item.PreviewMethod, OutputNodeIds = item.Outputs,
-                Settings = RunSettings.FromJson(item.ExtraData["spawngen_settings"]) }, observer, ct);
+                Settings = RunSettings.FromJson(item.ExtraData["spawngen_settings"]), Remote = remote is { Count: > 0 } ? remote : null }, observer, ct);
         }
         catch (OperationCanceledException)
         {

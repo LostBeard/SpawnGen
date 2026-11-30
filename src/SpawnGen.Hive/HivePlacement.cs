@@ -132,7 +132,8 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
 public static class SliceSkills
 {
     /// <summary>The skill of a set of models (content id, bytes): the key is a hash of the sorted content ids, so every device names it the same.</summary>
-    public static HiveSkill Of(IEnumerable<(string ContentId, long Bytes)> models, string backend)
+    /// <param name="backend">The backend a peer must run on (byte-identical results), or null for any backend (interactive).</param>
+    public static HiveSkill Of(IEnumerable<(string ContentId, long Bytes)> models, string? backend)
     {
         var list = models.DistinctBy(m => m.ContentId).OrderBy(m => m.ContentId, StringComparer.Ordinal).ToList();
         var key = "spawngen:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", list.Select(m => m.ContentId))))).ToLowerInvariant()[..32];
@@ -151,6 +152,12 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
 {
     /// <summary>Where each request ended up (a peer id, or "local"), for tests and logs.</summary>
     public ConcurrentQueue<string> Served { get; } = new();
+
+    /// <summary>A route already picked for the first request (<see cref="HiveOffload"/> picks before the prompt starts); this runner owns it.</summary>
+    public HiveRoute? Picked { get; set; }
+
+    /// <summary>The request id the picked route was picked with.</summary>
+    public Guid PickedRequestId { get; set; }
 
     long _lastResultBytes;
 
@@ -176,13 +183,16 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
     public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
         IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken, IExecutionObserver? observer = null)
     {
-        var requestId = Guid.NewGuid();
+        var picked = Picked;
+        Picked = null;
+        var requestId = picked is null ? Guid.NewGuid() : PickedRequestId;
         var exclude = new List<string>();
         Exception? last = null;
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var route = await node.PickAsync(skill, expectedSeconds, requestId, TransferBytes(slice, provided), exclude, cancellationToken).ConfigureAwait(false);
+            using var route = attempt == 0 && picked is not null ? picked
+                : await node.PickAsync(skill, expectedSeconds, requestId, TransferBytes(slice, provided), exclude, cancellationToken).ConfigureAwait(false);
             if (route.Session is null)
             {
                 var r = await local.ExecuteAsync(slice, new ExecutionOptions { OutputNodeIds = outputNodeIds, ProvidedOutputs = provided },
@@ -204,5 +214,83 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
             catch (RemoteSliceException e) when (e.Code is SliceWire.Codes.Backend or SliceWire.Codes.Unsupported) { last = e; node.ReportStale(route.PeerId, skill.Key); }
         }
         throw new RemoteSliceException(SliceWire.Codes.Failed, $"No peer ran the slice after {attempts} attempts" + (last is null ? "." : $": {last.Message}"));
+    }
+}
+
+/// <summary>
+/// Which nodes of a prompt run on other devices of the hive (the offload policy, docs/PLANS.md M4 (f)), decided before the prompt starts:
+/// <list type="bullet">
+/// <item>Candidates (rules 1 and 11): samplers, nodes that take a MODEL and give a LATENT, that feed no other sampler, so a chain (a hi-res
+/// second pass) goes whole and the cut is on a LATENT edge. Independent samplers are placed separately (rule 8).</item>
+/// <item>The skill is the slice's real model files by content id (a slice with an unknown file is not placed); the router picks the peer that
+/// finishes first, transfer included (rule 3), this device among them. When it picks this device the node stays an ordinary local node
+/// (its usual caching); otherwise it is marked remote with a <see cref="HiveSliceRunner"/> holding that pick.</item>
+/// </list>
+/// </summary>
+/// <param name="backend">Null: any backend (interactive, rule 10); a backend string: byte-identical, only peers on it.</param>
+/// <param name="local">An executor of this device for a failover that lands here.</param>
+/// <param name="expectedSeconds">This device's measured seconds for a skill key, or null (then <paramref name="defaultSeconds"/>).</param>
+public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.SwarmSession, SliceClient?> clientFor, NodeRegistry registry,
+    SpawnDev.ILGPU.ML.Hub.IModelSource source, PromptExecutor local, string? backend, Func<string, double?>? expectedSeconds = null,
+    double defaultSeconds = 10)
+{
+    /// <summary>
+    /// A member's planner for its own queued prompts: any backend (interactive), its failover executor on <paramref name="services"/>, the
+    /// expected seconds of a skill from this device's own measured runs.
+    /// </summary>
+    public static HiveOffload For(HiveMember member, SlicePeer peer, NodeRegistry registry, IServiceProvider services, SpawnGen.Nodes.ML.MlRuntime runtime) =>
+        new(member.Node, member.ClientFor, registry, runtime.ModelSource,
+            new PromptExecutor(registry, services) { ReacquireModels = () => runtime.KeepsModelsByBudget }, backend: null,
+            key => peer.MeasuredSeconds.TryGetValue(key, out var s) ? s : null);
+
+    /// <summary>For PromptQueue.PlanRemote.</summary>
+    public async Task<IReadOnlyDictionary<string, IRemoteSliceRunner>?> PlanForQueueAsync(PromptGraph graph, CancellationToken cancellationToken)
+    {
+        var remote = await PlanAsync(graph, cancellationToken).ConfigureAwait(false);
+        foreach (var (id, runner) in Last) Console.WriteLine($"[hive] {id} goes to {(runner.Picked?.PeerId ?? "?")}");
+        return remote;
+    }
+
+    /// <summary>The runners of the last plan, by node id (tests and logs read where each slice went).</summary>
+    public IReadOnlyDictionary<string, HiveSliceRunner> Last { get; private set; } = new Dictionary<string, HiveSliceRunner>();
+
+    /// <summary>The prompt's nodes that may go to another device (rules 1, 8, 11).</summary>
+    public IReadOnlyList<string> Candidates(PromptGraph graph)
+    {
+        var samplers = graph.Nodes.Where(kv => IsSampler(kv.Value)).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
+        // a sampler upstream of another goes with it
+        var inner = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var s in samplers)
+            foreach (var up in PromptSlicer.Upstream(graph, s).Nodes.Keys)
+                if (up != s && samplers.Contains(up)) inner.Add(up);
+        return [.. samplers.Where(s => !inner.Contains(s)).OrderBy(s => s, StringComparer.Ordinal)];
+    }
+
+    bool IsSampler(PromptNode n) =>
+        registry.GetSchema(n.ClassType) is { } schema
+        && schema.Outputs.Any(o => o.Type.Name == "LATENT")
+        && schema.Inputs.Any(i => i.Type.Name == "MODEL");
+
+    /// <summary>The remote nodes of <paramref name="graph"/> with their runners (empty: everything runs here).</summary>
+    public async Task<IReadOnlyDictionary<string, IRemoteSliceRunner>> PlanAsync(PromptGraph graph, CancellationToken cancellationToken = default)
+    {
+        var remote = new Dictionary<string, IRemoteSliceRunner>(StringComparer.Ordinal);
+        var last = new Dictionary<string, HiveSliceRunner>(StringComparer.Ordinal);
+        foreach (var id in Candidates(graph))
+        {
+            var slice = PromptSlicer.Upstream(graph, id);
+            if (await SpawnGen.Nodes.ML.ModelIdentity.ModelsAsync(slice, source, cancellationToken).ConfigureAwait(false) is not { Count: > 0 } models) continue;
+            var skill = SliceSkills.Of(models, backend);
+            double seconds = expectedSeconds?.Invoke(skill.Key) ?? defaultSeconds;
+            var runner = new HiveSliceRunner(node, skill, seconds, clientFor, local);
+            var requestId = Guid.NewGuid();
+            var route = await node.PickAsync(skill, seconds, requestId, runner.TransferBytes(slice, null), [], cancellationToken).ConfigureAwait(false);
+            if (route.Session is null) { route.Dispose(); continue; }   // this device finishes first: an ordinary local node
+            runner.Picked = route;
+            runner.PickedRequestId = requestId;
+            remote[id] = last[id] = runner;
+        }
+        Last = last;
+        return remote;
     }
 }

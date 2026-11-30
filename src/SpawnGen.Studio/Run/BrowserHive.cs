@@ -45,6 +45,8 @@ public sealed class BrowserHive(SpawnJSRuntime js, BrowserEngine engine, HiveLea
         var host = new SpawnGenSkillHost(peer, budget, () => Task.FromResult<IReadOnlyList<string>>([]), runtime);
         Console.WriteLine($"[hive] joining the hive as {Backend}");
         _member = await HiveMember.StartAsync(crypto, membership, peer, host);
+        // this page's own prompts: a sampler another member finishes sooner goes there (the offload policy)
+        engine.Queue.PlanRemote = HiveOffload.For(_member, peer, engine.Registry, engine, runtime).PlanForQueueAsync;
         Console.WriteLine("[hive] joined");
         return null;
     }

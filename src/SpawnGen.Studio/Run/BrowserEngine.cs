@@ -74,8 +74,12 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     public PromptQueue Queue => _queue;
     Task<MlRuntime>? _runtime;
 
+    /// <summary>The nodes this page knows (the hive's offload planner reads their schemas).</summary>
+    public NodeRegistry Registry { get; }
+
     public BrowserEngine(SpawnJSRuntime js, HttpClient http, NodeRegistry registry)
     {
+        Registry = registry;
         _js = js;
         _http = http;
         InputFiles.Store = _inputs;

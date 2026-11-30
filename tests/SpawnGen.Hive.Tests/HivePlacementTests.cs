@@ -251,4 +251,84 @@ public class HivePlacementTests
         }
         finally { foreach (var m in members) m.Dispose(); }
     }
+
+    /// <summary>The offload candidates: samplers (MODEL in, LATENT out) that feed no other sampler; a hi-res second pass takes its first pass with it.</summary>
+    [Test]
+    public void The_offload_candidates_are_the_last_sampler_of_each_chain()
+    {
+        var reg = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(SpawnGen.Nodes.ML.KSampler).Assembly);
+        var g = new PromptGraph();
+        g.Add("ckpt", "CheckpointLoaderSimple", ("ckpt_name", "sd_turbo.safetensors"));
+        g.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("ckpt", 1)), ("text", "a cat"));
+        g.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("ckpt", 1)), ("text", ""));
+        g.Add("latent", "EmptyLatentImage", ("width", 512L), ("height", 512L), ("batch_size", 1L));
+        foreach (var (id, latent, seed) in new[] { ("first", "latent", 1L), ("other", "latent", 2L) })
+            g.Add(id, "KSampler", ("model", PromptInput.Link("ckpt")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+                ("latent_image", PromptInput.Link(latent)), ("seed", seed), ("steps", 1L), ("cfg", 1.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 1.0));
+        g.Add("up", "LatentUpscaleBy", ("samples", PromptInput.Link("first")), ("upscale_method", "nearest-exact"), ("scale_by", 1.5));
+        g.Add("second", "KSampler", ("model", PromptInput.Link("ckpt")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+            ("latent_image", PromptInput.Link("up")), ("seed", 3L), ("steps", 1L), ("cfg", 1.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 0.5));
+        g.Add("dec", "VAEDecode", ("samples", PromptInput.Link("second")), ("vae", PromptInput.Link("ckpt", 2)));
+        g.Add("dec2", "VAEDecode", ("samples", PromptInput.Link("other")), ("vae", PromptInput.Link("ckpt", 2)));
+        var offload = new HiveOffload(null!, _ => null, reg, null!, new PromptExecutor(reg), null);
+        Assert.That(offload.Candidates(g), Is.EqualTo(new[] { "other", "second" }), "the hi-res pass goes with its first pass; the independent sampler alone");
+    }
+
+    /// <summary>
+    /// The offload planner end to end with real weights: the requester (no GPU host) queues nothing by hand; HiveOffload picks the Anima sampler,
+    /// the hive places it on the device holding its weights, any backend (interactive); the picture is the plain run's.
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT with anima-preview3-base, qwen_3_06b_base, qwen_image_vae and a GPU."), CancelAfter(900_000)]
+    public async Task The_offload_planner_sends_the_sampler_to_the_device_with_its_weights()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        if (string.IsNullOrEmpty(root)) Assert.Ignore("SPAWNGEN_MODELS_ROOT is not set.");
+        ModelFolders.Scan(root);
+        var reg = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(SpawnGen.Nodes.ML.KSampler).Assembly);
+        var source = new DesktopModelSource(root, MlRuntime.RepoFolders);
+        PromptGraph Anima()
+        {
+            var g = new PromptGraph();
+            g.Add("unet", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+            g.Add("clip", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+            g.Add("vae", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
+            g.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", "masterpiece, best quality, anime, a girl with a red umbrella in the rain"));
+            g.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", "worst quality, low quality, blurry"));
+            g.Add("latent", "EmptyLatentImage", ("width", 256L), ("height", 256L), ("batch_size", 1L));
+            g.Add("ks", "KSampler", ("model", PromptInput.Link("unet")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+                ("latent_image", PromptInput.Link("latent")), ("seed", 42L), ("steps", 4L), ("cfg", 4.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 1.0));
+            g.Add("dec", "VAEDecode", ("samples", PromptInput.Link("ks")), ("vae", PromptInput.Link("vae")));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("dec")));
+            return g;
+        }
+        static async Task<float[]> Picture(ExecutionResult r) { var t = (ImageBatch)r.Outputs["dec"].Values[0]!; await t.ToHostAsync(); return t.Data; }
+        string[] outs = ["out", "dec"];
+
+        using var mine = new MlRuntime(source);
+        string backend = SliceBackend.Of(mine.Accelerator);
+        var myExecutor = new PromptExecutor(reg, new Services(mine));
+        float[] plain = await Picture(await myExecutor.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs }));
+        var models = await ModelIdentity.ModelsAsync(PromptSlicer.Upstream(Anima(), "ks"), source);
+
+        using var gpuRuntime = new MlRuntime(source);
+        if (!gpuRuntime.KeepsModelsByBudget) gpuRuntime.ModelMemoryBytes = 7L << 30;
+        var members = await HiveAsync(name => name == "gpu" ? (new PromptExecutor(reg, new Services(gpuRuntime)), backend, gpuRuntime) : (new PromptExecutor(reg), backend, null),
+            ("requester", null), ("gpu", [.. models!.Select(m => m.ContentId)]), ("bare", []));
+        try
+        {
+            var (r, gpu, bare) = (members[0], members[1], members[2]);
+            var offload = new HiveOffload(r.Node, s => r.Clients.GetValueOrDefault(s), reg, source, myExecutor, backend: null, defaultSeconds: 20);
+            var remote = await offload.PlanAsync(Anima());
+            Assert.That(remote.Keys, Is.EqualTo(new[] { "ks" }), "the planner sends the sampler");
+            var placed = await myExecutor.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs, Remote = remote });
+            var served = offload.Last["ks"].Served.Last();
+            int differ = Differ(plain, await Picture(placed));
+            TestContext.Out.WriteLine($"served by {(served == gpu.PeerId ? "gpu" : served == bare.PeerId ? "bare" : served)}; picture values differing {differ} of {plain.Length}; executed here {string.Join(", ", placed.Executed)}");
+            Assert.That(served, Is.EqualTo(gpu.PeerId), "placed on the device holding its weights");
+            Assert.That(differ, Is.EqualTo(0), "the plain run's picture, bit for bit (the same GPU)");
+            Assert.That(placed.Remote, Is.EqualTo(new[] { "ks" }));
+            Assert.That(placed.Executed, Does.Not.Contain("ks").And.Not.Contain("unet"), "neither the sampler nor its model ran here");
+        }
+        finally { foreach (var m in members) m.Dispose(); }
+    }
 }

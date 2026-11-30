@@ -1255,6 +1255,20 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    Not yet: the membership lasts until reload (waits on SwarmKey.FromKeyAsync release + SpawnJS.Cryptography key store: IndexedDB);
    non-leader tabs via BroadcastChannel; the browser as a CLIENT (its own sampler offloaded to the desktop: the BrowserEngine executor's
    Remote runner, the final gate); a QR code for the invite (Tuvok: fits SpawnDev.Codecs long term, Geordi's repo; the text invite meanwhile).
+   **The offload planner DONE 2026-11-30 (HiveOffload, SpawnGen.Hive):** before each QUEUED prompt (PromptQueue.PlanRemote; direct runs, i.e.
+   slices served for others, are never sent on) the candidates are samplers (MODEL in, LATENT out) that feed no other sampler (rule 1: a
+   hi-res chain goes whole, the cut is on a LATENT edge; rule 8: independent samplers separately; rule 11). Each one's skill is its slice's
+   real files by content id (unknown file: not placed); the router picks BEFORE the prompt starts (rule 3, this device included: when it
+   picks this device the node stays an ordinary local node with its usual caching), else the node is marked remote with a HiveSliceRunner
+   holding that pick (failover as before). Any backend (interactive, rule 10: SliceSkills.Of(models, null); a peer accepts backend "").
+   Wired in both apps: SpawnGen.Server's member (HiveService) and the browser's (BrowserHive) plan their own prompts. Tests: candidates
+   (red-checked); GPU gate (RX 590): the planner sends the real Anima sampler to the peer holding its weights, picture bit-identical, the
+   requester ran neither the sampler nor the DiT (red-checked).
+   **The final gate (drive-hive-offload.js) is BLOCKED on ML (Tuvok, after his 5.8.49 gate):** in the browser a content id exists only for a
+   cached file or a MIRRORED repo's manifest; Anima / SD-Turbo / SD 1.5 / FLUX.2 Klein are not mirrored, so the planner cannot name the
+   sampler and correctly keeps it local. Fix (Tuvok): GetContentIdAsync for an uncached file falls back to Hugging Face's tree lfs.sha256 at
+   the revision the downloader would fetch. Then rerun the drive (6 / 8 today: pairing, join and WebGPU member pass). Also asked Tuvok to
+   mirror those repos (delivery).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

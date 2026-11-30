@@ -12,7 +12,8 @@ namespace SpawnGen.Server;
 /// budget (the model memory setting, else the accelerator's memory), the models really loaded (measured) and the content ids of its models
 /// folder: those already recorded at once, the rest hashed in the background. Not enrolled: the device key to enrol is logged.
 /// </summary>
-public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRuntime runtime, DesktopModelSource source, ILogger<HiveService> log) : IHostedService
+public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRuntime runtime, DesktopModelSource source, SpawnGen.Engine.Nodes.NodeRegistry registry,
+    IServiceProvider services, ILogger<HiveService> log) : IHostedService
 {
     HiveMember? _member;
 
@@ -31,6 +32,8 @@ public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRunt
         var peer = new SlicePeer((graph, opts, observer, ct) => queue.RunAsync(graph, opts, observer, ct), backend, runtime);
         var host = new SpawnGenSkillHost(peer, budget, () => source.KnownContentIdsAsync(_stop.Token), runtime);
         _member = await HiveMember.StartAsync(crypto, identity, peer, host);
+        // this server's own prompts: a sampler another member finishes sooner goes there (the offload policy)
+        queue.PlanRemote = HiveOffload.For(_member, peer, registry, services, runtime).PlanForQueueAsync;
         log.LogInformation("[hive] member {Device} on {Backend} ({Budget:0.#} GB), tracker {Tracker}",
             Convert.ToHexString(identity.DeviceKey.PublicKey).ToLowerInvariant()[..16], backend, budget / 1e9, identity.TrackerUrl);
         _ = HashModelsAsync(_stop.Token);

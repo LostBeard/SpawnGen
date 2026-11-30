@@ -713,7 +713,9 @@ lower_bound_resize, batches refused). Da3Tests against runs 17 / 18 / 19 on the 
 own sampling noise. On the way: ImageScale bilinear computed its source coordinate in double; torch does it in float32: now bit-exact
 (0 of 705,600 differ; the old form flipped 47 of DA3's 8-bit input values). The depth LLLite TEMPLATE matches (run 20, Fixtures/anima/depth):
 with ComfyUI's depth picture provided (its v2_style is sampled) the 8 calls are 8.5e-7 .. 5.6e-6, final latent 1.6e-5, picture 74.5 dB; with
-SpawnGen's own depth picture 74.5 dB (red check, no LLLite: 13 dB). EVERY Anima template now opens and runs.
+SpawnGen's own depth picture 59.8 dB (it was reported as 74.5 dB until 2026-11-30: the test's second run on the same executor got the
+provided run's sampler result from the cache, the stale-cache bug the M4 gate found; the own render is ComfyUI's within its sampled-bounds noise, max
+2.4e-4) (red check, no LLLite: 13 dB). EVERY Anima template now opens and runs.
 Deployed 412f29a (live check green: Pages 17 / 17, Space 5 / 5, 24 / 24 UI drives) but the depth template FAILED in the browser: Run Depth
 Anything 3 cast services.GetService(typeof(MlRuntime)), and the browser registers only an IMlRuntimeProvider (GpuHelpers.RuntimeAsync is the
 way; desktop tests register an MlRuntime, so they passed). Fixed + a non-GPU test that gives the nodes only a provider (red-checked: the NRE).

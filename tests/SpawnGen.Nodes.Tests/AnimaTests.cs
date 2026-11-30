@@ -833,8 +833,11 @@ public class AnimaTests
             double providedPsnr = Psnr(outDir, "depth_provided");
 
             // 2. SpawnGen's own depth picture (its exact quantiles against ComfyUI's sampled ones)
-            await executor.ExecuteAsync(Graph("depth_own"), null, new Capture());
+            var own = await executor.ExecuteAsync(Graph("depth_own"), null, new Capture());
             double ownPsnr = Psnr(outDir, "depth_own");
+            // the same executor ran the provided picture first: this run must sample its own depth picture, not reuse that run's cache
+            // (before the 2026-11-30 provided-signature fix it did, and reported the provided run's 74.5 dB here)
+            Assert.That(own.Executed, Does.Contain("106").And.Contain("687"), "the own depth picture is rendered and sampled, not taken from the provided run's cache");
             TestContext.Out.WriteLine($"{runtime.Accelerator.Name}: ComfyUI's depth picture provided: calls {string.Join(", ", perCall)}; final latent {latentErr:E2}, picture {providedPsnr:F1} dB; SpawnGen's own depth picture: {ownPsnr:F1} dB");
             Assert.That(worstCall, Is.LessThan(1e-4), "each model call is ComfyUI's");
             Assert.That(latentErr, Is.LessThan(1e-2));

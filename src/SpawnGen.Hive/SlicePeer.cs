@@ -1,0 +1,119 @@
+using System.Collections.Concurrent;
+using SpawnDev.Swarm.Canonical;
+using SpawnDev.Swarm.Registry;
+using SpawnDev.Swarm.Transport;
+using SpawnGen.Engine.Execution;
+using SpawnGen.Engine.Graph;
+using SpawnGen.Engine.Nodes;
+using SpawnGen.Engine.Types;
+
+namespace SpawnGen.Hive;
+
+/// <summary>
+/// The peer side of a remote slice (Hive M4's peer contract): it runs <c>PromptJson.Parse(slice)</c> with <c>OutputNodeIds</c> = the
+/// requested nodes and the request's tensors as <c>ProvidedOutputs</c>, and answers with those nodes' outputs. A request for another
+/// backend is refused, never run here. The executor runs one prompt at a time, so requests queue.
+/// </summary>
+public sealed class SlicePeer
+{
+    readonly PromptExecutor _executor;
+    readonly ConcurrentDictionary<Guid, CancellationTokenSource> _running = new();
+
+    /// <param name="executor">Runs the slices (its services hold this device's runtime).</param>
+    /// <param name="backend">This device's backend (<see cref="SliceBackend"/>); a request for any other is refused.</param>
+    public SlicePeer(PromptExecutor executor, string backend)
+    {
+        _executor = executor;
+        Backend = backend;
+    }
+
+    public string Backend { get; }
+
+    /// <summary>How many slices this peer has finished (answered with a result).</summary>
+    public int Completed => _completed;
+    int _completed;
+
+    /// <summary>Registers the request and cancel handlers on <paramref name="session"/>. Call before <c>session.Start()</c>.</summary>
+    public void Attach(SwarmSession session)
+    {
+        // a session channel runs its handlers one at a time: the slice runs in the background so a Cancel (control channel) and the
+        // next request are not held behind it
+        session.Register(SliceWire.RequestType, SwarmRole.Worker, m => { _ = RunAsync(session, m.Payload); return Task.CompletedTask; });
+        session.Register(SliceWire.CancelType, SwarmRole.Worker, m =>
+        {
+            try { if (_running.TryGetValue(SliceWire.DecodeCancel(m.Payload), out var cts)) cts.Cancel(); }
+            catch (CanonicalFormatException) { }
+            return Task.CompletedTask;
+        });
+    }
+
+    async Task RunAsync(SwarmSession session, byte[] payload)
+    {
+        SliceWire.SliceRequest request;
+        try { request = SliceWire.DecodeRequest(payload); }
+        catch (Exception e) when (e is CanonicalFormatException or OverflowException or ArgumentException)
+        {
+            if (SliceWire.TryRequestId(SliceWire.RequestType, payload) is { } id) await ErrorAsync(session, id, SliceWire.Codes.BadRequest, e.Message);
+            return;
+        }
+        if (request.Backend != Backend)
+        {
+            await ErrorAsync(session, request.RequestId, SliceWire.Codes.Backend, $"This peer runs on {Backend}; the slice asks for {request.Backend}.");
+            return;
+        }
+        using var cts = new CancellationTokenSource();
+        if (!_running.TryAdd(request.RequestId, cts)) { await ErrorAsync(session, request.RequestId, SliceWire.Codes.BadRequest, "That request id is already running."); return; }
+        // the requester gone: stop
+        _ = session.Closed.ContinueWith(_ => { try { cts.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
+        var provided = new List<HostTensor>();
+        try
+        {
+            var graph = PromptJson.Parse(request.SliceJson);
+            var providedOutputs = new Dictionary<string, NodeOutputs>();
+            foreach (var group in request.Provided.GroupBy(v => v.NodeId))
+            {
+                var values = new object?[group.Max(v => v.Slot) + 1];
+                foreach (var v in group) { values[v.Slot] = v.Item; if (v.Item is HostTensor t) provided.Add(t); }
+                providedOutputs[group.Key] = new NodeOutputs(values, null);
+            }
+            var result = await _executor.ExecuteAsync(graph, new ExecutionOptions { OutputNodeIds = request.OutputNodeIds, ProvidedOutputs = providedOutputs },
+                cancellationToken: cts.Token).ConfigureAwait(false);
+            var outputs = new List<SliceWire.Value>();
+            foreach (var id in request.OutputNodeIds)
+            {
+                if (!result.Outputs.TryGetValue(id, out var o)) throw new InvalidOperationException($"Node {id} gave no output.");
+                for (int slot = 0; slot < o.Values.Length; slot++)
+                {
+                    if (o.Values[slot] is HostTensor t) await t.ToHostAsync().ConfigureAwait(false);
+                    if (o.Values[slot] is LatentBatch { NoiseMask: { } mask }) await mask.ToHostAsync().ConfigureAwait(false);
+                    outputs.Add(new SliceWire.Value(id, slot, o.Values[slot]));
+                }
+            }
+            byte[] answer;
+            try { answer = SliceWire.Encode(new SliceWire.SliceResult(request.RequestId, outputs)); }
+            catch (NotSupportedException e) { await ErrorAsync(session, request.RequestId, SliceWire.Codes.Unsupported, e.Message); return; }
+            await session.SendAsync(SliceWire.ResultType, answer, SwarmChannelKind.Bulk).ConfigureAwait(false);
+            Interlocked.Increment(ref _completed);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (!session.Closed.IsCompleted) await ErrorAsync(session, request.RequestId, SliceWire.Codes.Cancelled, "Cancelled.");
+        }
+        catch (Exception e)
+        {
+            var inner = e is NodeExecutionException { InnerException: { } i } ? i : e;
+            if (!session.Closed.IsCompleted) await ErrorAsync(session, request.RequestId, SliceWire.Codes.Failed, inner.Message);
+        }
+        finally
+        {
+            _running.TryRemove(request.RequestId, out _);
+            foreach (var t in provided) t.Dispose();
+        }
+    }
+
+    static async Task ErrorAsync(SwarmSession session, Guid id, string code, string message)
+    {
+        try { await session.SendAsync(SliceWire.ErrorType, SliceWire.Encode(new SliceWire.SliceError(id, code, message)), SwarmChannelKind.Control).ConfigureAwait(false); }
+        catch (Exception) when (session.Closed.IsCompleted) { }
+    }
+}

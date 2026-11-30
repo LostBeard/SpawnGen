@@ -1,0 +1,113 @@
+using System.Collections.Concurrent;
+using SpawnDev.Swarm.Canonical;
+using SpawnDev.Swarm.Registry;
+using SpawnDev.Swarm.Transport;
+using SpawnGen.Engine.Execution;
+using SpawnGen.Engine.Graph;
+using SpawnGen.Engine.Nodes;
+using SpawnGen.Engine.Types;
+
+namespace SpawnGen.Hive;
+
+/// <summary>A slice the peer refused or could not run (<see cref="Code"/> is one of <see cref="SliceWire.Codes"/>).</summary>
+public sealed class RemoteSliceException(string code, string message) : Exception(message)
+{
+    public string Code { get; } = code;
+}
+
+/// <summary>
+/// The requester side of a remote slice: sends a slice (<see cref="PromptSlicer.Upstream"/> of the nodes wanted) with the tensors that
+/// enter it to the peer at the other end of a session, and returns the nodes' outputs, ready to pass as
+/// <see cref="ExecutionOptions.ProvidedOutputs"/>. Cancelling stops the peer; the session closing fails every pending slice.
+/// </summary>
+public sealed class SliceClient
+{
+    readonly SwarmSession _session;
+    readonly ConcurrentDictionary<Guid, TaskCompletionSource<SliceWire.SliceResult>> _pending = new();
+
+    /// <summary>Registers the result and error handlers on <paramref name="session"/>. Create it before <c>session.Start()</c>.</summary>
+    public SliceClient(SwarmSession session)
+    {
+        _session = session;
+        session.Register(SliceWire.ResultType, SwarmRole.Worker, m =>
+        {
+            try
+            {
+                var r = SliceWire.DecodeResult(m.Payload);
+                if (_pending.TryRemove(r.RequestId, out var tcs)) tcs.TrySetResult(r);
+            }
+            catch (Exception e) when (e is CanonicalFormatException or OverflowException or ArgumentException)
+            {
+                if (SliceWire.TryRequestId(SliceWire.ResultType, m.Payload) is { } id && _pending.TryRemove(id, out var tcs))
+                    tcs.TrySetException(new RemoteSliceException(SliceWire.Codes.BadRequest, "The peer's result could not be read: " + e.Message));
+            }
+            return Task.CompletedTask;
+        });
+        session.Register(SliceWire.ErrorType, SwarmRole.Worker, m =>
+        {
+            try
+            {
+                var e = SliceWire.DecodeError(m.Payload);
+                if (_pending.TryRemove(e.RequestId, out var tcs))
+                {
+                    if (e.Code == SliceWire.Codes.Cancelled) tcs.TrySetCanceled();
+                    else tcs.TrySetException(new RemoteSliceException(e.Code, e.Message));
+                }
+            }
+            catch (CanonicalFormatException) { }
+            return Task.CompletedTask;
+        });
+        _ = session.Closed.ContinueWith(t =>
+        {
+            foreach (var id in _pending.Keys)
+                if (_pending.TryRemove(id, out var tcs))
+                    tcs.TrySetException(new RemoteSliceException("closed", $"The session to the peer closed ({t.Result}) before the slice came back."));
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="slice"/> on the peer and returns the outputs of <paramref name="outputNodeIds"/>. <paramref name="provided"/>
+    /// are outputs of nodes inside the slice that this side already has (they are not run there). Every tensor is brought to the host
+    /// for the wire.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, string backend, IReadOnlyList<string> outputNodeIds,
+        IReadOnlyDictionary<string, NodeOutputs>? provided = null, CancellationToken cancellationToken = default)
+    {
+        var values = new List<SliceWire.Value>();
+        foreach (var (id, outs) in provided ?? new Dictionary<string, NodeOutputs>())
+            for (int slot = 0; slot < outs.Values.Length; slot++)
+            {
+                if (outs.Values[slot] is HostTensor t) await t.ToHostAsync().ConfigureAwait(false);
+                if (outs.Values[slot] is LatentBatch { NoiseMask: { } mask }) await mask.ToHostAsync().ConfigureAwait(false);
+                values.Add(new SliceWire.Value(id, slot, outs.Values[slot]));
+            }
+        var request = new SliceWire.SliceRequest(Guid.NewGuid(), backend, PromptJson.ToJson(slice), outputNodeIds, values);
+        var payload = SliceWire.Encode(request);
+        var tcs = new TaskCompletionSource<SliceWire.SliceResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[request.RequestId] = tcs;
+        if (_session.Closed.IsCompleted) { _pending.TryRemove(request.RequestId, out _); throw new RemoteSliceException("closed", "The session to the peer is closed."); }
+        using var cancel = cancellationToken.Register(() =>
+        {
+            _ = _session.SendAsync(SliceWire.CancelType, SliceWire.EncodeCancel(request.RequestId), SwarmChannelKind.Control);
+            if (_pending.TryRemove(request.RequestId, out var p)) p.TrySetCanceled(cancellationToken);
+        });
+        await _session.SendAsync(SliceWire.RequestType, payload, SwarmChannelKind.Bulk, cancellationToken).ConfigureAwait(false);
+        var result = await tcs.Task.ConfigureAwait(false);
+        var outputs = new Dictionary<string, NodeOutputs>();
+        foreach (var group in result.Outputs.GroupBy(v => v.NodeId))
+        {
+            var vals = new object?[group.Max(v => v.Slot) + 1];
+            foreach (var v in group) vals[v.Slot] = v.Item;
+            outputs[group.Key] = new NodeOutputs(vals, null);
+        }
+        foreach (var id in outputNodeIds)
+            if (!outputs.ContainsKey(id)) throw new RemoteSliceException(SliceWire.Codes.Failed, $"The peer sent no output for node {id}.");
+        return outputs;
+    }
+}
+
+/// <summary>The backend a slice must run on: the accelerator type and device name (an OpenCL RX 590 and a WebGPU one differ numerically).</summary>
+public static class SliceBackend
+{
+    public static string Of(ILGPU.Runtime.Accelerator accelerator) => $"{accelerator.AcceleratorType}/{accelerator.Name}";
+}

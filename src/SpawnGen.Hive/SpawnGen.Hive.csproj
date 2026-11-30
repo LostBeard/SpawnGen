@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>SpawnGen.Hive</RootNamespace>
+    <Description>Remote slices over a SpawnDev.Swarm session: a prompt slice (ComfyUI API JSON plus the tensors that enter it) runs on a hive peer and its results come back (Hive milestone M4).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SpawnDev.Swarm" Version="0.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SpawnGen.Engine\SpawnGen.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

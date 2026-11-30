@@ -1177,6 +1177,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    DiT; picture identical. Found on the way: the peer leased NOTHING on its second slice, because its executor served the loader's cached
    MODEL handle (no lease, so unmeasured and unreported); SlicePeer now sets executor.ReacquireModels as the engine hosts do. SliceRan fires
    for every slice (skill key null outside a hive).
+   **Progress and previews across the wire, the plan (2026-11-30):** wire 0x204 SliceProgress {RequestId, NodeId, Value, Max, Message?} on
+   Control and 0x205 SlicePreview {RequestId, NodeId, PNG} on Bulk (fixed tags + extensions). The peer runs each slice with an observer that
+   sends them; SliceClient routes them by request id to the caller's observer. IRemoteSliceRunner.RunAsync takes the prompt's observer; the
+   executor queues a remote slice's events and replays them on its own flow (OnNodeExecuting, then OnNodeProgress / OnNodePreview in order)
+   while it awaits that node, so observers (the UI) are never called from Swarm's threads. Tests: a CPU node reporting steps, over real
+   sessions, arrives in order on the requester's observer; red-checked.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

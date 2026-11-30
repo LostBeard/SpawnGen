@@ -1073,6 +1073,14 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    candidate's skill from its slice's loader content ids (ModelIdentity.ForSharingAsync), picks, fills ExecutionOptions.Remote. A refusal
    -> node.ReportStale(peer, skill); only a dropped session goes in exclude; a slice whose models are still loading on the peer WAITS.
    Which nodes are candidates (every sampler? only when a peer is idle?) is a product choice for TJ once it runs.
+   **(e) DONE in process 2026-11-30 (SpawnDev.Hive 0.1.0, Swarm 0.2.4):** SpawnGenSkillHost (backend, budget, resident by content id from
+   load directives, cached content ids, the SlicePeer's queue; Turns loads answer Ready; QueueChanged re-advertises), SliceSkills.Of (key =
+   hash of the sorted content ids), HiveSliceRunner (PickAsync per run; refusal "backend" / "unsupported" -> ReportStale; "closed" ->
+   exclude; null session -> a second LOCAL executor, since the prompt's own is busy). Test: three members, every pair over real sessions,
+   coordinator + HiveNode + SlicePeer + SliceClient each: the slice went to the peer holding both its models; that peer dropped and the next
+   request went to the other; the plain bytes both times (4 green runs; red check: a wrong advertised backend leaves no peer). Left: the
+   real content ids and sizes of a graph's loaders (ModelIdentity + file sizes) feeding SliceSkills.Of, measured seconds per skill, the
+   candidate policy (TJ), and the same across machines.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

@@ -33,6 +33,12 @@ public sealed class SlicePeer
     public int Completed => _completed;
     int _completed;
 
+    /// <summary>Slices received and not finished yet (queued behind the executor or running): the peer's queue depth.</summary>
+    public int InFlight => _running.Count;
+
+    /// <summary>Raised when a slice is received and when one finishes (the hive re-advertises the queue).</summary>
+    public event Action? QueueChanged;
+
     /// <summary>Registers the request and cancel handlers on <paramref name="session"/>. Call before <c>session.Start()</c>.</summary>
     public void Attach(SwarmSession session)
     {
@@ -63,6 +69,7 @@ public sealed class SlicePeer
         }
         using var cts = new CancellationTokenSource();
         if (!_running.TryAdd(request.RequestId, cts)) { await ErrorAsync(session, request.RequestId, SliceWire.Codes.BadRequest, "That request id is already running."); return; }
+        QueueChanged?.Invoke();
         // the requester gone: stop
         _ = session.Closed.ContinueWith(_ => { try { cts.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
         var provided = new List<HostTensor>();
@@ -108,6 +115,7 @@ public sealed class SlicePeer
         {
             _running.TryRemove(request.RequestId, out _);
             foreach (var t in provided) t.Dispose();
+            QueueChanged?.Invoke();
         }
     }
 

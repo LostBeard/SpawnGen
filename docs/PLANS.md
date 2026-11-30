@@ -1284,6 +1284,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    fixed in tools/hf-space/publish.sh (4bbdac2), Space rerun 5 / 5.
    Remaining for "apps joining a hive": the browser key store (SpawnJS.Cryptography 2.2.0 is out; Swarm 0.2.10 brings SwarmKey save /
    load: use that), non-leader tabs via BroadcastChannel, an invite QR code, ML 5.8.50 (HF content ids) when on nuget.org.
+   **Non-leader tabs: DECIDED 2026-11-30 (Lore with Data): they run their prompts locally; no BroadcastChannel relay.** A relay would copy
+   every tensor across tabs both ways (structured clone: the host copies AGENTS rule 4 wants gone), add a second path for prompts and
+   results, and lose work when the leader closes mid-slice. The membership, keys and hive data path stay in one tab; the panel already says
+   so in the other tabs. Once the key store lands (Swarm 0.2.10): a "move it here" action in a non-leader tab asks the leader (over a
+   BroadcastChannel message, no data) to release the Web Lock, so the user picks the hive tab without closing one; the new leader loads the
+   same stored key. Revisit a relay only if someone really works in two tabs (by then a worker-hosted RTC path may exist).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

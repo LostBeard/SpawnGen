@@ -1222,6 +1222,13 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    `hive join --folder <dir> --label <name> <invite hex>` (on the new device), `hive enroll` (direct, without pairing). Test: pairing through
    an in-process tracker, codes compared, and the paired device serves a member enrolled BEFORE it (the registry spreads between members);
    red: the joined registry not kept -> "not enrolled". Next: the Studio's leader tab (pairing UI with a QR, membership in the tab).
+   **Studio phase 1, the plan (2026-11-30):** (a) the leader: Web Locks ("spawngen-hive") elects one tab per origin; it holds the
+   SwarmConnector (wss tracker), coordinator, HiveNode and the slice peer on the BrowserEngine's queue (PromptQueue.RunAsync, as the server);
+   other tabs run locally and send hive work through the leader (BroadcastChannel; host-less requesters), and say so. (b) Persistence in
+   IndexedDB: the device key (until PLAN-Swarm 2c's protected store: asking Data whether a non-extractable WebCrypto key in IndexedDB is the
+   intended interim), the pinned root, hive id, registry bytes and tracker. (c) UI: a Hive panel: status (members, what runs where), "join a
+   hive" (scan / paste an invite, show the 6-digit code), and on the desktop app (the owner) "add a device" (QR of the invite, confirm the code).
+   (d) Gate: the Studio in Chrome joins a hive by pairing with SpawnGen.Server as owner, and a prompt's sampler runs on the server.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

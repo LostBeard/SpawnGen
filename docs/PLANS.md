@@ -1080,7 +1080,32 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    coordinator + HiveNode + SlicePeer + SliceClient each: the slice went to the peer holding both its models; that peer dropped and the next
    request went to the other; the plain bytes both times (4 green runs; red check: a wrong advertised backend leaves no peer). Left: the
    real content ids and sizes of a graph's loaders (ModelIdentity + file sizes) feeding SliceSkills.Of, measured seconds per skill, the
-   candidate policy (TJ), and the same across machines.
+   candidate policy, and the same across machines. (Hive 0.1.1: the requester joins host-less, df759b9.)
+   **(f) The offload policy (2026-11-30; an engineering decision for the crew, TJ: "offloading's purpose is performance and capability":
+   proposal _DevComms/spawngen/offload-policy-proposal.md, Data's review offload-policy-review-data.md, Tuvok's ML figures; Seven's answer
+   on the transfer term pending).** Rules:
+   1. Cut slices on LATENT edges; keep a chain whole (no ping-pong of loads and transfers).
+   2. Every capable device competes, the requester included (it gets a host when it has a GPU); host-less only for devices that cannot run
+      models. In the browser the host is the WORKER, never a tab (one model set, one GPU queue per device).
+   3. Remote when remote ETC + transfer + p(drop) x (detection ~4..7 s + reload + rerun) < local ETC. ETC = the peer's TOTAL queue x its
+      measured seconds (capacity is per peer: the executor is serial) + load cost. Transfer = bytes / per-link speed measured from real slice
+      transfers, both directions, plus first-byte latency (it dominates for a LATENT).
+   4. Turns hosts advertise three model states: resident and staying, loaded last turn (will be swapped), cached on disk; load cost is charged
+      unless the same skill ran last on that peer (else the planner stacks hot skills on one Turns peer and it thrashes).
+   5. Seconds per skill exclude the first run after a load or on a new backend (kernel compile / WebGPU pipeline creation); a one-time
+      compile cost is added to a peer's first slice of a skill.
+   6. Fit = max over the slice's models of (device bytes + measured peak working set at this resolution and batch), against the DEVICE's
+      budget (one card running SpawnDev.AI and SpawnGen hosts has one budget; Data raises it with Seven).
+   7. Capability first: a slice that does not fit here goes to the fastest peer that fits, whatever the time estimate.
+   8. Independent branches (batch items, samplers, seed sweeps, template branches) are placed separately; models shared by content id
+      pull work to the peer holding them.
+   9. Slice-time loads use ML 5.8.47 AcquireAsync(mayDrop): a slice load drops only what the planner allowed.
+   10. Byte-identical mode: RequiredBackend = mine. Interactive: any backend, mine preferred; the result says where it was rendered, and an
+       interactive result never seeds a byte-identical cache entry.
+   11. Candidates: nodes whose slice holds a model loader, except gated / licensed models the peer may not fetch; small CPU nodes stay local.
+   Library work: ML 5.8.48 (Tuvok): ModelStats (DeviceBytes, Last / BestLoadSeconds per load kind cache / download, Loads, Resident,
+   FirstRunSeconds, PeakRunBytes if cheap), Known, Loaded, Seed for restarts. SpawnGen: the host advertises those, SlicePeer times slices
+   (excluding first runs) and transfers per link.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

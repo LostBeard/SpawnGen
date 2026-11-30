@@ -15,6 +15,9 @@ namespace SpawnGen.Server;
 public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRuntime runtime, DesktopModelSource source, ILogger<HiveService> log) : IHostedService
 {
     HiveMember? _member;
+
+    /// <summary>This server's running hive membership, or null (no folder, not enrolled, or not started yet).</summary>
+    public HiveMember? Member => _member;
     readonly CancellationTokenSource _stop = new();
 
     public async Task StartAsync(CancellationToken cancellationToken)

@@ -34,6 +34,12 @@ public sealed class ServerOptions
     /// </summary>
     public string? HiveFolder { get; set; }
 
+    /// <summary>
+    /// The hive OWNER's folder (root key, latest registry: SpawnGen.Hive.HiveOwner), when this server is the owner device: it can then pair new
+    /// devices through /hive/pair (the Studio's "Add a device").
+    /// </summary>
+    public string? HiveOwnerFolder { get; set; }
+
     /// <summary>What the custom node loader found at start-up (set by the server, reported by /system_stats).</summary>
     public IReadOnlyList<CustomNodes.Loaded> LoadedCustomNodes { get; set; } = [];
 

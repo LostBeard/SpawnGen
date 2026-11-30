@@ -81,7 +81,12 @@ public static class ServerApp
                 RunModels = () => lastRunModels,
             };
         });
-        if (!string.IsNullOrWhiteSpace(options.HiveFolder)) builder.Services.AddHostedService<HiveService>();
+        if (!string.IsNullOrWhiteSpace(options.HiveFolder))
+        {
+            builder.Services.AddSingleton<HiveService>();
+            builder.Services.AddHostedService(sp => sp.GetRequiredService<HiveService>());
+        }
+        builder.Services.AddSingleton<HivePairings>();
         configure?.Invoke(builder);
 
         var app = builder.Build();
@@ -170,6 +175,7 @@ public static class ServerApp
         app.MapPost("/spawngen/release", async (string workflow) =>
             Results.Json(new { dropped = await app.Services.GetRequiredService<MlRuntime>().ReleaseWorkflowAsync(workflow) }));
         app.MapPost("/free", () => Results.Ok()); // models stay loaded: this server frees them when it stops
+        HivePairings.Map(app);
         app.MapGet("/system_stats", () => Results.Json(new
         {
             system = new { os = Environment.OSVersion.Platform.ToString(), spawngen_version = typeof(ServerApp).Assembly.GetName().Version?.ToString() ?? "0" },

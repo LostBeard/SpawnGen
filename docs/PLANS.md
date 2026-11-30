@@ -1236,6 +1236,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    (a) DONE 2026-11-30: SpawnGen.Studio.Run.HiveLeadership (every tab requests the Web Lock "spawngen-hive"; the holder keeps it until it
    closes) and a Hive toolbar panel showing this tab's role. drive-hive-leader.js (local publish): one leader of two tabs, the panel says
    which, closing the leader hands over; red: without the lock both tabs lead. Membership itself waits on the key pieces above.
+   Owner pairing over HTTP DONE 2026-11-30 (for the Studio's "Add a device" on the desktop app): `--SpawnGen:HiveOwnerFolder=<dir>`;
+   POST /hive/pair (invite id + hex), GET /hive/pair/{id} (waiting / confirm with the device's code and label / paired / failed),
+   POST /hive/pair/{id}/confirm?match=; on success the owner folder keeps the new registry and the server's running membership takes it
+   (HiveMember.AcceptRegistryAsync, also written to its folder). Tests: the owner server pairs a device and then serves its slice; an owner
+   who refuses the code enrols nothing (red: the answer ignored -> fails). Next: the Hive panel's buttons on these endpoints (Add a device:
+   the invite as text and QR; confirm the code) and, once the key store lands, Join in the browser.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

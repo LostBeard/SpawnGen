@@ -175,6 +175,9 @@ public sealed class HiveMember : IAsyncDisposable
     readonly SwarmConnector _connector;
     readonly ConcurrentDictionary<SwarmSession, SliceClient> _clients = new();
 
+    RegistryVerifier _verifier = null!;
+    string _folder = "";
+
     HiveMember(SwarmConnector connector, SwarmCoordinator coordinator, HiveNode node)
     {
         _connector = connector;
@@ -217,11 +220,22 @@ public sealed class HiveMember : IAsyncDisposable
                 return Task.CompletedTask;
             },
         };
-        member = new HiveMember(connector, coordinator, node);
+        member = new HiveMember(connector, coordinator, node) { _verifier = verifier, _folder = identity.Folder };
         coordinator.Start();
         node.Start();
         await connector.StartAsync();
         return member;
+    }
+
+    /// <summary>
+    /// A newer registry (the owner just paired a device): accepted into the running membership (members then learn it from each other) and
+    /// kept in this device's folder for its next start. Refused when it does not verify or is not newer.
+    /// </summary>
+    public async Task<RegistryDecision> AcceptRegistryAsync(byte[] registry)
+    {
+        var decision = await _verifier.AcceptAsync(registry);
+        if (decision == RegistryDecision.Accepted) await File.WriteAllBytesAsync(Path.Combine(_folder, "registry.bin"), registry);
+        return decision;
     }
 
     public async ValueTask DisposeAsync()

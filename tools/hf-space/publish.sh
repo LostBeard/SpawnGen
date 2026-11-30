@@ -18,7 +18,10 @@ sed -i 's|<base href="/SpawnGen/" />|<base href="/" />|' index.html 404.html
 grep -q '<base href="/" />' index.html || { echo "index.html has no base href to rebase"; exit 1; }
 rm -f .nojekyll
 # The Space sends files uncompressed: every runtime file goes up as its .gz copy only (one copy of each file; index.html reads gzboot.json).
-find . -type f \( -name "*.br" -o -name "*.gz" \) -delete   # an older build's extra copies, if any
+# An older build's extra copies, if any: a .br / .gz whose plain twin is here. A file Pages ships as its .gz ONLY (over 95 MB: the AOT runtime
+# once the Studio grew past it on 2026-11-30) has no twin and is kept; deleting it left the Space without dotnet.native.wasm.
+find . -type f \( -name "*.br" -o -name "*.gz" \) | while read -r f; do if [ -f "${f%.*}" ]; then rm -f "$f"; fi; done
+if [ -z "$(find _framework -name 'dotnet.native.*.wasm*' | head -1)" ]; then echo "no dotnet.native wasm in the build"; exit 1; fi
 bash "$repo_root/tools/gzboot.sh" . all
 cp "$repo_root/tools/hf-space/README.md" README.md
 hf upload LostBeard/spawngen . . --type space --delete "*" --commit-message "SpawnGen Studio $commit (GitHub Pages run $run, base href /)"

@@ -711,6 +711,8 @@ Anything 3 cast services.GetService(typeof(MlRuntime)), and the browser register
 way; desktop tests register an MlRuntime, so they passed). Fixed + a non-GPU test that gives the nodes only a provider (red-checked: the NRE).
 Studio now writes a failed run's engine traceback to console.error (the toast keeps the message only; AOT trims it to Arg_NullReferenceException).
 Local publish, RX 590, drive-browser-anima-depth.js: 134 s, final picture 59.7 dB vs ComfyUI (max 5 / 255).
+**LIVE 2026-11-29 (7f76982):** the depth template on Pages 127 s, 59.7 dB; live check Pages 17 / 17, Space 5 / 5, 24 / 24 UI drives.
+Anima is done end to end (all five templates, desktop + browser). Open: parallel remote slices (Seven's M4 wire), Painter soft-stroke rule.
 **3-channel LLLite (any control) IN PROGRESS (2026-11-29):** ComfyUI run 16 (`_DevComms/anima-run16-any-control-2026-11-29`, fixtures
 Fixtures/anima/anycontrol: the template graph, Canny -> invert -> Apply Anima LLLite any-test-like-v2 with no mask, 512 x 512, turbo off,
 4 steps cfg 4 seed 42; the control picture is exactly 0 / 255). Waits on ML 5.8.45's AnimaKernels.ControlPicture (IMAGE [H, W, 3] in

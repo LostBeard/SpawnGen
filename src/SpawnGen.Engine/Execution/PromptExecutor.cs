@@ -82,12 +82,18 @@ public sealed class PromptExecutor
                 }
             // Remote slices start now, all of them, and run while this executor works through the rest of the prompt.
             using var remoteCancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var deferredRemote = new List<(string Id, IRemoteSliceRunner Runner, IReadOnlyList<string> Here)>();
             if (options?.Remote is { } remote)
                 foreach (var (id, runner) in remote)
                 {
                     if (!graph.Nodes.ContainsKey(id)) throw new ArgumentException($"Remote node {id} is not in the prompt.", nameof(options));
                     if (options.ProvidedOutputs?.ContainsKey(id) == true) throw new ArgumentException($"Node {id} is both provided and remote.", nameof(options));
-                    run.RemoteRuns[id] = runner.RunAsync(PromptSlicer.Upstream(graph, id), [id], null, remoteCancel.Token);
+                    var here = options.RemoteComputeHere?.GetValueOrDefault(id) ?? [];
+                    var slice = PromptSlicer.Upstream(graph, id);
+                    foreach (var h in here)
+                        if (!slice.Nodes.ContainsKey(h) || h == id) throw new ArgumentException($"Node {h}, to compute here for remote node {id}, is not upstream of it.", nameof(options));
+                    if (here.Count == 0) run.RemoteRuns[id] = runner.RunAsync(slice, [id], null, remoteCancel.Token);
+                    else deferredRemote.Add((id, runner, here));
                 }
             // A prompt that reuses no cached model (a different workflow, or the same one with another checkpoint): nothing it will run needs
             // the models earlier prompts left loaded, so their cache entries go and the ML layer is told it may free them, BEFORE this prompt
@@ -104,6 +110,13 @@ public sealed class PromptExecutor
             var inLoops = validation.Loops.Values.SelectMany(l => l.Body).ToHashSet(StringComparer.Ordinal);
             try
             {
+                // remote slices whose inputs are computed here: those nodes first, then the slice starts with them provided
+                foreach (var (id, runner, here) in deferredRemote)
+                {
+                    var given = new Dictionary<string, NodeOutputs>(StringComparer.Ordinal);
+                    foreach (var h in here) given[h] = await run.EvaluateAsync(h).ConfigureAwait(false);
+                    run.RemoteRuns[id] = runner.RunAsync(PromptSlicer.Upstream(graph, id), [id], given, remoteCancel.Token);
+                }
                 foreach (var id in validation.OutputNodeIds)
                     if (!inLoops.Contains(id)) await run.EvaluateAsync(id).ConfigureAwait(false);
                 run.ResendIntermediateUi();

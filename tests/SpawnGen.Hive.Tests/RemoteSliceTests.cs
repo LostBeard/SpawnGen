@@ -447,5 +447,20 @@ public class RemoteSliceTests
         Assert.That(differ, Is.EqualTo(0), "the plain run's picture");
         Assert.That(leased, Has.None.Contains("qwen"), "the peer never loaded the text encoder");
         Assert.That(leased, Has.Some.Contains("anima-preview3-base"));
+
+        // the same through the executor: the sampler marked remote with its prompts encoded HERE (RemoteComputeHere)
+        leased = [];
+        var placed = await mine.ExecuteAsync(Anima(), new ExecutionOptions
+        {
+            OutputNodeIds = outs,
+            Remote = new Dictionary<string, IRemoteSliceRunner> { ["ks"] = new SwarmSliceRunner(client, backend) },
+            RemoteComputeHere = new Dictionary<string, IReadOnlyList<string>> { ["ks"] = ["pos", "neg"] },
+        });
+        int placedDiffer = Enumerable.Range(0, plain.Length).Count(i => BitConverter.SingleToInt32Bits(plain[i]) != BitConverter.SingleToInt32Bits((placed.Outputs["dec"].Values[0] as ImageBatch)!.Data[i]));
+        TestContext.Out.WriteLine($"through the executor: encoded here, sampled on the peer (it leased {string.Join(", ", leased)}); picture values differing {placedDiffer}");
+        Assert.That(placedDiffer, Is.EqualTo(0));
+        Assert.That(leased, Has.None.Contains("qwen"));
+        Assert.That(leased, Has.Some.Contains("anima-preview3-base"), "the peer did run the sampler");
+        Assert.That(placed.Remote, Is.EqualTo(new[] { "ks" }));
     }
 }

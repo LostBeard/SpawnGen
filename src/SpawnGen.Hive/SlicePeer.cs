@@ -30,13 +30,16 @@ public sealed class SlicePeer
         _executor = executor;
         Backend = backend;
         _runtime = runtime;
+        // as an engine host does (ServerApp, BrowserEngine): with models kept by per-slice leases, the loader nodes run again each slice, so
+        // every slice leases its models (a cached MODEL handle would run without a lease, unmeasured and unreported)
+        if (runtime is not null) executor.ReacquireModels ??= () => runtime.KeepsModelsByBudget;
     }
 
     /// <summary>
-    /// A slice of a hive skill ran here: the skill key, the runtime's model keys it leased (empty without a runtime), and the model files the
-    /// slice names with their content ids (null when unknown), so a host can tell which key holds which model.
+    /// A slice ran here: its hive skill key (null outside a hive), the runtime's model keys it leased (empty without a runtime), and, for a
+    /// skill, the model files the slice names with their content ids (null when unknown), so a host can tell which key holds which model.
     /// </summary>
-    public event Action<string, IReadOnlyList<string>, IReadOnlyList<(string Repo, string File, string ContentId, long Bytes)>?>? SliceRan;
+    public event Action<string?, IReadOnlyList<string>, IReadOnlyList<(string Repo, string File, string ContentId, long Bytes)>?>? SliceRan;
 
     public string Backend { get; }
 
@@ -118,11 +121,10 @@ public sealed class SlicePeer
             {
                 // the slice's model leases end (its models stay loaded, droppable when another needs the room); which ones it used is the skill's
                 var keys = _runtime is null ? [] : await _runtime.EndPromptAsync().ConfigureAwait(false);
-                if (request.SkillKey is { } ranSkill)
-                {
-                    var files = _runtime is null ? null : await SpawnGen.Nodes.ML.ModelIdentity.ModelFilesAsync(graph, _runtime.ModelSource).ConfigureAwait(false);
-                    SliceRan?.Invoke(ranSkill, keys, files);
-                }
+                // every slice is reported (a slice outside the hive has no skill key; a host keeps only skills)
+                var files = _runtime is null || request.SkillKey is null ? null
+                    : await SpawnGen.Nodes.ML.ModelIdentity.ModelFilesAsync(graph, _runtime.ModelSource).ConfigureAwait(false);
+                SliceRan?.Invoke(request.SkillKey, keys, files);
             }
             if (request.SkillKey is { } skill) Record(skill, result.Elapsed.TotalSeconds);
             var outputs = new List<SliceWire.Value>();

@@ -1172,6 +1172,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    their values provided, before the rest of the prompt runs. HiveSliceRunner's transfer estimate counts provided CONDITIONINGs too. Tests:
    CPU (the provided node runs here, the slice gets it, plain bytes) and GPU (Anima: encode here, sample on the peer, identical picture,
    the peer leases only the DiT).
+   **DONE 2026-11-30:** ExecutionOptions.RemoteComputeHere works (CPU test red-checked: without it the slice gets nothing provided); HiveSliceRunner
+   counts provided CONDITIONINGs in its transfer estimate. GPU: the executor encodes the prompts here and the peer samples, leasing only the
+   DiT; picture identical. Found on the way: the peer leased NOTHING on its second slice, because its executor served the loader's cached
+   MODEL handle (no lease, so unmeasured and unreported); SlicePeer now sets executor.ReacquireModels as the engine hosts do. SliceRan fires
+   for every slice (skill key null outside a hive).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

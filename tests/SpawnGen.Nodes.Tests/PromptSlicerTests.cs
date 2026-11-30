@@ -46,6 +46,8 @@ public class PromptSlicerTests
     sealed class LocalRunner(NodeRegistry registry, TaskCompletionSource? gate = null, Exception? fail = null) : IRemoteSliceRunner
     {
         public int Started, Cancelled;
+        public IReadOnlyDictionary<string, NodeOutputs>? LastProvided;
+        public IReadOnlyList<string> LastExecuted = [];
         public readonly TaskCompletionSource Running = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
             IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken)
@@ -57,7 +59,9 @@ public class PromptSlicerTests
                 if (gate is not null) await gate.Task.WaitAsync(cancellationToken);
                 if (fail is not null) throw fail;
                 var json = PromptJson.ToJson(slice);   // as it would travel
-                var r = await new PromptExecutor(registry).ExecuteAsync(PromptJson.Parse(json), new ExecutionOptions { OutputNodeIds = outputNodeIds }, cancellationToken: cancellationToken);
+                LastProvided = provided;
+                var r = await new PromptExecutor(registry).ExecuteAsync(PromptJson.Parse(json), new ExecutionOptions { OutputNodeIds = outputNodeIds, ProvidedOutputs = provided }, cancellationToken: cancellationToken);
+                LastExecuted = r.Executed;
                 return r.Outputs;
             }
             catch (OperationCanceledException) { Interlocked.Increment(ref Cancelled); throw; }
@@ -97,6 +101,29 @@ public class PromptSlicerTests
         Assert.That(run.Remote.Order(), Is.EqualTo(new[] { "a", "b2" }));
         Assert.That(run.Executed, Does.Contain("join").And.Not.Contain("a").And.Not.Contain("b").And.Not.Contain("b2"), "the remote nodes and what only they read did not run here");
         Assert.That((peerA.Started, peerB.Started), Is.EqualTo((1, 1)));
+    }
+
+    [Test, CancelAfter(60_000)]
+    public async Task A_remote_nodes_chosen_inputs_are_computed_here_and_provided_to_its_slice()
+    {
+        var registry = Registry();
+        var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(TwoBranches(), new ExecutionOptions { OutputNodeIds = ["out", "join"] })).Outputs["join"].Values[0]!;
+        var peer = new LocalRunner(registry);
+        var run = await new PromptExecutor(registry).ExecuteAsync(TwoBranches(), new ExecutionOptions
+        {
+            OutputNodeIds = ["out", "join"],
+            Remote = new Dictionary<string, IRemoteSliceRunner> { ["b2"] = peer },
+            RemoteComputeHere = new Dictionary<string, IReadOnlyList<string>> { ["b2"] = ["b"] },
+        });
+        Assert.That(((ImageBatch)run.Outputs["join"].Values[0]!).Data, Is.EqualTo(plain.Data), "the same bytes as the plain run");
+        Assert.That(run.Executed, Does.Contain("b").And.Not.Contain("b2"), "b ran here, b2 on the peer");
+        Assert.That(peer.LastProvided!.Keys, Is.EqualTo(new[] { "b" }), "the slice was given b");
+        Assert.That(peer.LastExecuted, Is.EqualTo(new[] { "b2" }), "and ran only b2 (nothing upstream of b)");
+        Assert.That(() => new PromptExecutor(registry).ExecuteAsync(TwoBranches(), new ExecutionOptions
+        {
+            Remote = new Dictionary<string, IRemoteSliceRunner> { ["b2"] = peer },
+            RemoteComputeHere = new Dictionary<string, IReadOnlyList<string>> { ["b2"] = ["a"] },
+        }), Throws.ArgumentException, "a node not upstream of the remote one");
     }
 
     [Test, CancelAfter(60_000)]

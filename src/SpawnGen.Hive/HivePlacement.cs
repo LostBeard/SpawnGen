@@ -40,7 +40,7 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
         _cached = cached;
         _runtime = runtime;
         peer.QueueChanged += () => Changed?.Invoke();
-        peer.SliceRan += (skill, keys, files) => { if (keys.Count > 0 && files is not null) _skillRuns[skill] = (keys, files); Changed?.Invoke(); };
+        peer.SliceRan += (skill, keys, files) => { if (skill is not null && keys.Count > 0 && files is not null) _skillRuns[skill] = (keys, files); Changed?.Invoke(); };
     }
 
     /// <summary>
@@ -164,7 +164,12 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
         long bytes = PromptJson.ToJson(slice).Length + Interlocked.Read(ref _lastResultBytes);
         foreach (var outs in provided?.Values ?? [])
             foreach (var v in outs.Values)
-                if (v is HostTensor t) bytes += (long)t.Length * sizeof(float);
+                bytes += v switch
+                {
+                    HostTensor t => (long)t.Length * sizeof(float),
+                    SpawnGen.Nodes.ML.Conditioning c => c.Entries.Sum(e => (long)e.Embeddings.Length * sizeof(float) + (e.Pooled?.Length ?? 0) * sizeof(float)),
+                    _ => 0,
+                };
         return bytes;
     }
 

@@ -70,6 +70,13 @@ public sealed class ExecutionOptions
     /// what comes back. Nothing upstream of it runs here for it.
     /// </summary>
     public IReadOnlyDictionary<string, IRemoteSliceRunner>? Remote { get; init; }
+
+    /// <summary>
+    /// For a remote node, nodes of its slice to compute HERE first and hand to the slice as provided outputs (encode the prompts on this device,
+    /// sample on the peer: the peer then needs only the sampler's model). Such a slice starts once those nodes are done, before the rest of the
+    /// prompt runs; a remote node without a list starts at once.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? RemoteComputeHere { get; init; }
 }
 
 /// <summary>Runs a slice of a prompt somewhere else (another executor, another device) and returns the outputs of the nodes asked for.</summary>

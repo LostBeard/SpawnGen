@@ -1139,6 +1139,9 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    CAVEAT (Seven): 256 / 2 makes the sender ignore its congestion window (broken in the fork: it never grows), so it is for LAN and in-process
    hives ONLY; over the public internet it can flood a slow path. Any internet-facing SpawnGen hive keeps the defaults until RTC's fix (PLAN-Swarm
    open item 2b) ships at the tuned speed.
+   **SUPERSEDED 2026-11-30 (Swarm 0.2.7 / RTC 2.5.3 / SIPSorcery 10.0.14):** the real cause was the fork's DTLS receive polling with
+   Thread.Sleep(25) whenever its queue was empty (Seven); fixed, the DEFAULT settings reach 6.6 MB/s (Seven) and 8.8 MB/s measured here on
+   SpawnGen's session test, internet-safe. The 256 / 2 tuning is removed from SpawnGen; nothing sets X_SctpMaxBurst any more.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

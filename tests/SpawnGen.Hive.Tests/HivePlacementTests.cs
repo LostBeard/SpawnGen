@@ -78,7 +78,7 @@ public class HivePlacementTests
         for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
             {
-                var link = await SwarmLink.ConnectAsync(crypto, list[i].Key, list[i].Verifier, list[j].Key, list[j].Verifier, rtcConfig: RemoteSliceTests.LanRtc);
+                var link = await SwarmLink.ConnectAsync(crypto, list[i].Key, list[i].Verifier, list[j].Key, list[j].Verifier);
                 list[i].Links.Add(link); list[j].Links.Add(link);
                 Wire(list[i], link.A); Wire(list[j], link.B);
                 link.A.Start(); link.B.Start();

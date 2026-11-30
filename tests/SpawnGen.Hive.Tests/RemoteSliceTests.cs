@@ -37,8 +37,6 @@ public class RemoteSliceTests
         public object? GetService(Type serviceType) => instances.FirstOrDefault(serviceType.IsInstanceOfType);
     }
 
-    /// <summary>The desktop SCTP sender tuned for a LAN (Swarm 0.2.6; the defaults cap bulk near 0.2 MB/s, this measured 10.5 MB/s).</summary>
-    internal static readonly SpawnDev.RTC.RTCPeerConnectionConfig LanRtc = new() { X_SctpMaxBurst = 256, X_SctpBurstPeriodMilliseconds = 2 };
 
     static NodeRegistry Registry() =>
         new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(KSampler).Assembly).AddAssembly(typeof(HiveTestWait).Assembly);
@@ -60,7 +58,7 @@ public class RemoteSliceTests
             Assert.That(await v.AcceptAsync(registry.ToWire()), Is.EqualTo(RegistryDecision.Accepted));
             return v;
         }
-        var link = await SwarmLink.ConnectAsync(crypto, a, await Verifier(), b, await Verifier(), rtcConfig: LanRtc);
+        var link = await SwarmLink.ConnectAsync(crypto, a, await Verifier(), b, await Verifier());
         var client = new SliceClient(link.A);
         var peer = new SlicePeer(peerExecutor, peerBackend);
         peer.Attach(link.B);

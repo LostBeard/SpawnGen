@@ -22,6 +22,20 @@ public sealed class SlicePeer
     /// <param name="executor">Runs the slices (its services hold this device's runtime).</param>
     /// <param name="backend">This device's backend (<see cref="SliceBackend"/>); a request for any other is refused.</param>
     readonly SpawnGen.Nodes.ML.MlRuntime? _runtime;
+    readonly Func<PromptGraph, ExecutionOptions, IExecutionObserver, CancellationToken, Task<(ExecutionResult Result, IReadOnlyList<string> Models)>>? _run;
+
+    /// <summary>
+    /// A peer that runs its slices through <paramref name="run"/> (an engine's prompt queue, <c>PromptQueue.RunAsync</c>: in turn with the
+    /// engine's own prompts, its model leases begun and ended as for any prompt), which returns the result and the model keys the run used.
+    /// </summary>
+    public SlicePeer(Func<PromptGraph, ExecutionOptions, IExecutionObserver, CancellationToken, Task<(ExecutionResult Result, IReadOnlyList<string> Models)>> run,
+        string backend, SpawnGen.Nodes.ML.MlRuntime? runtime = null)
+    {
+        _executor = null!;
+        _run = run;
+        Backend = backend;
+        _runtime = runtime;
+    }
 
     /// <param name="runtime">This device's runtime, when it keeps models by budget: each slice's model leases end after it (as an engine host
     /// ends a prompt's), and <see cref="SliceRan"/> says which models the slice used.</param>
@@ -112,15 +126,20 @@ public sealed class SlicePeer
                 providedOutputs[group.Key] = new NodeOutputs(values, null);
             }
             ExecutionResult result;
+            IReadOnlyList<string> keys = [];
             try
             {
-                result = await _executor.ExecuteAsync(graph, new ExecutionOptions { OutputNodeIds = request.OutputNodeIds, ProvidedOutputs = providedOutputs },
-                    new Reporter(session, request.RequestId), cts.Token).ConfigureAwait(false);
+                var options = new ExecutionOptions { OutputNodeIds = request.OutputNodeIds, ProvidedOutputs = providedOutputs };
+                if (_run is not null)
+                    (result, keys) = await _run(graph, options, new Reporter(session, request.RequestId), cts.Token).ConfigureAwait(false);
+                else
+                    result = await _executor.ExecuteAsync(graph, options, new Reporter(session, request.RequestId), cts.Token).ConfigureAwait(false);
             }
             finally
             {
-                // the slice's model leases end (its models stay loaded, droppable when another needs the room); which ones it used is the skill's
-                var keys = _runtime is null ? [] : await _runtime.EndPromptAsync().ConfigureAwait(false);
+                // the slice's model leases end (its models stay loaded, droppable when another needs the room); which ones it used is the skill's.
+                // Through an engine's queue the queue ends them and reports the keys.
+                if (_run is null) keys = _runtime is null ? [] : await _runtime.EndPromptAsync().ConfigureAwait(false);
                 // every slice is reported (a slice outside the hive has no skill key; a host keeps only skills)
                 var files = _runtime is null || request.SkillKey is null ? null
                     : await SpawnGen.Nodes.ML.ModelIdentity.ModelFilesAsync(graph, _runtime.ModelSource).ConfigureAwait(false);

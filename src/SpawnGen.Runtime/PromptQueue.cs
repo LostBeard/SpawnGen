@@ -8,6 +8,9 @@ namespace SpawnGen.Runtime;
 
 public sealed record QueuedPrompt(int Number, string Id, PromptGraph Graph, string? ClientId, IReadOnlyDictionary<string, string>? ExtraPngInfo = null, string? PreviewMethod = null)
 {
+    /// <summary>A direct run (<see cref="PromptQueue.RunAsync"/>): another device's slice, not a UI prompt (no websocket events, no history).</summary>
+    internal DirectRun? Direct { get; init; }
+
     /// <summary>The output nodes this run executes (the ones that validated, among the targets when some were given).</summary>
     public IReadOnlyList<string> Outputs { get; init; } = [];
     /// <summary>Output nodes left out because what they need does not validate, with their errors (reported as ComfyUI's node_errors).</summary>
@@ -20,6 +23,15 @@ public sealed record QueuedPrompt(int Number, string Id, PromptGraph Graph, stri
 }
 
 /// <summary>One finished (or failed) run, as <c>/history</c> reports it.</summary>
+/// <summary>What a direct run brings: its options and observer, its caller's cancellation, and where its result goes.</summary>
+internal sealed class DirectRun(ExecutionOptions options, IExecutionObserver? observer, CancellationToken cancellationToken)
+{
+    public ExecutionOptions Options { get; } = options;
+    public IExecutionObserver? Observer { get; } = observer;
+    public CancellationToken CancellationToken { get; } = cancellationToken;
+    public TaskCompletionSource<(ExecutionResult Result, IReadOnlyList<string> Models)> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+}
+
 public sealed class HistoryEntry
 {
     public required int Number { get; init; }
@@ -95,6 +107,24 @@ public sealed class PromptQueue : IDisposable
         PublishStatus();
         return item;
     }
+
+    /// <summary>
+    /// Runs <paramref name="graph"/> in turn with the queue's prompts (one at a time, with the same before / after hooks, so the engine's model
+    /// leases begin and end as for any prompt) and returns the executor's result with the model keys the run used (<see cref="RunModels"/>):
+    /// for a hive peer's slices, whose outputs go back as tensors, not to a UI. No websocket events and no history entry.
+    /// </summary>
+    public Task<(ExecutionResult Result, IReadOnlyList<string> Models)> RunAsync(PromptGraph graph, ExecutionOptions options, IExecutionObserver? observer = null,
+        CancellationToken cancellationToken = default)
+    {
+        var direct = new DirectRun(options, observer, cancellationToken);
+        lock (_gate) _pending.Add(new QueuedPrompt(++_number, options.PromptId ?? Guid.NewGuid().ToString("D"), graph, null) { Direct = direct });
+        _signal.Release();
+        PublishStatus();
+        return direct.Done.Task;
+    }
+
+    /// <summary>Asked after a direct run's <see cref="AfterRun"/>: the model keys the run leased (the engine's runtime knows them).</summary>
+    public Func<IReadOnlyList<string>>? RunModels { get; set; }
 
     /// <summary>The request's extra_data (copied), its top-level client_id when it sent one, and the time it was queued.</summary>
     static JsonObject ExtraDataOf(JsonObject? extraData, string? clientId)
@@ -235,8 +265,34 @@ public sealed class PromptQueue : IDisposable
     /// <summary>Forgets every cached node output: the next prompt runs every node.</summary>
     public void ClearResults() => _executor.Cache.Clear();
 
+    async Task RunDirectAsync(QueuedPrompt item, DirectRun direct, CancellationToken ct)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, direct.CancellationToken);
+        ExecutionResult? result = null;
+        Exception? failure = null;
+        try
+        {
+            if (BeforeRun is { } before) await before();
+            result = await _executor.ExecuteAsync(item.Graph, direct.Options, direct.Observer, linked.Token);
+        }
+        catch (Exception ex) { failure = ex; if (ex is not OperationCanceledException) RunFailed?.Invoke(ex); }
+        if (AfterRun is { } after)
+        {
+            try { await after(); }
+            catch (Exception ex) { Console.WriteLine("[queue] after the run: " + ex.Message); }
+        }
+        if (failure is OperationCanceledException) direct.Done.TrySetCanceled(direct.CancellationToken.IsCancellationRequested ? direct.CancellationToken : ct);
+        else if (failure is not null) direct.Done.TrySetException(failure);
+        else
+        {
+            RunSucceeded?.Invoke();
+            direct.Done.TrySetResult((result!, RunModels?.Invoke() ?? []));
+        }
+    }
+
     async Task RunOneAsync(QueuedPrompt item, CancellationToken ct)
     {
+        if (item.Direct is { } direct) { await RunDirectAsync(item, direct, ct); return; }
         if (BeforeRun is { } before) await before();
         var observer = new RunObserver(item, _events);
         var started = DateTime.UtcNow;

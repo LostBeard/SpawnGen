@@ -1187,13 +1187,19 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    progress steps (control); that is by design (a big picture must not hold up a cancel). Test over real sessions: executing first, the three
    steps in order, the preview, all before the next node runs (3 green runs; red: without the relay the observer gets nothing).
    **M4 for SpawnGen: DONE (recorded in PLAN-Hive 449f83b).** **Next: apps joining a hive** (Seven's PLAN-Hive "Apps joining a hive"):
-   pairing protocol is Swarm's (PairingHost.CreateInvite / AcceptAsync, SwarmPairing.JoinAsync; each app builds its QR / 6-digit UI; the
+   pairing protocol is Swarm's (PairingHost.CreateInvite / AcceptAsync, PairingGuest.JoinAsync; each app builds its QR / 6-digit UI; the
    invite's signaling gap is Seven's to fix first); the SpawnGen desktop app is the owner device (root key, pairs the others); Swarm persists
    nothing (the app keeps its device key, the pinned root / HiveId and the registry bytes). Browser: workers cannot hold WebRTC (Chrome 158),
    so one tab elected by Web Locks is the member; for SpawnGen (engine in the page) that tab is also the compute host, other tabs run locally
    and reach the hive through it. Step 1 (now): SpawnGen.Server as a headless hive member (SlicePeer + SpawnGenSkillHost + HiveNode), from a
    folder with its device key, the pinned root / HiveId, the registry bytes and the tracker URL; enrolment by exchanging registry bytes until
    pairing ships.
+   Step 1a DONE 2026-11-30: PromptQueue.RunAsync(graph, options, observer, ct) runs a slice IN TURN with the queue's prompts, through the same
+   BeforeRun / AfterRun hooks (the engine's leases begin and end as for any prompt), and returns the ExecutionResult with the model keys the
+   run used (RunModels, read after AfterRun); no websocket events, no history. SlicePeer takes such a run function (the server wires it to its
+   queue; tests keep a plain executor). Next 1b: ServerOptions.HiveFolder: device key (Swarm 0.2.8 FromPrivateKeyAsync, file readable by the
+   user only), pinned root / HiveId, registry bytes, tracker URL; SwarmCoordinator (6 s lease) + HiveNode + SpawnGenSkillHost + SlicePeer on
+   the queue + SliceClient per session; cached content ids from the models folder's id record, the rest hashed in the background.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

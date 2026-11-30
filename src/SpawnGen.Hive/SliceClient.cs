@@ -111,3 +111,16 @@ public static class SliceBackend
 {
     public static string Of(ILGPU.Runtime.Accelerator accelerator) => $"{accelerator.AcceleratorType}/{accelerator.Name}";
 }
+
+/// <summary>
+/// A peer at the other end of a Swarm session as an <see cref="IRemoteSliceRunner"/>: mark a node with it in
+/// <see cref="ExecutionOptions.Remote"/> and the executor sends that node's slice there, in parallel with the rest of the prompt.
+/// </summary>
+public sealed class SwarmSliceRunner(SliceClient client, string backend) : IRemoteSliceRunner
+{
+    public string Backend { get; } = backend;
+
+    public Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
+        IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken) =>
+        client.RunAsync(slice, Backend, outputNodeIds, provided, cancellationToken);
+}

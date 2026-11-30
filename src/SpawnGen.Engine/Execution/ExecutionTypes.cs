@@ -1,3 +1,4 @@
+using SpawnGen.Engine.Graph;
 using SpawnGen.Engine.Nodes;
 
 namespace SpawnGen.Engine.Execution;
@@ -62,6 +63,20 @@ public sealed class ExecutionOptions
     /// node's own outputs.
     /// </summary>
     public IReadOnlyDictionary<string, NodeOutputs>? ProvidedOutputs { get; init; }
+
+    /// <summary>
+    /// Nodes that run on another device (Hive M4), by node id, each with the runner that sends it there: at the start of the prompt each such
+    /// node's slice (<see cref="Graph.PromptSlicer.Upstream"/>) is sent, all at once, while this executor runs the rest; the node's value is
+    /// what comes back. Nothing upstream of it runs here for it.
+    /// </summary>
+    public IReadOnlyDictionary<string, IRemoteSliceRunner>? Remote { get; init; }
+}
+
+/// <summary>Runs a slice of a prompt somewhere else (another executor, another device) and returns the outputs of the nodes asked for.</summary>
+public interface IRemoteSliceRunner
+{
+    Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
+        IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken);
 }
 
 /// <summary>The run settings SpawnGen knows (keys of <see cref="ExecutionOptions.Settings"/>), with what a run uses when one is not given.</summary>
@@ -132,6 +147,8 @@ public sealed class ExecutionResult
     public required IReadOnlyDictionary<string, NodeOutputs> Outputs { get; init; }
     public required IReadOnlyList<string> Executed { get; init; }
     public required IReadOnlyList<string> Cached { get; init; }
+    /// <summary>The nodes whose value came from a remote slice (<see cref="ExecutionOptions.Remote"/>), in the order they were needed.</summary>
+    public IReadOnlyList<string> Remote { get; init; } = [];
     public required TimeSpan Elapsed { get; init; }
 }
 

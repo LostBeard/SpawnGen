@@ -42,6 +42,100 @@ public class PromptSlicerTests
         Assert.That(PromptJson.ToJson(PromptJson.Parse(PromptJson.ToJson(slice))), Is.EqualTo(PromptJson.ToJson(slice)));
     }
 
+    /// <summary>A runner that runs the slice on its own executor, optionally after a gate opens (to see two slices in flight at once).</summary>
+    sealed class LocalRunner(NodeRegistry registry, TaskCompletionSource? gate = null, Exception? fail = null) : IRemoteSliceRunner
+    {
+        public int Started, Cancelled;
+        public readonly TaskCompletionSource Running = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
+            IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Started);
+            Running.TrySetResult();
+            try
+            {
+                if (gate is not null) await gate.Task.WaitAsync(cancellationToken);
+                if (fail is not null) throw fail;
+                var json = PromptJson.ToJson(slice);   // as it would travel
+                var r = await new PromptExecutor(registry).ExecuteAsync(PromptJson.Parse(json), new ExecutionOptions { OutputNodeIds = outputNodeIds }, cancellationToken: cancellationToken);
+                return r.Outputs;
+            }
+            catch (OperationCanceledException) { Interlocked.Increment(ref Cancelled); throw; }
+        }
+    }
+
+    // two branches from one picture, each with its own invert / blur, joined at the end
+    static PromptGraph TwoBranches()
+    {
+        var g = new PromptGraph();
+        g.Add("pic", "EmptyImage", ("width", 24L), ("height", 16L), ("batch_size", 1L), ("color", 0x3366CCL));
+        g.Add("a", "ImageBlur", ("image", PromptInput.Link("pic")), ("blur_radius", 3L), ("sigma", 1.7));
+        g.Add("b", "ImageInvert", ("image", PromptInput.Link("pic")));
+        g.Add("b2", "ImageBlur", ("image", PromptInput.Link("b")), ("blur_radius", 2L), ("sigma", 0.9));
+        g.Add("join", "ImageBlend", ("image1", PromptInput.Link("a")), ("image2", PromptInput.Link("b2")), ("blend_factor", 0.5), ("blend_mode", "normal"));
+        g.Add("out", "PreviewAny", ("source", PromptInput.Link("join")));
+        return g;
+    }
+
+    [Test, CancelAfter(60_000)]
+    public async Task Remote_nodes_run_their_slices_at_once_and_the_prompt_gives_the_plain_bytes()
+    {
+        var registry = Registry();
+        var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(TwoBranches(), new ExecutionOptions { OutputNodeIds = ["out", "join"] })).Outputs["join"].Values[0]!;
+        // both slices are held until BOTH have started: the run only finishes if the executor started them together
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var peerA = new LocalRunner(registry, gate);
+        var peerB = new LocalRunner(registry, gate);
+        _ = Task.WhenAll(peerA.Running.Task, peerB.Running.Task).ContinueWith(_ => gate.TrySetResult());
+        var run = await new PromptExecutor(registry).ExecuteAsync(TwoBranches(), new ExecutionOptions
+        {
+            OutputNodeIds = ["out", "join"],
+            Remote = new Dictionary<string, IRemoteSliceRunner> { ["a"] = peerA, ["b2"] = peerB },
+        });
+        var got = (ImageBatch)run.Outputs["join"].Values[0]!;
+        Assert.That(got.Data, Is.EqualTo(plain.Data), "the same bytes as the plain run");
+        Assert.That(run.Remote.Order(), Is.EqualTo(new[] { "a", "b2" }));
+        Assert.That(run.Executed, Does.Contain("join").And.Not.Contain("a").And.Not.Contain("b").And.Not.Contain("b2"), "the remote nodes and what only they read did not run here");
+        Assert.That((peerA.Started, peerB.Started), Is.EqualTo((1, 1)));
+    }
+
+    [Test, CancelAfter(60_000)]
+    public async Task A_failed_slice_fails_the_prompt_at_its_node_and_stops_the_others()
+    {
+        var registry = Registry();
+        var stuck = new LocalRunner(registry, new TaskCompletionSource());   // never opens: runs until cancelled
+        var broken = new LocalRunner(registry, fail: new InvalidOperationException("the peer's GPU was lost"));
+        var e = Assert.ThrowsAsync<NodeExecutionException>(async () => await new PromptExecutor(registry).ExecuteAsync(TwoBranches(), new ExecutionOptions
+        {
+            OutputNodeIds = ["out"],
+            Remote = new Dictionary<string, IRemoteSliceRunner> { ["a"] = broken, ["b2"] = stuck },
+        }));
+        Assert.That(e!.NodeId, Is.EqualTo("a"));
+        Assert.That(e.InnerException!.Message, Is.EqualTo("the peer's GPU was lost"));
+        Assert.That(stuck.Cancelled, Is.EqualTo(1), "the other slice was cancelled, not left running");
+    }
+
+    [Test, CancelAfter(60_000)]
+    public async Task Cancelling_the_prompt_cancels_its_slices()
+    {
+        var registry = Registry();
+        var stuck = new LocalRunner(registry, new TaskCompletionSource());
+        using var cts = new CancellationTokenSource();
+        var run = new PromptExecutor(registry).ExecuteAsync(TwoBranches(), new ExecutionOptions
+        {
+            OutputNodeIds = ["out"],
+            Remote = new Dictionary<string, IRemoteSliceRunner> { ["b2"] = stuck },
+        }, cancellationToken: cts.Token);
+        await stuck.Running.Task;
+        cts.Cancel();
+        Assert.That(async () => await run, Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(stuck.Cancelled, Is.EqualTo(1));
+        Assert.That(() => new PromptExecutor(registry).ExecuteAsync(TwoBranches(), new ExecutionOptions
+        {
+            Remote = new Dictionary<string, IRemoteSliceRunner> { ["ghost"] = stuck },
+        }), Throws.ArgumentException);
+    }
+
     [Test]
     public async Task A_provided_output_on_a_warm_executor_is_used_not_the_cache()
     {

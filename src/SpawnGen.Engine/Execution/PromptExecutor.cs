@@ -80,6 +80,15 @@ public sealed class PromptExecutor
                     if (!graph.Nodes.ContainsKey(id)) throw new ArgumentException($"Provided outputs for node {id}, which is not in the prompt.", nameof(options));
                     run.Values[id] = given;
                 }
+            // Remote slices start now, all of them, and run while this executor works through the rest of the prompt.
+            using var remoteCancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (options?.Remote is { } remote)
+                foreach (var (id, runner) in remote)
+                {
+                    if (!graph.Nodes.ContainsKey(id)) throw new ArgumentException($"Remote node {id} is not in the prompt.", nameof(options));
+                    if (options.ProvidedOutputs?.ContainsKey(id) == true) throw new ArgumentException($"Node {id} is both provided and remote.", nameof(options));
+                    run.RemoteRuns[id] = runner.RunAsync(PromptSlicer.Upstream(graph, id), [id], null, remoteCancel.Token);
+                }
             // A prompt that reuses no cached model (a different workflow, or the same one with another checkpoint): nothing it will run needs
             // the models earlier prompts left loaded, so their cache entries go and the ML layer is told it may free them, BEFORE this prompt
             // loads its own. Without this a page that ran the Stable Diffusion examples kept both checkpoints on the GPU while FLUX.2 Klein
@@ -102,9 +111,12 @@ public sealed class PromptExecutor
             catch (Exception ex)
             {
                 observer?.OnError(ex is NodeExecutionException nee ? nee.NodeId : run.Current, ex);
+                await run.StopRemoteAsync(remoteCancel).ConfigureAwait(false);
                 throw;
             }
 
+            // a remote slice nothing ended up needing is stopped, not left running on the peer
+            await run.StopRemoteAsync(remoteCancel).ConfigureAwait(false);
             Cache.Trim();
             var outputs = validation.OutputNodeIds.Distinct(StringComparer.Ordinal).Where(run.Values.ContainsKey)
                 .ToDictionary(id => id, id => run.Values[id], StringComparer.Ordinal);
@@ -117,6 +129,7 @@ public sealed class PromptExecutor
                 Outputs = outputs,
                 Executed = run.Executed,
                 Cached = run.CachedIds,
+                Remote = run.RemoteIds,
                 Elapsed = stopwatch.Elapsed,
             };
             observer?.OnFinished(finished);
@@ -158,6 +171,18 @@ public sealed class PromptExecutor
         }
 
         public Dictionary<string, NodeOutputs> Values { get; } = new(StringComparer.Ordinal);
+        /// <summary>The remote slices of this run (<see cref="ExecutionOptions.Remote"/>), started when the run began.</summary>
+        public Dictionary<string, Task<IReadOnlyDictionary<string, NodeOutputs>>> RemoteRuns { get; } = new(StringComparer.Ordinal);
+        public List<string> RemoteIds { get; } = [];
+
+        /// <summary>Cancels the slices still running (the prompt failed) and waits for them to settle, so none is left unobserved.</summary>
+        public async Task StopRemoteAsync(CancellationTokenSource cancel)
+        {
+            if (RemoteRuns.Count == 0) return;
+            try { cancel.Cancel(); } catch (ObjectDisposedException) { }
+            try { await Task.WhenAll(RemoteRuns.Values).ConfigureAwait(false); } catch { }
+        }
+
         public List<string> Executed { get; } = [];
         public List<string> CachedIds { get; } = [];
         public string? Current { get; private set; }
@@ -165,6 +190,17 @@ public sealed class PromptExecutor
         public async Task<NodeOutputs> EvaluateAsync(string id)
         {
             if (Values.TryGetValue(id, out var done)) return done;
+            if (RemoteRuns.TryGetValue(id, out var remote))
+            {
+                Current = id;
+                IReadOnlyDictionary<string, NodeOutputs> got;
+                try { got = await remote.ConfigureAwait(false); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception ex) { throw new NodeExecutionException(id, Node(id).ClassType, ex); }
+                if (!got.TryGetValue(id, out var value)) throw new NodeExecutionException(id, Node(id).ClassType, new InvalidOperationException($"The remote slice gave no output for node {id}."));
+                RemoteIds.Add(id);
+                return Values[id] = value;
+            }
             if (!_evaluating.Add(id)) throw new InvalidOperationException($"Node {id} is part of a cycle.");
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -481,7 +517,8 @@ public sealed class PromptExecutor
             // A provided output (a slice run elsewhere) is not what the graph would compute here: a unique signature, so nothing downstream of
             // it is taken from a cache entry made from this node's own run (2026-11-30: a warm executor handed back the old decode of a provided
             // LATENT, found by the M4 gate's red check).
-            if (options?.ProvidedOutputs?.ContainsKey(id) == true) return _signatures[id] = "provided#" + owner.Cache.NextUnique();
+            if (options?.ProvidedOutputs?.ContainsKey(id) == true || options?.Remote?.ContainsKey(id) == true)
+                return _signatures[id] = "provided#" + owner.Cache.NextUnique();
             var node = Node(id);
             owner._registry.TryGet(node.ClassType, out var registered);
             var sig = new System.Text.StringBuilder(registered.Schema.Id).Append('(');

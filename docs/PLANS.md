@@ -1055,6 +1055,13 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    runner). Placement stays explicit (the caller marks nodes) until Seven's M2 router gives Place(ModelRefs, constraints). Gates: CPU, two
    branches on two peers in parallel (real sessions) spliced = plain run bit for bit, overlap measured; GPU, an Anima graph whose sampler
    runs on a peer while the requester encodes / decodes.
+   **(d) DONE 2026-11-30 (placement explicit):** ExecutionOptions.Remote (node id -> IRemoteSliceRunner) and ExecutionResult.Remote;
+   SpawnGen.Hive.SwarmSliceRunner adapts a session. Slices start together at prompt start (red check: one at a time times out), a remote
+   node's value is awaited when needed, remote ids get unique signatures, a failed slice fails the prompt at its node and cancels the
+   others, cancelling the prompt cancels its slices, slices nothing needed are stopped at the end. Over real Swarm sessions: two branches on
+   two peers joined = the plain run bit for bit. GPU (RX 590): the Anima sampler marked remote, the executor sends it itself and decodes
+   here: picture 0 of 196,608 differ. Left: automatic placement via Seven's M2 router (Place(ModelRefs, constraints)), conditioning on the
+   wire (text-encoder slices), progress / previews across the wire.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

@@ -161,6 +161,40 @@ public class RemoteSliceTests
         }
     }
 
+    [Test, CancelAfter(180_000)]
+    public async Task The_executor_runs_two_branches_on_two_peers_and_gives_the_plain_bytes()
+    {
+        var registry = Registry();
+        PromptGraph Two()
+        {
+            var g = new PromptGraph();
+            g.Add("pic", "EmptyImage", ("width", 64L), ("height", 48L), ("batch_size", 1L), ("color", 0x3366CCL));
+            g.Add("a", "ImageBlur", ("image", PromptInput.Link("pic")), ("blur_radius", 4L), ("sigma", 1.9));
+            g.Add("b", "ImageInvert", ("image", PromptInput.Link("pic")));
+            g.Add("b2", "ImageSharpen", ("image", PromptInput.Link("b")), ("sharpen_radius", 2L), ("sigma", 1.1), ("alpha", 0.7));
+            g.Add("join", "ImageBlend", ("image1", PromptInput.Link("a")), ("image2", PromptInput.Link("b2")), ("blend_factor", 0.5), ("blend_mode", "normal"));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("join")));
+            return g;
+        }
+        var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(Two(), new ExecutionOptions { OutputNodeIds = ["out", "join"] })).Outputs["join"].Values[0]!;
+        var (linkA, clientA, peerA) = await LinkAsync(new PromptExecutor(registry), "cpu");
+        var (linkB, clientB, peerB) = await LinkAsync(new PromptExecutor(registry), "cpu");
+        using (linkA)
+        using (linkB)
+        {
+            var run = await new PromptExecutor(registry).ExecuteAsync(Two(), new ExecutionOptions
+            {
+                OutputNodeIds = ["out", "join"],
+                Remote = new Dictionary<string, IRemoteSliceRunner> { ["a"] = new SwarmSliceRunner(clientA, "cpu"), ["b2"] = new SwarmSliceRunner(clientB, "cpu") },
+            });
+            var got = (ImageBatch)run.Outputs["join"].Values[0]!;
+            Assert.That(Differ(plain.Data, got.Data), Is.EqualTo(0), "the joined picture is the plain run's, bit for bit");
+            Assert.That(run.Remote.Order(), Is.EqualTo(new[] { "a", "b2" }));
+            Assert.That(run.Executed, Does.Contain("join").And.Not.Contain("b"));
+            Assert.That((peerA.Completed, peerB.Completed), Is.EqualTo((1, 1)), "each peer ran its branch");
+        }
+    }
+
     // ---- the gate on the GPU ----
 
     const string Positive = "masterpiece, best quality, score_7, safe, anime, a girl with a red umbrella standing in the rain";
@@ -225,6 +259,19 @@ public class RemoteSliceTests
             Assert.That(spliced.Executed, Does.Not.Contain("ks").And.Not.Contain("unet").And.Not.Contain("pos"));
             Assert.That(spliced.Executed, Does.Contain("dec"), "the provided LATENT is decoded, not the cached picture");
             Assert.That(peer.Completed, Is.EqualTo(1));
+
+            // the same through the executor: the sampler marked remote, so A sends its slice by itself and only decodes here
+            var placed = await mine.ExecuteAsync(Anima(), new ExecutionOptions
+            {
+                OutputNodeIds = outs,
+                Remote = new Dictionary<string, IRemoteSliceRunner> { ["ks"] = new SwarmSliceRunner(client, backend) },
+            });
+            int placedDiffer = Differ(plain, await Host(placed.Outputs["dec"].Values[0]));
+            TestContext.Out.WriteLine($"the executor placing the sampler on the peer: picture values differing {placedDiffer}; remote {string.Join(", ", placed.Remote)}; executed here {string.Join(", ", placed.Executed)}");
+            Assert.That(placedDiffer, Is.EqualTo(0));
+            Assert.That(placed.Remote, Is.EqualTo(new[] { "ks" }));
+            Assert.That(placed.Executed, Does.Contain("dec").And.Not.Contain("ks"));
+            Assert.That(peer.Completed, Is.EqualTo(2));
         }
     }
 }

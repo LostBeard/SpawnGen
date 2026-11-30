@@ -1106,6 +1106,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    Library work: ML 5.8.48 (Tuvok): ModelStats (DeviceBytes, Last / BestLoadSeconds per load kind cache / download, Loads, Resident,
    FirstRunSeconds, PeakRunBytes if cheap), Known, Loaded, Seed for restarts. SpawnGen: the host advertises those, SlicePeer times slices
    (excluding first runs) and transfers per link.
+   Seven (2026-11-30): transfer cost goes in Hive's ROUTER (only the requester knows its links; the shared planner cannot):
+   PickAsync(..., transferBytes) scores each placed peer as queue ETC + transferBytes / measured per-session throughput (EWMA of this node's
+   sends), self at 0, so rule 3 is one call. Until it lands SpawnGen folds transfer into its own decision; keep a bytes estimate per slice
+   (cut tensors in + out) to pass straight through. Per-device budgets (finding F) and the Turns swap penalty (finding G) go in Hive; until
+   then no gate runs a SpawnGen host and a SpawnDev.AI host on one device, and the host advertises only what the runtime keeps across the
+   next slice. Rule 11 also excludes slices whose cut tensors cost more than their compute saves (rule 3 covers it once transfer scores).
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

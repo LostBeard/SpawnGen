@@ -1275,6 +1275,15 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    it is now the files the load opens (OnnxCheckpointModels.Files: text encoder, UNet + external data, VAE decoder; a single-file
    checkpoint is its file). DesktopModelSource.KnownContentIdsAsync now also advertises the recorded ids of its hub downloads. Both
    red-checked. Next: rerun drive-hive-offload.js on the SD-Turbo example once the desktop holds that checkpoint (after the hive637 live check).
+   **THE FINAL GATE PASSED 2026-11-30 (drive-hive-offload.js, 9 / 9):** Chrome pairs with the desktop app (owner), joins, and runs the
+   shipped SD-Turbo example on "This browser": the planner sends the decode, with its sampler and checkpoint loader, to the desktop (rule 1
+   extension: a sampler's single consumer that adds no model goes with it, so the browser does not load the checkpoint just to decode);
+   the run finishes in 28 s and the browser makes only 1-byte size probes for the weights. Red: without the browser's planner it runs in
+   the browser and downloads the weights (125 s). The desktop downloaded the checkpoint on first use into its hub and advertises it.
+   Also found by the hive637 live check: the Studio passed 95 MB, Pages ships the AOT runtime as .gz only and the Space publish deleted it;
+   fixed in tools/hf-space/publish.sh (4bbdac2), Space rerun 5 / 5.
+   Remaining for "apps joining a hive": the browser key store (SpawnJS.Cryptography 2.2.0 is out; Swarm 0.2.10 brings SwarmKey save /
+   load: use that), non-leader tabs via BroadcastChannel, an invite QR code, ML 5.8.50 (HF content ids) when on nuget.org.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

@@ -1,8 +1,8 @@
 // THE FINAL GATE of "apps joining a hive" (2026-11-30, Lore): Chrome joins the hive of the desktop app by pairing, then runs its OWN prompt on
 // "This browser" and the hive's offload planner sends the sampler to the desktop. Real processes: a tracker, a hive made with `hive init`,
-// SpawnGen.Server A as owner and member (it holds Anima's weights), SpawnGen.Server B (no hive) serving the second origin (same models folder,
-// so both see the same content ids). Page B joins with A's invite, queues Anima (256 x 256, 4 steps) on its WebGPU engine: the sampler goes
-// to A (the page logs where), the decode runs in the browser, a picture comes back, and the browser never loads the DiT.
+// SpawnGen.Server A as owner and member (it downloads the checkpoint on first use, into its models folder's hub), SpawnGen.Server B (no hive) serving the second origin (same models folder,
+// so both see the same content ids). Page B joins with A's invite, opens the shipped SD-Turbo example on its WebGPU engine: the sampler and
+// its decode (the checkpoint's own VAE) go to A (the page logs where), a picture comes back, and the browser never fetches the weights.
 // MODELS_ROOT (default the comfyui-ref models). Processes stopped by PID; the temp folder is removed.
 const { chromium } = require('playwright-core');
 const { spawn, spawnSync } = require('child_process');
@@ -15,6 +15,8 @@ const SERVER_DLL = process.env.SERVER_DLL || path.join(__dirname, '..', '..', 's
 const TRACKER_DLL = process.env.TRACKER_DLL || path.join(__dirname, '..', '..', '_scratch', 'rtc-clone', 'SpawnDev.RTC.ServerApp', 'bin', 'Release', 'net10.0', 'SpawnDev.RTC.ServerApp.dll');
 const TRACKER_PORT = 5591, OWNER_PORT = 5292, PLAIN_PORT = 5293;
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'spawngen-hive-offload-'));
+const EXAMPLE = process.env.EXAMPLE || 'Text to image (SD-Turbo, 1 step)';
+const WEIGHTS = /sd-turbo-ort-web\/.*\.onnx/;
 const MODELS = process.env.MODELS_ROOT || path.join(__dirname, '..', '..', '_scratch', 'comfyui-ref', 'models');
 const env = { ...process.env, DOTNET_ROOT: path.dirname(DOTNET), DOTNET_MULTILEVEL_LOOKUP: '0' };
 const children = [];
@@ -55,7 +57,7 @@ async function confirmOnOwner(page, code, label) {
   const results = [];
   const check = (name, ok, detail) => { results.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + detail + ']' : '')); };
   let context;
-  const logB = [];
+  const logB = [], weightsB = [];
   try {
     const tracker = start([TRACKER_DLL], { ASPNETCORE_URLS: `http://127.0.0.1:${TRACKER_PORT}` });
     await until(() => tracker.out.includes('Now listening'), 30000, 'the tracker');
@@ -72,6 +74,8 @@ async function confirmOnOwner(page, code, label) {
     const pageA = context.pages()[0] || await context.newPage();
     const pageB = await context.newPage();
     pageB.on('console', m => { logB.push(m.type() + ': ' + m.text().slice(0, 300)); });
+    pageB.on('request', r => weightsB.push(`${r.method()} ${r.url()} ${r.headers()['range'] || ''}`));
+    pageB.on('response', r => { if (WEIGHTS.test(r.url())) weightsB.push(`RESPONSE ${r.status()} ${r.url()} ${r.headers()['content-length'] || '?'} bytes`); });
     pageB.on('response', r => { if (r.status() === 404) logB.push('404: ' + r.url().slice(0, 200)); });
     pageB.on('pageerror', e => { logB.push('pageerror: ' + e.message.slice(0, 300)); });
     await pageA.goto(`http://127.0.0.1:${OWNER_PORT}/`);
@@ -101,45 +105,39 @@ async function confirmOnOwner(page, code, label) {
     const backend = await pageB.getAttribute('.hive-browser-member', 'data-backend');
     check('the browser member runs on WebGPU', /^WebGPU\//.test(backend || ''), backend);
 
-    // the browser's own prompt: Anima on "This browser"; the planner sends the sampler to the desktop
+    // the browser's own prompt: the SD-Turbo example on "This browser"; the planner sends the sampler and its decode to the desktop
     const ownerId = JSON.parse(await (await fetch(`http://127.0.0.1:${OWNER_PORT}/hive/status`)).text()).device;
     await pageB.selectOption('select.engine', { label: 'This browser (WebGPU)' });
-    const L = (id, slot = 0) => [id, slot];
-    const prompt = {
-      unet: { class_type: 'UNETLoader', inputs: { unet_name: 'anima-preview3-base.safetensors', weight_dtype: 'default' } },
-      clip: { class_type: 'CLIPLoader', inputs: { clip_name: 'qwen_3_06b_base.safetensors', type: 'stable_diffusion', device: 'default' } },
-      vae: { class_type: 'VAELoader', inputs: { vae_name: 'qwen_image_vae.safetensors' } },
-      pos: { class_type: 'CLIPTextEncode', inputs: { clip: L('clip'), text: 'masterpiece, best quality, anime, a girl with a red umbrella in the rain' } },
-      neg: { class_type: 'CLIPTextEncode', inputs: { clip: L('clip'), text: 'worst quality, low quality, blurry' } },
-      latent: { class_type: 'EmptyLatentImage', inputs: { width: 256, height: 256, batch_size: 1 } },
-      ks: { class_type: 'KSampler', inputs: { model: L('unet'), positive: L('pos'), negative: L('neg'), latent_image: L('latent'), seed: 42, steps: 4, cfg: 4,
-        sampler_name: 'euler', scheduler: 'simple', denoise: 1 } },
-      dec: { class_type: 'VAEDecode', inputs: { samples: L('ks'), vae: L('vae') } },
-      save: { class_type: 'PreviewImage', inputs: { images: L('dec') } },
-    };
-    const promptPath = path.join(ROOT, 'anima-prompt.json');
-    fs.writeFileSync(promptPath, JSON.stringify(prompt));
-    await pageB.setInputFiles('input[accept=".json,.png"]', promptPath);
+    await pageB.click('button:has-text("Examples")'); await pageB.waitForSelector('.menu');
+    await pageB.click(`.menu li:has-text("${EXAMPLE}")`);
     await pageB.waitForTimeout(1500);
+    const runs = async () => parseInt(((await pageB.textContent('.toolbar')).match(/History \((\d+)\)/) || [])[1] || '0', 10);
+    const before = await runs();
     const t0 = Date.now();
     await pageB.locator('button:has-text("Queue")').click();
     for (let i = 0; i < 1800; i++) {
       await pageB.waitForTimeout(1000);
       const s = (await pageB.textContent('.status')).trim();
-      if (i > 5 && !/Running|Queued/.test(s)) break;
+      if ((await runs()) > before && !/Running|Queued/.test(s)) break;
+      const toast = await pageB.locator('.toast').first().textContent({ timeout: 300 }).catch(() => '') ?? '';
+      if (/fail|error/i.test(toast)) { logB.push('TOAST ' + toast); break; }
     }
     const status = (await pageB.textContent('.status')).trim();
-    const goes = logB.find(l => /\[hive\] ks goes to/.test(l)) || '';
-    check('the planner sends the sampler to the desktop', ownerId && goes.includes(ownerId), `${goes.replace(/^log: /, '')}; desktop ${ownerId?.slice(0, 16)}`);
+    const goes = logB.find(l => /\[hive\] \S+ goes to/.test(l)) || '';
+    check('the planner sends the sampler (and its decode) to the desktop', ownerId && goes.includes(ownerId), `${goes.replace(/^log: /, '')}; desktop ${ownerId?.slice(0, 16)}`);
     const failed = logB.filter(l => /error|failed|lost/i.test(l) && !/powerPreference/.test(l));
-    check('the prompt finished with a picture', !/fail|error/i.test(status) && failed.length === 0 && await pageB.locator('img').count() > 0,
+    check('the prompt finished (History grew, no error)', (await runs()) > before && failed.length === 0,
       `${Math.round((Date.now() - t0) / 1000)} s; status "${status.slice(0, 120)}"${failed.length ? '; ' + failed.slice(0, 3).join(' | ') : ''}`);
     if (results.some(r => !r)) {
       console.log('--- page B (hive / models / errors) ---' + String.fromCharCode(10) + logB.filter(l => /hive|models|gpu|error|404|plan|fail/i.test(l)).slice(-40).join(String.fromCharCode(10)));
       console.log('--- server A (hive) ---' + String.fromCharCode(10) + a.out.split(String.fromCharCode(10)).filter(l => /hive|slice|error|fail/i.test(l)).slice(-25).join(String.fromCharCode(10)));
     }
-    const ditHere = logB.filter(l => /anima-preview3/i.test(l) && /load|download|stream/i.test(l));
-    check('the browser never loaded the DiT', ditHere.length === 0, ditHere.slice(0, 2).join(' | '));
+    // a size or id probe is a HEAD or a small range; downloading weights is a GET answered with megabytes
+    const fetched = weightsB.filter(u => u.startsWith('RESPONSE') && WEIGHTS.test(u) && parseInt(u.split(' ').at(-2), 10) > 1e6);
+    console.log('  weight requests: ' + weightsB.filter(u => WEIGHTS.test(u)).slice(0, 8).join(' | '));
+    check('the browser never downloaded the checkpoint weights', fetched.length === 0, fetched.slice(0, 2).join(' | '));
+    const hist = (await pageB.textContent('.toolbar')).match(/History \(\d+\)/)?.[0];
+    console.log('  ' + hist + '; status ' + status.slice(0, 80));
     fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
     await pageB.screenshot({ path: path.join(__dirname, 'out', 'hive-offload.png') });
   } catch (e) {

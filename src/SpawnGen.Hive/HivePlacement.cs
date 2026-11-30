@@ -221,7 +221,8 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
 /// Which nodes of a prompt run on other devices of the hive (the offload policy, docs/PLANS.md M4 (f)), decided before the prompt starts:
 /// <list type="bullet">
 /// <item>Candidates (rules 1 and 11): samplers, nodes that take a MODEL and give a LATENT, that feed no other sampler, so a chain (a hi-res
-/// second pass) goes whole and the cut is on a LATENT edge. Independent samplers are placed separately (rule 8).</item>
+/// second pass) goes whole and the cut is on a LATENT edge; a sampler's single consumer that needs nothing else (a VAE decode from the same
+/// checkpoint) goes with it. Independent samplers are placed separately (rule 8).</item>
 /// <item>The skill is the slice's real model files by content id (a slice with an unknown file is not placed); the router picks the peer that
 /// finishes first, transfer included (rule 3), this device among them. When it picks this device the node stays an ordinary local node
 /// (its usual caching); otherwise it is marked remote with a <see cref="HiveSliceRunner"/> holding that pick.</item>
@@ -263,7 +264,22 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
         foreach (var s in samplers)
             foreach (var up in PromptSlicer.Upstream(graph, s).Nodes.Keys)
                 if (up != s && samplers.Contains(up)) inner.Add(up);
-        return [.. samplers.Where(s => !inner.Contains(s)).OrderBy(s => s, StringComparer.Ordinal)];
+        return [.. samplers.Where(s => !inner.Contains(s)).Select(s => Extend(graph, s)).Distinct().OrderBy(s => s, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Rule 1 (no ping-pong of loads): the sampler's one consumer that adds no model of its own goes with it, e.g. a VAE decode whose VAE comes
+    /// from the sampler's own checkpoint loader. Sent alone, the sampler would leave this device loading that checkpoint just to decode.
+    /// </summary>
+    static string Extend(PromptGraph graph, string sampler)
+    {
+        var mine = PromptSlicer.Upstream(graph, sampler).Nodes.Keys.ToHashSet(StringComparer.Ordinal);
+        var takers = graph.Nodes.Where(kv => kv.Value.Inputs.Values.Any(i => i.IsLink && i.NodeId == sampler)).Select(kv => kv.Key).ToList();
+        if (takers.Count != 1) return sampler;
+        var taker = takers[0];
+        var adds = PromptSlicer.Upstream(graph, taker).Nodes.Where(kv => !mine.Contains(kv.Key) && kv.Key != taker).ToList();
+        bool addsModels = adds.Any(kv => SpawnGen.Nodes.ML.ModelIdentity.Of(kv.Value) is not null) || SpawnGen.Nodes.ML.ModelIdentity.Of(graph.Nodes[taker]) is not null;
+        return addsModels || adds.Count > 0 ? sampler : taker;
     }
 
     bool IsSampler(PromptNode n) =>

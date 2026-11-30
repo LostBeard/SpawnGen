@@ -252,7 +252,10 @@ public class HivePlacementTests
         finally { foreach (var m in members) m.Dispose(); }
     }
 
-    /// <summary>The offload candidates: samplers (MODEL in, LATENT out) that feed no other sampler; a hi-res second pass takes its first pass with it.</summary>
+    /// <summary>
+    /// The offload candidates: samplers (MODEL in, LATENT out) that feed no other sampler; a hi-res second pass takes its first pass with it; a
+    /// sampler's only consumer that needs no other model (a decode with the checkpoint's own VAE) goes with it, one with its own VAE loader does not.
+    /// </summary>
     [Test]
     public void The_offload_candidates_are_the_last_sampler_of_each_chain()
     {
@@ -269,9 +272,11 @@ public class HivePlacementTests
         g.Add("second", "KSampler", ("model", PromptInput.Link("ckpt")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
             ("latent_image", PromptInput.Link("up")), ("seed", 3L), ("steps", 1L), ("cfg", 1.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 0.5));
         g.Add("dec", "VAEDecode", ("samples", PromptInput.Link("second")), ("vae", PromptInput.Link("ckpt", 2)));
-        g.Add("dec2", "VAEDecode", ("samples", PromptInput.Link("other")), ("vae", PromptInput.Link("ckpt", 2)));
+        g.Add("vae", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
+        g.Add("dec2", "VAEDecode", ("samples", PromptInput.Link("other")), ("vae", PromptInput.Link("vae")));
         var offload = new HiveOffload(null!, _ => null, reg, null!, new PromptExecutor(reg), null);
-        Assert.That(offload.Candidates(g), Is.EqualTo(new[] { "other", "second" }), "the hi-res pass goes with its first pass; the independent sampler alone");
+        Assert.That(offload.Candidates(g), Is.EqualTo(new[] { "dec", "other" }),
+            "the hi-res pass goes with its first pass, and its decode (the checkpoint's own VAE) with them; the decode with a VAE of its own stays here");
     }
 
     /// <summary>

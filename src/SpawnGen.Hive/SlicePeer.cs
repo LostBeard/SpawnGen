@@ -115,7 +115,7 @@ public sealed class SlicePeer
             try
             {
                 result = await _executor.ExecuteAsync(graph, new ExecutionOptions { OutputNodeIds = request.OutputNodeIds, ProvidedOutputs = providedOutputs },
-                    cancellationToken: cts.Token).ConfigureAwait(false);
+                    new Reporter(session, request.RequestId), cts.Token).ConfigureAwait(false);
             }
             finally
             {
@@ -158,6 +158,17 @@ public sealed class SlicePeer
             foreach (var t in provided) t.Dispose();
             QueueChanged?.Invoke();
         }
+    }
+
+    /// <summary>Sends a slice's progress and previews back as they happen (fire and forget: a lost one is only a missed UI update).</summary>
+    sealed class Reporter(SwarmSession session, Guid requestId) : IExecutionObserver
+    {
+        public void OnNodeProgress(string nodeId, double value, double max, string? message) =>
+            Send(SliceWire.ProgressType, SliceWire.Encode(new SliceWire.SliceProgress(requestId, nodeId, value, max, message)), SwarmChannelKind.Control);
+        public void OnNodePreview(string nodeId, byte[] png) =>
+            Send(SliceWire.PreviewType, SliceWire.Encode(new SliceWire.SlicePreview(requestId, nodeId, png)), SwarmChannelKind.Bulk);
+        void Send(ushort type, byte[] payload, SwarmChannelKind channel) =>
+            _ = session.SendAsync(type, payload, channel).ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
     }
 
     static async Task ErrorAsync(SwarmSession session, Guid id, string code, string message)

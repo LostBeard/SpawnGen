@@ -20,6 +20,10 @@ public static class SliceWire
     public const ushort CancelType = 0x202;
     /// <summary>The slice did not run, or failed: on the control channel.</summary>
     public const ushort ErrorType = 0x203;
+    /// <summary>A node of the slice reports progress (a sampler's steps): on the control channel.</summary>
+    public const ushort ProgressType = 0x204;
+    /// <summary>A node of the slice sends a preview picture (PNG): on the bulk channel.</summary>
+    public const ushort PreviewType = 0x205;
 
     /// <summary>The largest message a session carries by default (SwarmSession.MaxMessageBytes).</summary>
     public const int MaxMessageBytes = 64 * 1024 * 1024;
@@ -27,7 +31,7 @@ public static class SliceWire
     // The tags stay fixed from here on: what a later version adds travels as an extension (the last field of every message), which an
     // older receiver skips (Swarm 0.2.5; the whole-hive upgrade with Hive 0.2.0).
     const string RequestTag = "spawngen.slice.request", ResultTag = "spawngen.slice.result",
-        CancelTag = "spawngen.slice.cancel", ErrorTag = "spawngen.slice.error";
+        CancelTag = "spawngen.slice.cancel", ErrorTag = "spawngen.slice.error", ProgressTag = "spawngen.slice.progress", PreviewTag = "spawngen.slice.preview";
 
     /// <summary>Extension tags SpawnGen writes (ascending). Request: the hive skill. Result: the peer's seconds from receipt to answer.</summary>
     public const ushort SkillKeyExtension = 1, RunSecondsExtension = 2;
@@ -44,6 +48,8 @@ public static class SliceWire
     /// <param name="RunSeconds">How long the peer's executor took (the rest of the round trip is transfer and queueing).</param>
     public sealed record SliceResult(Guid RequestId, IReadOnlyList<Value> Outputs, double RunSeconds = 0);
     public sealed record SliceError(Guid RequestId, string Code, string Message);
+    public sealed record SliceProgress(Guid RequestId, string NodeId, double Value, double Max, string? Message);
+    public sealed record SlicePreview(Guid RequestId, string NodeId, byte[] Png);
 
     /// <summary>Error codes a peer answers with.</summary>
     public static class Codes
@@ -75,6 +81,31 @@ public static class SliceWire
 
     public static byte[] Encode(SliceError e, IReadOnlyList<CanonicalExtension>? extra = null) =>
         new CanonicalWriter().Tag(ErrorTag).Bytes(e.RequestId.ToByteArray()).String(e.Code).String(e.Message).Extensions(With([], extra)).ToArray();
+
+    public static byte[] Encode(SliceProgress p, IReadOnlyList<CanonicalExtension>? extra = null) =>
+        new CanonicalWriter().Tag(ProgressTag).Bytes(p.RequestId.ToByteArray()).String(p.NodeId).U64((ulong)BitConverter.DoubleToInt64Bits(p.Value))
+            .U64((ulong)BitConverter.DoubleToInt64Bits(p.Max)).Optional(p.Message, (w, m) => w.String(m)).Extensions(With([], extra)).ToArray();
+
+    public static byte[] Encode(SlicePreview p, IReadOnlyList<CanonicalExtension>? extra = null) =>
+        new CanonicalWriter().Tag(PreviewTag).Bytes(p.RequestId.ToByteArray()).String(p.NodeId).Bytes(p.Png).Extensions(With([], extra)).ToArray();
+
+    public static SliceProgress DecodeProgress(ReadOnlyMemory<byte> payload)
+    {
+        var r = Reader(payload).ExpectTag(ProgressTag);
+        var result = new SliceProgress(Id(r), r.String(), BitConverter.Int64BitsToDouble((long)r.U64()), BitConverter.Int64BitsToDouble((long)r.U64()), r.OptionalRef(x => x.String()));
+        r.Extensions();
+        r.End();
+        return result;
+    }
+
+    public static SlicePreview DecodePreview(ReadOnlyMemory<byte> payload)
+    {
+        var r = Reader(payload).ExpectTag(PreviewTag);
+        var result = new SlicePreview(Id(r), r.String(), r.Bytes());
+        r.Extensions();
+        r.End();
+        return result;
+    }
 
     static List<CanonicalExtension> With(List<CanonicalExtension> own, IReadOnlyList<CanonicalExtension>? extra)
     {
@@ -131,7 +162,8 @@ public static class SliceWire
         {
             var r = Reader(payload).ExpectTag(type switch
             {
-                RequestType => RequestTag, ResultType => ResultTag, CancelType => CancelTag, ErrorType => ErrorTag, _ => throw new CanonicalFormatException("not a slice message"),
+                RequestType => RequestTag, ResultType => ResultTag, CancelType => CancelTag, ErrorType => ErrorTag, ProgressType => ProgressTag, PreviewType => PreviewTag,
+                _ => throw new CanonicalFormatException("not a slice message"),
             });
             return Id(r);
         }

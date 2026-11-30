@@ -44,6 +44,18 @@ public sealed class SliceClient
             }
             return Task.CompletedTask;
         });
+        session.Register(SliceWire.ProgressType, SwarmRole.Worker, m =>
+        {
+            try { var p = SliceWire.DecodeProgress(m.Payload); if (_observers.TryGetValue(p.RequestId, out var o)) o.OnNodeProgress(p.NodeId, p.Value, p.Max, p.Message); }
+            catch (CanonicalFormatException) { }
+            return Task.CompletedTask;
+        });
+        session.Register(SliceWire.PreviewType, SwarmRole.Worker, m =>
+        {
+            try { var p = SliceWire.DecodePreview(m.Payload); if (_observers.TryGetValue(p.RequestId, out var o)) o.OnNodePreview(p.NodeId, p.Png); }
+            catch (CanonicalFormatException) { }
+            return Task.CompletedTask;
+        });
         session.Register(SliceWire.ErrorType, SwarmRole.Worker, m =>
         {
             try
@@ -71,6 +83,7 @@ public sealed class SliceClient
     /// are outputs of nodes inside the slice that this side already has (they are not run there). Every tensor is brought to the host
     /// for the wire.
     /// </summary>
+    readonly ConcurrentDictionary<Guid, IExecutionObserver> _observers = new();
     readonly object _linkGate = new();
     double _bytes, _seconds;
 
@@ -92,11 +105,12 @@ public sealed class SliceClient
 
     public Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, string backend, IReadOnlyList<string> outputNodeIds,
         IReadOnlyDictionary<string, NodeOutputs>? provided = null, CancellationToken cancellationToken = default) =>
-        RunAsync(slice, backend, outputNodeIds, provided, null, cancellationToken);
+        RunAsync(slice, backend, outputNodeIds, provided, null, cancellationToken, null);
 
     /// <param name="skillKey">The hive skill (SliceSkills.Of) the peer times the slice under.</param>
+    /// <param name="observer">Gets the slice's progress and previews (from the session's threads).</param>
     public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, string backend, IReadOnlyList<string> outputNodeIds,
-        IReadOnlyDictionary<string, NodeOutputs>? provided, string? skillKey, CancellationToken cancellationToken = default)
+        IReadOnlyDictionary<string, NodeOutputs>? provided, string? skillKey, CancellationToken cancellationToken = default, IExecutionObserver? observer = null)
     {
         var values = new List<SliceWire.Value>();
         foreach (var (id, outs) in provided ?? new Dictionary<string, NodeOutputs>())
@@ -109,6 +123,8 @@ public sealed class SliceClient
         var payload = SliceWire.Encode(request);
         var tcs = new TaskCompletionSource<(SliceWire.SliceResult Result, int Bytes)>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[request.RequestId] = tcs;
+        if (observer is not null) _observers[request.RequestId] = observer;
+        using var forget = new Unregister(() => _observers.TryRemove(request.RequestId, out _));
         if (_session.Closed.IsCompleted) { _pending.TryRemove(request.RequestId, out _); throw new RemoteSliceException("closed", "The session to the peer is closed."); }
         using var cancel = cancellationToken.Register(() =>
         {
@@ -137,6 +153,11 @@ public sealed class SliceClient
     }
 }
 
+sealed class Unregister(Action action) : IDisposable
+{
+    public void Dispose() => action();
+}
+
 /// <summary>The backend a slice must run on: the accelerator type and device name (an OpenCL RX 590 and a WebGPU one differ numerically).</summary>
 public static class SliceBackend
 {
@@ -152,6 +173,6 @@ public sealed class SwarmSliceRunner(SliceClient client, string backend) : IRemo
     public string Backend { get; } = backend;
 
     public Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
-        IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken) =>
-        client.RunAsync(slice, Backend, outputNodeIds, provided, cancellationToken);
+        IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken, IExecutionObserver? observer = null) =>
+        client.RunAsync(slice, Backend, outputNodeIds, provided, null, cancellationToken, observer);
 }

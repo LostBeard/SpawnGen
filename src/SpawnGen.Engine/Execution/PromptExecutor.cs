@@ -92,7 +92,8 @@ public sealed class PromptExecutor
                     var slice = PromptSlicer.Upstream(graph, id);
                     foreach (var h in here)
                         if (!slice.Nodes.ContainsKey(h) || h == id) throw new ArgumentException($"Node {h}, to compute here for remote node {id}, is not upstream of it.", nameof(options));
-                    if (here.Count == 0) run.RemoteRuns[id] = runner.RunAsync(slice, [id], null, remoteCancel.Token);
+                    var relay = run.RemoteRelays[id] = new RemoteRelay();
+                    if (here.Count == 0) run.RemoteRuns[id] = runner.RunAsync(slice, [id], null, remoteCancel.Token, relay);
                     else deferredRemote.Add((id, runner, here));
                 }
             // A prompt that reuses no cached model (a different workflow, or the same one with another checkpoint): nothing it will run needs
@@ -115,7 +116,7 @@ public sealed class PromptExecutor
                 {
                     var given = new Dictionary<string, NodeOutputs>(StringComparer.Ordinal);
                     foreach (var h in here) given[h] = await run.EvaluateAsync(h).ConfigureAwait(false);
-                    run.RemoteRuns[id] = runner.RunAsync(PromptSlicer.Upstream(graph, id), [id], given, remoteCancel.Token);
+                    run.RemoteRuns[id] = runner.RunAsync(PromptSlicer.Upstream(graph, id), [id], given, remoteCancel.Token, run.RemoteRelays[id]);
                 }
                 foreach (var id in validation.OutputNodeIds)
                     if (!inLoops.Contains(id)) await run.EvaluateAsync(id).ConfigureAwait(false);
@@ -186,6 +187,8 @@ public sealed class PromptExecutor
         public Dictionary<string, NodeOutputs> Values { get; } = new(StringComparer.Ordinal);
         /// <summary>The remote slices of this run (<see cref="ExecutionOptions.Remote"/>), started when the run began.</summary>
         public Dictionary<string, Task<IReadOnlyDictionary<string, NodeOutputs>>> RemoteRuns { get; } = new(StringComparer.Ordinal);
+        /// <summary>Each remote slice's progress and previews, replayed on this flow while its node is awaited.</summary>
+        public Dictionary<string, RemoteRelay> RemoteRelays { get; } = new(StringComparer.Ordinal);
         public List<string> RemoteIds { get; } = [];
 
         /// <summary>Cancels the slices still running (the prompt failed) and waits for them to settle, so none is left unobserved.</summary>
@@ -206,6 +209,8 @@ public sealed class PromptExecutor
             if (RemoteRuns.TryGetValue(id, out var remote))
             {
                 Current = id;
+                observer?.OnNodeExecuting(Display(id));
+                if (RemoteRelays.TryGetValue(id, out var relay)) await relay.ReplayUntilAsync(remote, observer).ConfigureAwait(false);
                 IReadOnlyDictionary<string, NodeOutputs> got;
                 try { got = await remote.ConfigureAwait(false); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

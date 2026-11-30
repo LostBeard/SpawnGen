@@ -174,7 +174,7 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
     }
 
     public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
-        IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken)
+        IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken, IExecutionObserver? observer = null)
     {
         var requestId = Guid.NewGuid();
         var exclude = new List<string>();
@@ -186,14 +186,14 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
             if (route.Session is null)
             {
                 var r = await local.ExecuteAsync(slice, new ExecutionOptions { OutputNodeIds = outputNodeIds, ProvidedOutputs = provided },
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    observer, cancellationToken).ConfigureAwait(false);
                 Served.Enqueue("local");
                 return r.Outputs;
             }
             if (clientFor(route.Session) is not { } client) { exclude.Add(route.PeerId); continue; }
             try
             {
-                var outputs = await client.RunAsync(slice, skill.RequiredBackend ?? "", outputNodeIds, provided, skill.Key, cancellationToken).ConfigureAwait(false);
+                var outputs = await client.RunAsync(slice, skill.RequiredBackend ?? "", outputNodeIds, provided, skill.Key, cancellationToken, observer).ConfigureAwait(false);
                 // the measured link goes to the router, which scores the next pick with it
                 node.ReportTransfer(route.PeerId, client.LastRequestBytes + client.LastResultBytes, client.LastWireTime);
                 Interlocked.Exchange(ref _lastResultBytes, client.LastResultBytes);

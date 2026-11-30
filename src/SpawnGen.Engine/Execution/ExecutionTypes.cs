@@ -82,8 +82,32 @@ public sealed class ExecutionOptions
 /// <summary>Runs a slice of a prompt somewhere else (another executor, another device) and returns the outputs of the nodes asked for.</summary>
 public interface IRemoteSliceRunner
 {
+    /// <param name="observer">Where the slice's progress and previews go (node ids are the prompt's); called from the runner's threads.</param>
     Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
-        IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken);
+        IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken, IExecutionObserver? observer = null);
+}
+
+/// <summary>
+/// Collects a remote slice's progress and previews (from whatever thread the runner reports on) and replays them on the executor's own flow
+/// while it awaits that slice, so an observer such as the UI is never called from a transport's thread.
+/// </summary>
+internal sealed class RemoteRelay : IExecutionObserver
+{
+    readonly System.Threading.Channels.Channel<Action<IExecutionObserver>> _events = System.Threading.Channels.Channel.CreateUnbounded<Action<IExecutionObserver>>();
+
+    public void OnNodeProgress(string nodeId, double value, double max, string? message) => _events.Writer.TryWrite(o => o.OnNodeProgress(nodeId, value, max, message));
+    public void OnNodePreview(string nodeId, byte[] png) => _events.Writer.TryWrite(o => o.OnNodePreview(nodeId, png));
+
+    /// <summary>Replays events to <paramref name="target"/> as they come until <paramref name="done"/> completes, then the rest.</summary>
+    public async Task ReplayUntilAsync(Task done, IExecutionObserver? target)
+    {
+        while (!done.IsCompleted)
+        {
+            await Task.WhenAny(done, _events.Reader.WaitToReadAsync().AsTask()).ConfigureAwait(false);
+            while (_events.Reader.TryRead(out var e)) if (target is not null) e(target);
+        }
+        while (_events.Reader.TryRead(out var rest)) if (target is not null) rest(target);
+    }
 }
 
 /// <summary>The run settings SpawnGen knows (keys of <see cref="ExecutionOptions.Settings"/>), with what a run uses when one is not given.</summary>

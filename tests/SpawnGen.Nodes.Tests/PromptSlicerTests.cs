@@ -50,7 +50,7 @@ public class PromptSlicerTests
         public IReadOnlyList<string> LastExecuted = [];
         public readonly TaskCompletionSource Running = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
-            IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken)
+            IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken, IExecutionObserver? observer = null)
         {
             Interlocked.Increment(ref Started);
             Running.TrySetResult();

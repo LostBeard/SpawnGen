@@ -25,6 +25,18 @@ public sealed class HiveTestWait
     }
 }
 
+/// <summary>A node that reports three steps of progress and a preview, then returns its picture (for the progress test).</summary>
+[Node("HiveTestSteps", Category = "testing")]
+public sealed class HiveTestSteps
+{
+    public ImageBatch Execute(ImageBatch image, NodeContext context)
+    {
+        for (int i = 1; i <= 3; i++) context.Progress(i, 3, $"step {i}");
+        context.Preview([0x89, 0x50, 0x4E, 0x47, 7, 7]);
+        return image;
+    }
+}
+
 /// <summary>
 /// Remote slices (Hive M4) over two REAL Swarm sessions in this process (SwarmLink: two RTC peer connections, real DTLS, the real
 /// handshake against a signed registry): device A asks, device B runs. The slice's result spliced into the whole prompt must give the
@@ -142,6 +154,46 @@ public class RemoteSliceTests
             Assert.That(next["inv"].Values[0], Is.TypeOf<ImageBatch>());
             Assert.That(link.B.Closed.IsCompleted, Is.False);
             Assert.That(link.B.IgnoredMessages, Is.EqualTo(1));
+        }
+    }
+
+    sealed class Recorder : IExecutionObserver
+    {
+        public readonly List<string> Events = [];
+        public readonly List<int> Threads = [];
+        void Add(string e) { lock (Events) { Events.Add(e); Threads.Add(Environment.CurrentManagedThreadId); } }
+        public void OnNodeExecuting(string nodeId) => Add($"executing {nodeId}");
+        public void OnNodeProgress(string nodeId, double value, double max, string? message) => Add($"progress {nodeId} {value}/{max} {message}");
+        public void OnNodePreview(string nodeId, byte[] png) => Add($"preview {nodeId} {png.Length}");
+        public void OnNodeExecuted(string nodeId, NodeOutputs outputs) => Add($"executed {nodeId}");
+    }
+
+    [Test, CancelAfter(120_000)]
+    public async Task A_remote_nodes_progress_and_previews_reach_the_requesters_observer_in_order()
+    {
+        var registry = Registry();
+        var (link, client, _) = await LinkAsync(new PromptExecutor(registry), "cpu");
+        using (link)
+        {
+            var g = new PromptGraph();
+            g.Add("pic", "EmptyImage", ("width", 8L), ("height", 8L), ("batch_size", 1L), ("color", 0L));
+            g.Add("steps", "HiveTestSteps", ("image", PromptInput.Link("pic")));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("steps")));
+            var seen = new Recorder();
+            await new PromptExecutor(registry).ExecuteAsync(g, new ExecutionOptions
+            {
+                OutputNodeIds = ["out"],
+                Remote = new Dictionary<string, IRemoteSliceRunner> { ["steps"] = new SwarmSliceRunner(client, "cpu") },
+            }, seen);
+            var remote = seen.Events.Where(e => e.Contains("steps")).ToList();
+            TestContext.Out.WriteLine(string.Join(" | ", seen.Events));
+            // progress travels on the control channel and previews on the bulk one (a big picture must not hold up a cancel): each channel is
+            // ordered, the two are not ordered against each other
+            Assert.That(remote[0], Is.EqualTo("executing steps"), "the node starts first");
+            Assert.That(remote.Where(e => e.StartsWith("progress")), Is.EqualTo(new[] { "progress steps 1/3 step 1", "progress steps 2/3 step 2", "progress steps 3/3 step 3" }),
+                "its progress, in order");
+            Assert.That(remote.Where(e => e.StartsWith("preview")), Is.EqualTo(new[] { "preview steps 6" }), "and its preview");
+            Assert.That(seen.Events.IndexOf("executing out"), Is.GreaterThan(seen.Events.IndexOf("progress steps 3/3 step 3")), "all of it before the next node runs");
         }
     }
 

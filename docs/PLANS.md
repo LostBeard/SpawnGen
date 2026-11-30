@@ -1183,6 +1183,9 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    executor queues a remote slice's events and replays them on its own flow (OnNodeExecuting, then OnNodeProgress / OnNodePreview in order)
    while it awaits that node, so observers (the UI) are never called from Swarm's threads. Tests: a CPU node reporting steps, over real
    sessions, arrives in order on the requester's observer; red-checked.
+   **DONE 2026-11-30:** as planned. Each channel is ordered, the two are not ordered against each other: a preview (bulk) can arrive between two
+   progress steps (control); that is by design (a big picture must not hold up a cancel). Test over real sessions: executing first, the three
+   steps in order, the preview, all before the next node runs (3 green runs; red: without the relay the observer gets nothing).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

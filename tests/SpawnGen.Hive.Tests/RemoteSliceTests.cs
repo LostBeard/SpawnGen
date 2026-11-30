@@ -380,4 +380,72 @@ public class RemoteSliceTests
         await client.RunAsync(slice, backend, ["ks"], null, skill.Key);
         Assert.That((await host.GetStateAsync()).MeasuredSecondsPerRequest.ContainsKey(skill.Key), Is.True, "the second is");
     }
+
+    /// <summary>
+    /// Conditioning on the wire: the requester encodes the prompts itself and sends only the sampler, with its two CONDITIONINGs provided.
+    /// The slice's skill (what runs there) is the DiT alone; the peer never leases the text encoder; the spliced picture is the plain run's.
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT with anima-preview3-base, qwen_3_06b_base, qwen_image_vae and a GPU.")]
+    public async Task A_sampler_sent_with_its_conditioning_needs_only_the_DiT_and_gives_the_plain_picture()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        if (string.IsNullOrEmpty(root)) Assert.Ignore("SPAWNGEN_MODELS_ROOT is not set.");
+        ModelFolders.Scan(root);
+        var registry = Registry();
+        var source = new DesktopModelSource(root, MlRuntime.RepoFolders);
+        PromptGraph Anima()
+        {
+            var g = new PromptGraph();
+            g.Add("unet", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+            g.Add("clip", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+            g.Add("vae", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
+            g.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Positive));
+            g.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", Negative));
+            g.Add("latent", "EmptyLatentImage", ("width", 256L), ("height", 256L), ("batch_size", 1L));
+            g.Add("ks", "KSampler", ("model", PromptInput.Link("unet")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+                ("latent_image", PromptInput.Link("latent")), ("seed", 42L), ("steps", 4L), ("cfg", 4.0), ("sampler_name", "er_sde"), ("scheduler", "simple"), ("denoise", 1.0));
+            g.Add("dec", "VAEDecode", ("samples", PromptInput.Link("ks")), ("vae", PromptInput.Link("vae")));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("dec")));
+            return g;
+        }
+        static async Task<float[]> Host(object? v) { var t = (HostTensor)v!; await t.ToHostAsync(); return t.Data; }
+        string[] outs = ["out", "dec"];
+        using var runtime = new MlRuntime(source);
+        string backend = SliceBackend.Of(runtime.Accelerator);
+        var mine = new PromptExecutor(registry, new Services(runtime));
+        float[] plain = await Host((await mine.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs })).Outputs["dec"].Values[0]);
+        var encoded = await new PromptExecutor(registry, new Services(runtime)).ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = ["pos", "neg"] });
+        var provided = new Dictionary<string, NodeOutputs> { ["pos"] = encoded.Outputs["pos"], ["neg"] = encoded.Outputs["neg"] };
+
+        var slice = PromptSlicer.Upstream(Anima(), "ks");
+        var runs = PromptSlicer.Runs(slice, ["ks"], provided.Keys);
+        var models = await ModelIdentity.ModelsAsync(runs, source);
+        Assert.That(models, Has.Count.EqualTo(1), "with its conditioning provided, the sampler needs only the DiT");
+        var skill = SliceSkills.Of(models!, backend);
+
+        using var peerRuntime = new MlRuntime(source);
+        var peer = new SlicePeer(new PromptExecutor(registry, new Services(peerRuntime)), backend, peerRuntime);
+        IReadOnlyList<string> leased = [];
+        peer.SliceRan += (_, keys, _) => leased = keys;
+        var crypto = new DotNetCrypto();
+        var rk = await SwarmKey.GenerateAsync(crypto);
+        var hive = await SwarmKey.HiveIdAsync(crypto, rk.PublicKey);
+        var a = await SwarmKey.GenerateAsync(crypto);
+        var b = await SwarmKey.GenerateAsync(crypto);
+        var reg = await SwarmRegistry.CreateSignedAsync(rk, hive, 1, [new SwarmMember(a.PublicKey, SwarmRole.Worker, 10, "a", 1), new SwarmMember(b.PublicKey, SwarmRole.Worker, 10, "b", 1)],
+            [new SwarmOwner(rk.PublicKey, "root", 1)], []);
+        async Task<RegistryVerifier> V() { var v = new RegistryVerifier(crypto, hive, rk.PublicKey); await v.AcceptAsync(reg.ToWire()); return v; }
+        using var link = await SwarmLink.ConnectAsync(crypto, a, await V(), b, await V());
+        var client = new SliceClient(link.A);
+        peer.Attach(link.B);
+        link.A.Start(); link.B.Start();
+
+        var remote = await client.RunAsync(slice, backend, ["ks"], provided, skill.Key);
+        var spliced = await mine.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs, ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["ks"] = remote["ks"] } });
+        int differ = Enumerable.Range(0, plain.Length).Count(i => BitConverter.SingleToInt32Bits(plain[i]) != BitConverter.SingleToInt32Bits((spliced.Outputs["dec"].Values[0] as ImageBatch)!.Data[i]));
+        TestContext.Out.WriteLine($"{backend}: request {client.LastRequestBytes} bytes (two CONDITIONINGs), the peer leased {string.Join(", ", leased)}; picture values differing {differ} of {plain.Length}");
+        Assert.That(differ, Is.EqualTo(0), "the plain run's picture");
+        Assert.That(leased, Has.None.Contains("qwen"), "the peer never loaded the text encoder");
+        Assert.That(leased, Has.Some.Contains("anima-preview3-base"));
+    }
 }

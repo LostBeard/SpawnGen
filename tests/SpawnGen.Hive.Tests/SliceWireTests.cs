@@ -103,6 +103,54 @@ public class SliceWireTests
     }
 
     [Test]
+    public void A_conditioning_travels_with_everything_it_carries()
+    {
+        var mask = new MaskBatch(1, 4, 4, Values(16, 5));
+        var concat = new LatentBatch(1, 4, 2, 2, Values(16, 6));
+        var refLatent = new LatentBatch(1, 16, 1, 2, 2, Values(64, 7));
+        var full = new SpawnGen.Nodes.ML.CondEntry(Values(2 * 8, 8), [1, 2, 8])
+        {
+            Strength = 0.75f, Area = new SpawnGen.Nodes.ML.CondArea(8, 16, 64, 32), Mask = mask, StartPercent = 0.1f, EndPercent = 0.9f,
+            Pooled = Values(8, 9), Size = new SpawnGen.Nodes.ML.SdxlSize(1024, 768, 0, 8, 1024, 1024), ConcatLatent = concat, ConcatMask = mask,
+            Guidance = 3.5, ReferenceLatents = [refLatent], ReferenceLatentsMethod = "index", Lyrics = new HostTensor([1, 2, 4], Values(8, 10)),
+            AudioCodes = [1, 63999], T5Ids = [5, 6, 1], FrameRate = 24.0, KeyframeBoxes = Values(6, 11),
+        };
+        var plain = new SpawnGen.Nodes.ML.CondEntry(Values(4, 12), [1, 1, 4]);
+        var sent = new SpawnGen.Nodes.ML.Conditioning([full, plain]);
+        var got = (SpawnGen.Nodes.ML.Conditioning)SliceWire.DecodeResult(SliceWire.Encode(new SliceWire.SliceResult(Guid.NewGuid(), [new("enc", 0, sent)]))).Outputs[0].Item!;
+        Assert.That(got.Entries, Has.Count.EqualTo(2));
+        var e = got.Entries[0];
+        SameBits(full.Embeddings, e.Embeddings);
+        Assert.That(e.Shape, Is.EqualTo(new[] { 1, 2, 8 }));
+        Assert.That((e.Strength, e.Area, e.StartPercent, e.EndPercent, e.Size, e.Guidance, e.ReferenceLatentsMethod, e.FrameRate),
+            Is.EqualTo((full.Strength, full.Area, full.StartPercent, full.EndPercent, full.Size, full.Guidance, full.ReferenceLatentsMethod, full.FrameRate)));
+        SameBits(mask.Data, e.Mask!.Data);
+        SameBits(full.Pooled!, e.Pooled!);
+        SameBits(concat.Data, e.ConcatLatent!.Data);
+        SameBits(mask.Data, e.ConcatMask!.Data);
+        SameBits(refLatent.Data, e.ReferenceLatents!.Single().Data);
+        Assert.That(e.ReferenceLatents!.Single().Shape, Is.EqualTo(new[] { 1, 16, 1, 2, 2 }));
+        SameBits(full.Lyrics!.Data, e.Lyrics!.Data);
+        Assert.That((e.AudioCodes, e.T5Ids), Is.EqualTo((full.AudioCodes, full.T5Ids)));
+        SameBits(full.KeyframeBoxes!, e.KeyframeBoxes!);
+        var p = got.Entries[1];
+        Assert.That((p.Strength, p.Area, p.Mask, p.Pooled, p.T5Ids, p.EndPercent), Is.EqualTo((1f, (SpawnGen.Nodes.ML.CondArea?)null, (MaskBatch?)null, (float[]?)null, (int[]?)null, 1f)));
+    }
+
+    [Test]
+    public void Every_conditioning_field_is_carried_or_refused_by_name()
+    {
+        // A field added to CondEntry must be added to the wire (or refused there) before it can travel: otherwise a peer would sample without it.
+        var known = new[] { "Embeddings", "Shape", "Strength", "Area", "Mask", "StartPercent", "EndPercent", "Pooled", "Size", "Control", "ControlApplyToUncond",
+            "ConcatLatent", "ConcatMask", "Guidance", "ReferenceLatents", "ReferenceLatentsMethod", "Lyrics", "AudioCodes", "T5Ids", "FrameRate", "KeyframeBoxes", "GuideAttention" };
+        var fields = typeof(SpawnGen.Nodes.ML.CondEntry).GetProperties().Where(p => p.Name != "EqualityContract").Select(p => p.Name).Order().ToArray();
+        Assert.That(fields, Is.EqualTo(known.Order().ToArray()), "update SliceWire's CONDITIONING (and this list) for the new field");
+        var guided = new SpawnGen.Nodes.ML.Conditioning([new SpawnGen.Nodes.ML.CondEntry([1f], [1, 1, 1]) { GuideAttention = [] }]);
+        Assert.That(() => SliceWire.Encode(new SliceWire.SliceResult(Guid.NewGuid(), [new("g", 0, guided)])),
+            Throws.TypeOf<NotSupportedException>().With.Message.Contains("g:0").And.Message.Contains("guide attention"));
+    }
+
+    [Test]
     public void A_broken_message_is_refused()
     {
         var good = SliceWire.Encode(new SliceWire.SliceResult(Guid.NewGuid(), [new("9", 0, new MaskBatch(1, 4, 4, Values(16, 4)))]));

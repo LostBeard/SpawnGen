@@ -140,6 +140,32 @@ public static class SliceWire
 
     static CanonicalReader Reader(ReadOnlyMemory<byte> payload) => new(payload, MaxMessageBytes);
 
+    /// <summary>
+    /// Brings every tensor a value holds to the host, nested ones included (a LATENT's noise mask; a CONDITIONING's mask, concat latent,
+    /// reference latents and lyrics), so it can be encoded: the one host copy the wire needs.
+    /// </summary>
+    public static async Task ToHostAsync(object? item)
+    {
+        switch (item)
+        {
+            case LatentBatch l:
+                await l.ToHostAsync().ConfigureAwait(false);
+                if (l.NoiseMask is { } nm) await nm.ToHostAsync().ConfigureAwait(false);
+                break;
+            case HostTensor t: await t.ToHostAsync().ConfigureAwait(false); break;
+            case SpawnGen.Nodes.ML.Conditioning c:
+                foreach (var e in c.Entries)
+                {
+                    if (e.Mask is { } m) await m.ToHostAsync().ConfigureAwait(false);
+                    if (e.ConcatLatent is { } cl) await ToHostAsync(cl).ConfigureAwait(false);
+                    if (e.ConcatMask is { } cm) await cm.ToHostAsync().ConfigureAwait(false);
+                    foreach (var r in e.ReferenceLatents ?? []) await ToHostAsync(r).ConfigureAwait(false);
+                    if (e.Lyrics is { } ly) await ly.ToHostAsync().ConfigureAwait(false);
+                }
+                break;
+        }
+    }
+
     static Guid Id(CanonicalReader r)
     {
         var b = r.Bytes();
@@ -149,7 +175,7 @@ public static class SliceWire
 
     // ---- values ----
 
-    const byte Null = 0, Latent = 1, Image = 2, Mask = 3, Int = 10, Real = 11, Text = 12, Flag = 13;
+    const byte Null = 0, Latent = 1, Image = 2, Mask = 3, Cond = 4, Int = 10, Real = 11, Text = 12, Flag = 13;
 
     static void WriteValue(CanonicalWriter w, Value v)
     {
@@ -172,6 +198,7 @@ public static class SliceWire
                 w.Optional(l.BatchIndex, (x, ix) => x.List(ix, (y, i) => y.I64(i)));
                 break;
             case ImageBatch i: w.U8(Image); Tensor(w, i); break;
+            case SpawnGen.Nodes.ML.Conditioning c: w.U8(Cond); WriteConditioning(w, c, where); break;
             case MaskBatch m: w.U8(Mask); Tensor(w, m); break;
             case long n: w.U8(Int).I64(n); break;
             case int n: w.U8(Int).I64(n); break;
@@ -223,6 +250,7 @@ public static class SliceWire
                 return new ImageBatch(s[0], s[1], s[2], s[3], d);
             }
             case Mask: { var (s, d) = ReadTensor(r); return Mask3(s, d); }
+            case Cond: return ReadConditioning(r);
             case Int: return r.I64();
             case Real: return BitConverter.Int64BitsToDouble((long)r.U64());
             case Text: return r.String();
@@ -230,6 +258,81 @@ public static class SliceWire
             default: throw new CanonicalFormatException($"unknown value kind {kind}");
         }
     }
+
+    // ---- CONDITIONING: every entry's text context and the plain data that limits or adds to it. What is not data (a ControlNet use holds
+    // patch delegates; a guide's attention entries are not measured on the wire yet) is refused by name, never dropped silently. ----
+
+    static void WriteConditioning(CanonicalWriter w, SpawnGen.Nodes.ML.Conditioning c, string where)
+    {
+        foreach (var e in c.Entries)
+        {
+            if (e.Control is not null) throw new NotSupportedException($"{where}: a CONDITIONING with a ControlNet applied does not travel to a peer yet (send the slice with its Apply ControlNet node).");
+            if (e.GuideAttention is not null) throw new NotSupportedException($"{where}: a CONDITIONING with LTX guide attention entries does not travel to a peer yet.");
+            if (e.ControlApplyToUncond) throw new NotSupportedException($"{where}: a CONDITIONING with a ControlNet applied to the negative does not travel to a peer yet.");
+        }
+        w.List(c.Entries.ToArray(), (x, e) =>
+        {
+            x.List(e.Shape, (y, d) => y.U32(checked((uint)d)));
+            x.Bytes(MemoryMarshal.AsBytes(e.Embeddings.AsSpan()));
+            x.U32(BitConverter.SingleToUInt32Bits(e.Strength));
+            x.Optional(e.Area, (y, a) => y.U64((ulong)BitConverter.DoubleToInt64Bits(a.X)).U64((ulong)BitConverter.DoubleToInt64Bits(a.Y))
+                .U64((ulong)BitConverter.DoubleToInt64Bits(a.Width)).U64((ulong)BitConverter.DoubleToInt64Bits(a.Height)).Bool(a.Fractional));
+            x.Optional(e.Mask, (y, m) => Tensor(y, m));
+            x.U32(BitConverter.SingleToUInt32Bits(e.StartPercent)).U32(BitConverter.SingleToUInt32Bits(e.EndPercent));
+            x.Optional(e.Pooled, (y, v) => y.Bytes(MemoryMarshal.AsBytes(v.AsSpan())));
+            x.Optional(e.Size, (y, z) => y.I64(z.Width).I64(z.Height).I64(z.CropW).I64(z.CropH).I64(z.TargetWidth).I64(z.TargetHeight));
+            x.Optional(e.ConcatLatent, (y, l) => WriteItem(y, l, where + " concat_latent_image"));
+            x.Optional(e.ConcatMask, (y, m) => Tensor(y, m));
+            x.Optional(e.Guidance, (y, g) => y.U64((ulong)BitConverter.DoubleToInt64Bits(g)));
+            x.Optional(e.ReferenceLatents?.ToArray(), (y, list) => y.List(list, (z, l) => WriteItem(z, l, where + " reference_latents")));
+            x.Optional(e.ReferenceLatentsMethod, (y, m) => y.String(m));
+            x.Optional(e.Lyrics, (y, t) => { y.List(t.Shape, (z, d) => z.U32(checked((uint)d))); y.Bytes(MemoryMarshal.AsBytes(t.Data.AsSpan())); });
+            x.Optional(e.AudioCodes, (y, codes) => y.List(codes, (z, v) => z.I64(v)));
+            x.Optional(e.T5Ids, (y, ids) => y.List(ids, (z, v) => z.I64(v)));
+            x.Optional(e.FrameRate, (y, f) => y.U64((ulong)BitConverter.DoubleToInt64Bits(f)));
+            x.Optional(e.KeyframeBoxes, (y, v) => y.Bytes(MemoryMarshal.AsBytes(v.AsSpan())));
+        });
+    }
+
+    static float[] Floats(CanonicalReader r)
+    {
+        var b = r.BytesSlice();
+        if (b.Length % 4 != 0) throw new CanonicalFormatException("a float list that is not whole floats");
+        var v = new float[b.Length / 4];
+        b.Span.CopyTo(MemoryMarshal.AsBytes(v.AsSpan()));
+        return v;
+    }
+
+    static double F64(CanonicalReader r) => BitConverter.Int64BitsToDouble((long)r.U64());
+
+    static SpawnGen.Nodes.ML.Conditioning ReadConditioning(CanonicalReader r) => new(r.List(x =>
+    {
+        var shape = x.List(y => checked((int)y.U32())).ToArray();
+        var emb = Floats(x);
+        long count = 1; foreach (var d in shape) count *= d;
+        if (emb.LongLength != count) throw new CanonicalFormatException($"a conditioning of shape [{string.Join(",", shape)}] with {emb.Length} values");
+        return new SpawnGen.Nodes.ML.CondEntry(emb, shape)
+        {
+            Strength = BitConverter.UInt32BitsToSingle(x.U32()),
+            Area = x.OptionalValue(y => new SpawnGen.Nodes.ML.CondArea(F64(y), F64(y), F64(y), F64(y), y.Bool())),
+            Mask = x.OptionalRef(y => { var (s, d) = ReadTensor(y); return Mask3(s, d); }),
+            StartPercent = BitConverter.UInt32BitsToSingle(x.U32()),
+            EndPercent = BitConverter.UInt32BitsToSingle(x.U32()),
+            Pooled = x.OptionalRef(Floats),
+            Size = x.OptionalValue(y => new SpawnGen.Nodes.ML.SdxlSize(checked((int)y.I64()), checked((int)y.I64()), checked((int)y.I64()), checked((int)y.I64()),
+                checked((int)y.I64()), checked((int)y.I64()))),
+            ConcatLatent = x.OptionalRef(y => ReadItem(y) as LatentBatch ?? throw new CanonicalFormatException("concat_latent_image is not a LATENT")),
+            ConcatMask = x.OptionalRef(y => { var (s, d) = ReadTensor(y); return Mask3(s, d); }),
+            Guidance = x.OptionalValue(F64),
+            ReferenceLatents = x.OptionalRef(y => (IReadOnlyList<LatentBatch>)y.List(z => ReadItem(z) as LatentBatch ?? throw new CanonicalFormatException("a reference latent is not a LATENT"))),
+            ReferenceLatentsMethod = x.OptionalRef(y => y.String()),
+            Lyrics = x.OptionalRef(y => { var s = y.List(z => checked((int)z.U32())).ToArray(); return new HostTensor(s, Floats(y)); }),
+            AudioCodes = x.OptionalRef(y => y.List(z => checked((int)z.I64())).ToArray()),
+            T5Ids = x.OptionalRef(y => y.List(z => checked((int)z.I64())).ToArray()),
+            FrameRate = x.OptionalValue(F64),
+            KeyframeBoxes = x.OptionalRef(Floats),
+        };
+    }));
 
     static MaskBatch Mask3(int[] s, float[] d) =>
         s.Length == 3 ? new MaskBatch(s[0], s[1], s[2], d) : throw new CanonicalFormatException($"a MASK is 3-D, this one {s.Length}-D");

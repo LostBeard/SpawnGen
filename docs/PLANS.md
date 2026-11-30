@@ -1160,6 +1160,13 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    the runtime's keys to files by their "{repo}/{file}" suffix (SpawnGen's keys name the file they load); a model is resident only when its
    keys are kept, MEASURED (Residency.Known > 0; -1 = never measured) and hold at least a quarter of its file's size. Gate: only the DiT,
    at its measured 4,215,009,564 bytes; the encoder is cached (red: without the quarter rule it was claimed).
+   **CONDITIONING on the wire, 2026-11-30:** SliceWire carries every data field of every entry (context rows, strength, area, mask, timestep
+   range, pooled, SDXL size, concat latent / mask, guidance, reference latents + method, lyrics, audio codes, T5 ids, frame rate, keyframe
+   boxes); a ControlNet use (patch delegates) and LTX guide attention are refused by name; a test pins CondEntry's property list so a new
+   field cannot travel unhandled. SliceWire.ToHostAsync brings nested tensors to the host. PromptSlicer.Runs(graph, outputs, provided) =
+   what really runs, for the skill. GPU gate: the requester encodes the prompts and sends only the sampler with both conditionings (194 KB):
+   the skill is the DiT alone, the peer leases only the DiT, the picture is identical (red: T5 ids dropped -> refused). Next: the executor
+   itself sending remote nodes with locally computed inputs (encode here, sample there), so ExecutionOptions.Remote can cut at the encoders.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

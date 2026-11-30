@@ -37,6 +37,28 @@ public static class PromptSlicer
         return slice;
     }
 
+    /// <summary>
+    /// The nodes of <paramref name="graph"/> that run for <paramref name="outputNodeIds"/> when <paramref name="provided"/> nodes' outputs are handed
+    /// in: everything upstream of the outputs, without going past a provided node (it is kept: its value is used; what only it reads is not).
+    /// A slice whose conditioning is provided does not run its text encoder, so the encoder is no part of what a peer must hold (its hive skill).
+    /// </summary>
+    public static PromptGraph Runs(PromptGraph graph, IEnumerable<string> outputNodeIds, IEnumerable<string> provided)
+    {
+        var stop = new HashSet<string>(provided, StringComparer.Ordinal);
+        var runs = new PromptGraph();
+        var stack = new Stack<string>(outputNodeIds);
+        while (stack.Count > 0)
+        {
+            var id = stack.Pop();
+            if (runs.Nodes.ContainsKey(id) || !graph.Nodes.TryGetValue(id, out var node)) continue;
+            runs.Nodes[id] = node;
+            if (stop.Contains(id)) continue;
+            foreach (var input in node.Inputs.Values)
+                if (input.IsLink) stack.Push(input.NodeId!);
+        }
+        return runs;
+    }
+
     /// <summary>The nodes of the whole prompt that read from <paramref name="nodeId"/>'s outputs: where a slice's result is spliced back in.</summary>
     public static IReadOnlyList<string> Readers(PromptGraph graph, string nodeId) =>
         [.. graph.Nodes.Where(n => n.Value.Inputs.Values.Any(i => i.IsLink && i.NodeId == nodeId)).Select(n => n.Key).Order(StringComparer.Ordinal)];

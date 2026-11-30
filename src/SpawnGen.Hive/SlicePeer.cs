@@ -131,8 +131,7 @@ public sealed class SlicePeer
                 if (!result.Outputs.TryGetValue(id, out var o)) throw new InvalidOperationException($"Node {id} gave no output.");
                 for (int slot = 0; slot < o.Values.Length; slot++)
                 {
-                    if (o.Values[slot] is HostTensor t) await t.ToHostAsync().ConfigureAwait(false);
-                    if (o.Values[slot] is LatentBatch { NoiseMask: { } mask }) await mask.ToHostAsync().ConfigureAwait(false);
+                    await SliceWire.ToHostAsync(o.Values[slot]).ConfigureAwait(false);
                     outputs.Add(new SliceWire.Value(id, slot, o.Values[slot]));
                 }
             }

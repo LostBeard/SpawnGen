@@ -102,8 +102,7 @@ public sealed class SliceClient
         foreach (var (id, outs) in provided ?? new Dictionary<string, NodeOutputs>())
             for (int slot = 0; slot < outs.Values.Length; slot++)
             {
-                if (outs.Values[slot] is HostTensor t) await t.ToHostAsync().ConfigureAwait(false);
-                if (outs.Values[slot] is LatentBatch { NoiseMask: { } mask }) await mask.ToHostAsync().ConfigureAwait(false);
+                await SliceWire.ToHostAsync(outs.Values[slot]).ConfigureAwait(false);
                 values.Add(new SliceWire.Value(id, slot, outs.Values[slot]));
             }
         var request = new SliceWire.SliceRequest(Guid.NewGuid(), backend, PromptJson.ToJson(slice), outputNodeIds, values, skillKey);

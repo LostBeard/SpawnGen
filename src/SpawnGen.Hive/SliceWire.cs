@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using SpawnDev.Swarm.Canonical;
 using SpawnGen.Engine.Types;
 
@@ -23,8 +24,16 @@ public static class SliceWire
     /// <summary>The largest message a session carries by default (SwarmSession.MaxMessageBytes).</summary>
     public const int MaxMessageBytes = 64 * 1024 * 1024;
 
-    const string RequestTag = "spawngen.slice.request.v2", ResultTag = "spawngen.slice.result.v2",
-        CancelTag = "spawngen.slice.cancel.v1", ErrorTag = "spawngen.slice.error.v1";
+    // The tags stay fixed from here on: what a later version adds travels as an extension (the last field of every message), which an
+    // older receiver skips (Swarm 0.2.5; the whole-hive upgrade with Hive 0.2.0).
+    const string RequestTag = "spawngen.slice.request", ResultTag = "spawngen.slice.result",
+        CancelTag = "spawngen.slice.cancel", ErrorTag = "spawngen.slice.error";
+
+    /// <summary>Extension tags SpawnGen writes (ascending). Request: the hive skill. Result: the peer's seconds from receipt to answer.</summary>
+    public const ushort SkillKeyExtension = 1, RunSecondsExtension = 2;
+
+    /// <summary>Reserves SpawnGen's message types on a session (before Start): a newer peer's unknown 0x2xx message is dropped, not a close.</summary>
+    public static void Reserve(SpawnDev.Swarm.Transport.SwarmSession session) => session.ReserveRange(0x200, 0x2FF);
 
     /// <summary>One value of a node's output (or a provided one): a LATENT, IMAGE or MASK tensor, or a scalar (long, double, string, bool, null).</summary>
     public sealed record Value(string NodeId, int Slot, object? Item);
@@ -44,38 +53,64 @@ public static class SliceWire
 
     // ---- encode ----
 
-    public static byte[] Encode(SliceRequest r) => new CanonicalWriter().Tag(RequestTag).Bytes(r.RequestId.ToByteArray()).String(r.Backend).String(r.SliceJson)
-        .List(r.OutputNodeIds.ToArray(), (w, s) => w.String(s)).List(r.Provided.ToArray(), WriteValue).Optional(r.SkillKey, (w, k) => w.String(k)).ToArray();
+    /// <param name="extra">Further extensions (tags above SpawnGen's own), as a newer sender would add them.</param>
+    public static byte[] Encode(SliceRequest r, IReadOnlyList<CanonicalExtension>? extra = null)
+    {
+        var ext = new List<CanonicalExtension>();
+        if (r.SkillKey is { } key) ext.Add(new(SkillKeyExtension, Encoding.UTF8.GetBytes(key)));
+        return new CanonicalWriter().Tag(RequestTag).Bytes(r.RequestId.ToByteArray()).String(r.Backend).String(r.SliceJson)
+            .List(r.OutputNodeIds.ToArray(), (w, s) => w.String(s)).List(r.Provided.ToArray(), WriteValue).Extensions(With(ext, extra)).ToArray();
+    }
 
-    public static byte[] Encode(SliceResult r) => new CanonicalWriter().Tag(ResultTag).Bytes(r.RequestId.ToByteArray()).List(r.Outputs.ToArray(), WriteValue)
-        .U64((ulong)BitConverter.DoubleToInt64Bits(r.RunSeconds)).ToArray();
+    public static byte[] Encode(SliceResult r, IReadOnlyList<CanonicalExtension>? extra = null)
+    {
+        var seconds = new byte[8];
+        BitConverter.TryWriteBytes(seconds, BitConverter.DoubleToInt64Bits(r.RunSeconds));
+        return new CanonicalWriter().Tag(ResultTag).Bytes(r.RequestId.ToByteArray()).List(r.Outputs.ToArray(), WriteValue)
+            .Extensions(With([new(RunSecondsExtension, seconds)], extra)).ToArray();
+    }
 
-    public static byte[] EncodeCancel(Guid requestId) => new CanonicalWriter().Tag(CancelTag).Bytes(requestId.ToByteArray()).ToArray();
+    public static byte[] EncodeCancel(Guid requestId, IReadOnlyList<CanonicalExtension>? extra = null) =>
+        new CanonicalWriter().Tag(CancelTag).Bytes(requestId.ToByteArray()).Extensions(With([], extra)).ToArray();
 
-    public static byte[] Encode(SliceError e) => new CanonicalWriter().Tag(ErrorTag).Bytes(e.RequestId.ToByteArray()).String(e.Code).String(e.Message).ToArray();
+    public static byte[] Encode(SliceError e, IReadOnlyList<CanonicalExtension>? extra = null) =>
+        new CanonicalWriter().Tag(ErrorTag).Bytes(e.RequestId.ToByteArray()).String(e.Code).String(e.Message).Extensions(With([], extra)).ToArray();
+
+    static List<CanonicalExtension> With(List<CanonicalExtension> own, IReadOnlyList<CanonicalExtension>? extra)
+    {
+        if (extra is not null) own.AddRange(extra);
+        return own;
+    }
+
+    static string? ExtensionText(IReadOnlyList<CanonicalExtension> ext, ushort tag) =>
+        ext.FirstOrDefault(e => e.Tag == tag) is { Value.Length: > 0 } hit ? Encoding.UTF8.GetString(hit.Value.Span) : null;
 
     // ---- decode ----
 
     public static SliceRequest DecodeRequest(ReadOnlyMemory<byte> payload)
     {
         var r = Reader(payload).ExpectTag(RequestTag);
-        var result = new SliceRequest(Id(r), r.String(), r.String(), r.List(x => x.String()), r.List(ReadValue), r.OptionalRef(x => x.String()));
+        var result = new SliceRequest(Id(r), r.String(), r.String(), r.List(x => x.String()), r.List(ReadValue));
+        var ext = r.Extensions();
         r.End();
-        return result;
+        return result with { SkillKey = ExtensionText(ext, SkillKeyExtension) };
     }
 
     public static SliceResult DecodeResult(ReadOnlyMemory<byte> payload)
     {
         var r = Reader(payload).ExpectTag(ResultTag);
-        var result = new SliceResult(Id(r), r.List(ReadValue), BitConverter.Int64BitsToDouble((long)r.U64()));
+        var result = new SliceResult(Id(r), r.List(ReadValue));
+        var ext = r.Extensions();
         r.End();
-        return result;
+        return ext.FirstOrDefault(e => e.Tag == RunSecondsExtension) is { Value.Length: 8 } secs
+            ? result with { RunSeconds = BitConverter.Int64BitsToDouble(BitConverter.ToInt64(secs.Value.Span)) } : result;
     }
 
     public static Guid DecodeCancel(ReadOnlyMemory<byte> payload)
     {
         var r = Reader(payload).ExpectTag(CancelTag);
         var id = Id(r);
+        r.Extensions();
         r.End();
         return id;
     }
@@ -84,6 +119,7 @@ public static class SliceWire
     {
         var r = Reader(payload).ExpectTag(ErrorTag);
         var result = new SliceError(Id(r), r.String(), r.String());
+        r.Extensions();
         r.End();
         return result;
     }
@@ -204,10 +240,10 @@ public static class SliceWire
         if (shape.Length is < 1 or > 8) throw new CanonicalFormatException($"a tensor of {shape.Length} dimensions");
         long count = 1;
         foreach (var d in shape) { if (d < 0) throw new CanonicalFormatException("a negative dimension"); count *= d; }
-        var bytes = r.Bytes();
-        if (bytes.LongLength != count * sizeof(float)) throw new CanonicalFormatException($"shape [{string.Join(",", shape)}] needs {count * 4} bytes, the message has {bytes.Length}");
+        var bytes = r.BytesSlice();   // a view into the message: the one copy is into the tensor's own array
+        if (bytes.Length != count * sizeof(float)) throw new CanonicalFormatException($"shape [{string.Join(",", shape)}] needs {count * 4} bytes, the message has {bytes.Length}");
         var data = new float[count];
-        bytes.AsSpan().CopyTo(MemoryMarshal.AsBytes(data.AsSpan()));
+        bytes.Span.CopyTo(MemoryMarshal.AsBytes(data.AsSpan()));
         return (shape, data);
     }
 }

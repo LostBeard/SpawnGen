@@ -1121,6 +1121,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    and SwarmSession.ReserveRange(first, last) (unregistered types in the range dropped and counted). Adopt both in the same whole-hive
    upgrade as Hive 0.2.0: Extensions() last in 0x200..0x203, ReserveRange(0x200, 0x2FF), and a test that an unknown extension and an
    unknown 0x2xx type leave the session up.
+   **Forward compatibility DONE 2026-11-30 (the whole-hive upgrade: Swarm 0.2.5 + Hive 0.2.0, wire version 2, the last break):** the slice
+   tags are fixed ("spawngen.slice.request" / result / cancel / error) and every message ends with Extensions(); the skill key (extension 1)
+   and the peer's seconds (extension 2) travel as extensions; tensors are read with BytesSlice (one copy, into the tensor); SlicePeer and
+   SliceClient ReserveRange(0x200, 0x2FF). Tests: every message decodes with unknown extensions; an unknown 0x2FE over a real session is
+   dropped (IgnoredMessages 1) and the next slice runs. Both red-checked. Every SpawnGen hive member must be on this build at once.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

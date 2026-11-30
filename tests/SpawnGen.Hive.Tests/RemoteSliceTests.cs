@@ -129,6 +129,22 @@ public class RemoteSliceTests
     }
 
     [Test, CancelAfter(120_000)]
+    public async Task A_newer_peers_unknown_message_type_does_not_close_the_session()
+    {
+        var registry = Registry();
+        var (link, client, peer) = await LinkAsync(new PromptExecutor(registry), "cpu");
+        using (link)
+        {
+            // a message type a later SpawnGen might add (0x2FE), sent from the requester's side: the peer drops it and stays connected
+            await link.A.SendAsync(0x2FE, new byte[] { 9, 9, 9 });
+            var next = await client.RunAsync(PromptSlicer.Upstream(Whole(), "inv"), "cpu", ["inv"]).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.That(next["inv"].Values[0], Is.TypeOf<ImageBatch>());
+            Assert.That(link.B.Closed.IsCompleted, Is.False);
+            Assert.That(link.B.IgnoredMessages, Is.EqualTo(1));
+        }
+    }
+
+    [Test, CancelAfter(120_000)]
     public async Task A_peer_on_another_backend_refuses_the_slice()
     {
         var (link, client, peer) = await LinkAsync(new PromptExecutor(Registry()), "OpenCL/Ellesmere");

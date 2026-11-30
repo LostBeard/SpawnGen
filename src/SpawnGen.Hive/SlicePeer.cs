@@ -54,6 +54,7 @@ public sealed class SlicePeer
     /// <summary>Registers the request and cancel handlers on <paramref name="session"/>. Call before <c>session.Start()</c>.</summary>
     public void Attach(SwarmSession session)
     {
+        SliceWire.Reserve(session);
         // a session channel runs its handlers one at a time: the slice runs in the background so a Cancel (control channel) and the
         // next request are not held behind it
         session.Register(SliceWire.RequestType, SwarmRole.Worker, m => { _ = RunAsync(session, m.Payload); return Task.CompletedTask; });

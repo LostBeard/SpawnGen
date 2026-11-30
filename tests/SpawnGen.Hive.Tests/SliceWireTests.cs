@@ -89,6 +89,20 @@ public class SliceWireTests
     }
 
     [Test]
+    public void A_newer_senders_extensions_are_skipped()
+    {
+        // what a later SpawnGen adds travels as extensions this version does not know: every message still decodes
+        CanonicalExtension[] newer = [new(50, new byte[] { 1, 2, 3 }), new(51, new byte[300])];
+        var id = Guid.NewGuid();
+        var request = SliceWire.DecodeRequest(SliceWire.Encode(new SliceWire.SliceRequest(id, "cpu", "{}", ["1"], [], "skill-k"), newer));
+        Assert.That((request.RequestId, request.SkillKey), Is.EqualTo((id, "skill-k")));
+        var result = SliceWire.DecodeResult(SliceWire.Encode(new SliceWire.SliceResult(id, [new("1", 0, 7L)], 0.5), newer));
+        Assert.That((result.RunSeconds, result.Outputs[0].Item), Is.EqualTo((0.5, (object)7L)));
+        Assert.That(SliceWire.DecodeCancel(SliceWire.EncodeCancel(id, newer)), Is.EqualTo(id));
+        Assert.That(SliceWire.DecodeError(SliceWire.Encode(new SliceWire.SliceError(id, "failed", "x"), newer)).Code, Is.EqualTo("failed"));
+    }
+
+    [Test]
     public void A_broken_message_is_refused()
     {
         var good = SliceWire.Encode(new SliceWire.SliceResult(Guid.NewGuid(), [new("9", 0, new MaskBatch(1, 4, 4, Values(16, 4)))]));

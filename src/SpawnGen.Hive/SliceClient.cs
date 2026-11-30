@@ -29,6 +29,7 @@ public sealed class SliceClient
     public SliceClient(SwarmSession session)
     {
         _session = session;
+        SliceWire.Reserve(session);
         session.Register(SliceWire.ResultType, SwarmRole.Worker, m =>
         {
             try

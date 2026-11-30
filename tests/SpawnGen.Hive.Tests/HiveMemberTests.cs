@@ -107,4 +107,63 @@ public class HiveMemberTests
             try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }
+
+    /// <summary>
+    /// Pairing through the tracker (Swarm 0.2.9): the owner shows an invite, the new device scans it, both see the same 6-digit code, the owner
+    /// confirms. The new device's folder then starts it as a member, and it serves a member that was enrolled BEFORE it (whose registry does
+    /// not list it yet): the hive's registry spreads.
+    /// </summary>
+    [Test, CancelAfter(300_000)]
+    public async Task A_device_paired_through_the_tracker_joins_and_serves_an_earlier_member()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "spawngen-pair-" + Guid.NewGuid().ToString("N"));
+        var tracker = WebApplication.CreateBuilder();
+        tracker.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var trackerApp = tracker.Build();
+        trackerApp.UseWebSockets();
+        trackerApp.UseRtcSignaling("/announce");
+        await trackerApp.StartAsync();
+        string trackerUrl = trackerApp.Urls.Single().Replace("http://", "ws://") + "/announce";
+        try
+        {
+            var crypto = new DotNetCrypto();
+            string owner = Path.Combine(root, "owner"), a = Path.Combine(root, "a"), b = Path.Combine(root, "b");
+            await HiveOwner.EnrollAsync(crypto, owner, trackerUrl, 1, [(a, "a", SwarmRole.Coordinator)]);
+
+            var guestCode = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var invite = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var hosting = HivePairing.HostAsync(crypto, owner, TimeSpan.FromSeconds(90), i => { invite.SetResult(i.ToBytes()); return Task.CompletedTask; },
+                async prompt => prompt.ShortCode == await guestCode.Task && prompt.Label == "studio");
+            var joining = HivePairing.JoinAsync(crypto, b, await invite.Task, "studio", code => guestCode.TrySetResult(code));
+            var (hostResult, joinResult) = (await hosting, await joining);
+            Assert.That(hostResult.Succeeded, Is.True, $"owner: {hostResult.Outcome} {hostResult.Detail}");
+            Assert.That(joinResult.Succeeded, Is.True, $"device: {joinResult.Outcome} {joinResult.Detail}");
+            Assert.That(File.ReadAllText(Path.Combine(b, "tracker.txt")), Is.EqualTo(trackerUrl), "the tracker came in the invite");
+
+            const string dit = "sha256:aa";
+            var skill = SliceSkills.Of([(dit, 1L << 30)], "cpu");
+            var registry = Registry();
+            var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "b"] })).Outputs["b"].Values[0]!;
+            var peer = new SlicePeer(new PromptExecutor(registry), "cpu");
+            await using var memberB = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), peer,
+                new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>([dit])), Fast());
+            await using var memberA = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, a), null, null, Fast());
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (memberA.Sessions == 0 && DateTime.UtcNow < deadline) await Task.Delay(200);
+            Assert.That(memberA.Sessions, Is.GreaterThan(0), "A (enrolled before B) met the paired device");
+            var runner = new HiveSliceRunner(memberA.Node, skill, 1.0, s => memberA.ClientFor(s), new PromptExecutor(registry));
+            var run = await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions
+            {
+                OutputNodeIds = ["out", "b"],
+                Remote = new Dictionary<string, IRemoteSliceRunner> { ["a"] = runner },
+            });
+            Assert.That(((ImageBatch)run.Outputs["b"].Values[0]!).Data, Is.EqualTo(plain.Data));
+            Assert.That(runner.Served.Single(), Is.EqualTo(Convert.ToHexString(await File.ReadAllBytesAsync(Path.Combine(b, "device.pub"))).ToLowerInvariant()));
+        }
+        finally
+        {
+            await trackerApp.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
 }

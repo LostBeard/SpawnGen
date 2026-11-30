@@ -1215,6 +1215,13 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    through its queue (8 s); an unenrolled folder gets device.pub and the server runs; red: no hosted service -> both fail.
    Next: pairing (Swarm 0.2.9 shipped it: PairingHost.ListenAsync / PairingGuest.JoinViaTrackerAsync, the tracker URL in the QR), then the
    Studio's leader tab as a member.
+   **Pairing DONE 2026-11-30 (Swarm 0.2.9):** HivePairing.HostAsync (the owner folder's root + latest registry, an invite carrying the tracker,
+   listening before it is shown, the owner confirms the 6-digit code; the owner folder keeps the new registry) and HivePairing.JoinAsync (the
+   new device's folder gets the pinned root, hive id, registry and tracker). Commands: `SpawnGen.Server hive init --owner <dir> --tracker
+   <ws url> --folder <dir>` (a hive with this device as its first member), `hive pair --owner <dir>` (prints the invite; asks the code),
+   `hive join --folder <dir> --label <name> <invite hex>` (on the new device), `hive enroll` (direct, without pairing). Test: pairing through
+   an in-process tracker, codes compared, and the paired device serves a member enrolled BEFORE it (the registry spreads between members);
+   red: the joined registry not kept -> "not enrolled". Next: the Studio's leader tab (pairing UI with a QR, membership in the tab).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

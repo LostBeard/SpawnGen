@@ -59,12 +59,57 @@ public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRunt
 /// <summary>The hive owner's command line (until pairing ships): enrol devices by their device.pub.</summary>
 public static class HiveCli
 {
+    const string Usage = """
+        usage:
+          SpawnGen.Server hive init   --owner <dir> --tracker <ws://host:port/announce> --folder <this device's hive folder> [--label <name>]
+          SpawnGen.Server hive pair   --owner <dir> [--minutes <n>]            (shows an invite; confirm the 6-digit code the new device shows)
+          SpawnGen.Server hive join   --folder <dir> --label <name> <invite hex>  (on the new device; shows the code to compare)
+          SpawnGen.Server hive enroll --owner <dir> --tracker <ws url> --out <dir> [--seq <n>] <label>=<device.pub hex> ...   (without pairing)
+        then run the server with --SpawnGen:HiveFolder=<that device's hive folder>
+        """;
+
+    static string? Option(string[] args, string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+
     public static async Task<int> RunAsync(string[] args)
     {
-        if (args.Length == 0 || args[0] != "enroll")
+        var crypto = new DotNetCrypto();
+        switch (args.FirstOrDefault())
         {
-            Console.Error.WriteLine("usage: SpawnGen.Server hive enroll --owner <dir> --tracker <ws://host:port/announce> --out <dir> [--seq <n>] <label>=<device.pub hex> ...");
-            return 2;
+            case "init":
+            {
+                if (Option(args, "--owner") is not { } initOwner || Option(args, "--tracker") is not { } initTracker || Option(args, "--folder") is not { } initFolder)
+                { Console.Error.WriteLine(Usage); return 2; }
+                await HiveOwner.EnrollAsync(crypto, initOwner, initTracker, 1, [(initFolder, Option(args, "--label") ?? Environment.MachineName, SwarmRole.Coordinator)]);
+                Console.WriteLine($"hive created; this device is its first member ({initFolder}); the owner keeps {initOwner} (root.key: keep it private)");
+                return 0;
+            }
+            case "pair":
+            {
+                if (Option(args, "--owner") is not { } pairOwner) { Console.Error.WriteLine(Usage); return 2; }
+                double minutes = double.TryParse(Option(args, "--minutes"), out var m) ? m : 5;
+                var result = await HivePairing.HostAsync(crypto, pairOwner, TimeSpan.FromMinutes(minutes),
+                    invite => { Console.WriteLine($"on the new device run:  SpawnGen.Server hive join --folder <dir> --label <name> {Convert.ToHexString(invite.ToBytes()).ToLowerInvariant()}"); return Task.CompletedTask; },
+                    prompt =>
+                    {
+                        Console.Write($"device '{prompt.Label}' shows the code {prompt.ShortCode}. Does the new device show the same code? [y/N] ");
+                        return Task.FromResult(string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase));
+                    });
+                Console.WriteLine(result.Succeeded ? $"paired: '{result.DevicePublicKey?.Length}' byte key enrolled; members pick the new registry up from each other"
+                    : $"not paired: {result.Outcome} ({result.Detail})");
+                return result.Succeeded ? 0 : 1;
+            }
+            case "join":
+            {
+                var invite = args.LastOrDefault();
+                if (Option(args, "--folder") is not { } joinFolder || Option(args, "--label") is not { } joinLabel || invite is null || invite.StartsWith("--", StringComparison.Ordinal))
+                { Console.Error.WriteLine(Usage); return 2; }
+                var joined = await HivePairing.JoinAsync(crypto, joinFolder, Convert.FromHexString(invite), joinLabel,
+                    code => Console.WriteLine($"compare this code with the owner device: {code}"));
+                Console.WriteLine(joined.Succeeded ? $"joined; run the server with --SpawnGen:HiveFolder={joinFolder}" : $"not joined: {joined.Outcome} ({joined.Detail})");
+                return joined.Succeeded ? 0 : 1;
+            }
+            case "enroll": break;
+            default: Console.Error.WriteLine(Usage); return 2;
         }
         string? owner = null, tracker = null, outDir = null;
         ulong seq = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();   // newer than any earlier registry unless given
@@ -84,8 +129,8 @@ public static class HiveCli
                     break;
             }
         }
-        if (owner is null || tracker is null || outDir is null || members.Count == 0) { Console.Error.WriteLine("--owner, --tracker, --out and at least one member are required"); return 2; }
-        await HiveOwnerKeys.EnrollAsync(new DotNetCrypto(), owner, tracker, seq, members, outDir);
+        if (owner is null || tracker is null || outDir is null || members.Count == 0) { Console.Error.WriteLine(Usage); return 2; }
+        await HiveOwnerKeys.EnrollAsync(crypto, owner, tracker, seq, members, outDir);
         Console.WriteLine($"registry {seq} enrolling {members.Count} device(s) written to {outDir}: copy root.pub, hive.id, registry.bin and tracker.txt into each member's hive folder");
         return 0;
     }

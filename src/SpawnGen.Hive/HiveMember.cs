@@ -79,6 +79,14 @@ public sealed class HiveIdentity
 /// </summary>
 public static class HiveOwner
 {
+    /// <summary>The owner folder keeps the hive's latest registry (pairing signs the next one from it), its id and its tracker.</summary>
+    internal static async Task KeepAsync(string ownerFolder, byte[] hive, byte[] registry, string trackerUrl)
+    {
+        await File.WriteAllBytesAsync(Path.Combine(ownerFolder, "hive.id"), hive);
+        await File.WriteAllBytesAsync(Path.Combine(ownerFolder, "registry.bin"), registry);
+        await File.WriteAllTextAsync(Path.Combine(ownerFolder, "tracker.txt"), trackerUrl);
+    }
+
     /// <summary>The owner's root key in <paramref name="ownerFolder"/>: loaded, or created on first use.</summary>
     public static async Task<SwarmKey> RootKeyAsync(IPortableCrypto crypto, string ownerFolder)
     {
@@ -106,6 +114,7 @@ public static class HiveOwner
         foreach (var (folder, label, role) in members)
             entries.Add(new SwarmMember((await HiveIdentity.DeviceKeyAsync(crypto, folder)).PublicKey, role, 10, label, now));
         var registry = await SwarmRegistry.CreateSignedAsync(root, hive, sequence, [.. entries], [new SwarmOwner(root.PublicKey, "owner", now)], []);
+        await KeepAsync(ownerFolder, hive, registry.ToWire(), trackerUrl);
         foreach (var (folder, _, _) in members)
         {
             await File.WriteAllBytesAsync(Path.Combine(folder, "root.pub"), root.PublicKey);
@@ -131,6 +140,7 @@ public static partial class HiveOwnerKeys
         var registry = await SwarmRegistry.CreateSignedAsync(root, hive, sequence,
             [.. members.Select(m => new SwarmMember(m.DevicePublicKey, m.Role, 10, m.Label, now))], [new SwarmOwner(root.PublicKey, "owner", now)], []);
         Directory.CreateDirectory(outFolder);
+        await HiveOwner.KeepAsync(ownerFolder, hive, registry.ToWire(), trackerUrl);
         await File.WriteAllBytesAsync(Path.Combine(outFolder, "root.pub"), root.PublicKey);
         await File.WriteAllBytesAsync(Path.Combine(outFolder, "hive.id"), hive);
         await File.WriteAllBytesAsync(Path.Combine(outFolder, "registry.bin"), registry.ToWire());

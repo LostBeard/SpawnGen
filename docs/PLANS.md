@@ -1298,6 +1298,8 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    desktop keeps its key in the hive folder (device.key, user-only ACL) as before. drive-hive-persist.js 10 / 10: reload -> the same device
    resumes and the owner meets it; a second tab takes over, the same device, the first stops; Leave is forgotten after a reload. Red:
    resume disabled -> fails; the take message ignored -> fails.
+   NOTE (Seven): localStorage is not readable from Workers; if the engine moves into a worker, keep the membership parts in IndexedDB beside
+   the key.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

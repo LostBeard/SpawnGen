@@ -10,6 +10,7 @@ using SpawnGen.Engine.Nodes;
 using SpawnGen.Engine.Types;
 using SpawnGen.Hive;
 using SpawnGen.Nodes.Core;
+using SpawnGen.Nodes.ML;
 
 namespace SpawnGen.Hive.Tests;
 
@@ -37,7 +38,10 @@ public class HivePlacementTests
     }
 
     /// <summary>A member with Cached null only requests: no host (Hive 0.1.1), so the planner never places on it.</summary>
-    static async Task<List<Member>> HiveAsync(params (string Name, string[]? Cached)[] members)
+    static Task<List<Member>> HiveAsync(params (string Name, string[]? Cached)[] members) => HiveAsync(null, members);
+
+    /// <param name="device">Per member name: the executor, backend and runtime its slice peer runs on (default: a CPU executor, "cpu").</param>
+    static async Task<List<Member>> HiveAsync(Func<string, (PromptExecutor Executor, string Backend, MlRuntime? Runtime)>? device, params (string Name, string[]? Cached)[] members)
     {
         var crypto = new DotNetCrypto();
         var root = await SwarmKey.GenerateAsync(crypto);
@@ -56,8 +60,9 @@ public class HivePlacementTests
             SpawnGenSkillHost? host = null;
             if (members[i].Cached is { } cached)
             {
-                peer = new SlicePeer(new PromptExecutor(Registry()), "cpu");
-                host = new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>(cached));
+                var (executor, backend, runtime) = device?.Invoke(members[i].Name) ?? (new PromptExecutor(Registry()), "cpu", null);
+                peer = new SlicePeer(executor, backend, runtime);
+                host = new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>(cached), runtime);
             }
             var coordinator = new SwarmCoordinator(crypto, keys[i], verifier, TimeSpan.FromSeconds(2));
             var node = new HiveNode(coordinator, keys[i].PublicKey, host, new HiveNodeOptions
@@ -177,5 +182,73 @@ public class HivePlacementTests
         Assert.That(host.CanServeLocally(SliceSkills.Of([("sha256:aa", 3L << 30), ("sha256:cc", 1L << 30)], "OpenCL/Ellesmere")), Is.False, "a model not on this disk");
         Assert.That(host.CanServeLocally(SliceSkills.Of([("sha256:aa", 9L << 30)], "OpenCL/Ellesmere")), Is.False, "a model larger than the budget");
         Assert.That(host.CanServeLocally(SliceSkills.Of([("sha256:aa", 3L << 30)], "WebGPU/amd gcn-4")), Is.False, "another backend");
+    }
+
+    sealed class Services(params object[] instances) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => instances.FirstOrDefault(serviceType.IsInstanceOfType);
+    }
+
+    /// <summary>
+    /// End to end on the GPU: an Anima graph whose sampler the requester's executor sends through the hive. The skill is the slice's REAL
+    /// weights (ModelIdentity.ModelsAsync); "gpu" has them on its disk and runs on the RX 590, "bare" has none of them: the planner places
+    /// the skill on "gpu", which then advertises the models as really loaded; the decoded picture is the plain run's bit for bit.
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT with anima-preview3-base, qwen_3_06b_base, qwen_image_vae and a GPU."), CancelAfter(900_000)]
+    public async Task The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_runs()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        if (string.IsNullOrEmpty(root)) Assert.Ignore("SPAWNGEN_MODELS_ROOT is not set.");
+        ModelFolders.Scan(root);
+        var reg = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(SpawnGen.Nodes.ML.KSampler).Assembly);
+        var source = new DesktopModelSource(root, MlRuntime.RepoFolders);
+        PromptGraph Anima()
+        {
+            var g = new PromptGraph();
+            g.Add("unet", "UNETLoader", ("unet_name", "anima-preview3-base.safetensors"), ("weight_dtype", "default"));
+            g.Add("clip", "CLIPLoader", ("clip_name", "qwen_3_06b_base.safetensors"), ("type", "stable_diffusion"), ("device", "default"));
+            g.Add("vae", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
+            g.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", "masterpiece, best quality, anime, a girl with a red umbrella in the rain"));
+            g.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("clip")), ("text", "worst quality, low quality, blurry"));
+            g.Add("latent", "EmptyLatentImage", ("width", 256L), ("height", 256L), ("batch_size", 1L));
+            g.Add("ks", "KSampler", ("model", PromptInput.Link("unet")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+                ("latent_image", PromptInput.Link("latent")), ("seed", 42L), ("steps", 4L), ("cfg", 4.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 1.0));
+            g.Add("dec", "VAEDecode", ("samples", PromptInput.Link("ks")), ("vae", PromptInput.Link("vae")));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("dec")));
+            return g;
+        }
+        static async Task<float[]> Picture(ExecutionResult r) { var t = (ImageBatch)r.Outputs["dec"].Values[0]!; await t.ToHostAsync(); return t.Data; }
+        string[] outs = ["out", "dec"];
+
+        using var mine = new MlRuntime(source);
+        string backend = SliceBackend.Of(mine.Accelerator);
+        var myExecutor = new PromptExecutor(reg, new Services(mine));
+        float[] plain = await Picture(await myExecutor.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs }));
+        var models = await ModelIdentity.ModelsAsync(PromptSlicer.Upstream(Anima(), "ks"), source);
+        Assert.That(models, Is.Not.Null.And.Count.EqualTo(2));
+        var skill = SliceSkills.Of(models!, backend);
+
+        using var gpuRuntime = new MlRuntime(source);
+        if (!gpuRuntime.KeepsModelsByBudget) gpuRuntime.ModelMemoryBytes = 7L << 30;
+        var members = await HiveAsync(name => name == "gpu" ? (new PromptExecutor(reg, new Services(gpuRuntime)), backend, gpuRuntime) : (new PromptExecutor(reg), backend, null),
+            ("requester", null), ("gpu", [.. models!.Select(m => m.ContentId)]), ("bare", []));
+        try
+        {
+            var (r, gpu, bare) = (members[0], members[1], members[2]);
+            var runner = new HiveSliceRunner(r.Node, skill, 20.0, s => r.Clients.GetValueOrDefault(s), myExecutor);
+            var placed = await myExecutor.ExecuteAsync(Anima(), new ExecutionOptions
+            {
+                OutputNodeIds = outs,
+                Remote = new Dictionary<string, IRemoteSliceRunner> { ["ks"] = runner },
+            });
+            int differ = Enumerable.Range(0, plain.Length).Count(i => BitConverter.SingleToInt32Bits(plain[i]) != BitConverter.SingleToInt32Bits((placed.Outputs["dec"].Values[0] as ImageBatch)!.Data[i]));
+            TestContext.Out.WriteLine($"served by {(runner.Served.Last() == gpu.PeerId ? "gpu" : runner.Served.Last() == bare.PeerId ? "bare" : runner.Served.Last())}; picture values differing {differ} of {plain.Length}; executed here {string.Join(", ", placed.Executed)}");
+            Assert.That(runner.Served.Last(), Is.EqualTo(gpu.PeerId), "the planner placed the skill on the device holding its weights");
+            Assert.That(differ, Is.EqualTo(0), "the plain run's picture, bit for bit");
+            Assert.That(placed.Remote, Is.EqualTo(new[] { "ks" }));
+            Assert.That(gpu.Peer!.Completed, Is.EqualTo(1));
+            Assert.That(bare.Peer!.Completed, Is.EqualTo(0));
+        }
+        finally { foreach (var m in members) m.Dispose(); }
     }
 }

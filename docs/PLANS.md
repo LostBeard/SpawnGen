@@ -1155,6 +1155,10 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    GPU gate (RX 590): an Anima sampler slice, skill from its real weights: nothing claimed before, exactly its 2 models after, measured 4.22 GB
    in total; red-checked. Open: the runtime reads the kept Qwen3 encoder's key at 0.00 GB (asked Tuvok: overlap with the DiT's measurement,
    or a lazy-load gap?); until then the per-model split is approximate, the total is right.
+   **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
+   runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
+   weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608
+   differ, only dec / out ran on the requester. (The choice by held weights is red-checked in the CPU placement test.)
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

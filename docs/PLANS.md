@@ -1200,6 +1200,13 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    queue; tests keep a plain executor). Next 1b: ServerOptions.HiveFolder: device key (Swarm 0.2.8 FromPrivateKeyAsync, file readable by the
    user only), pinned root / HiveId, registry bytes, tracker URL; SwarmCoordinator (6 s lease) + HiveNode + SpawnGenSkillHost + SlicePeer on
    the queue + SliceClient per session; cached content ids from the models folder's id record, the rest hashed in the background.
+   Step 1b part one DONE 2026-11-30 (Swarm 0.2.8): HiveIdentity (device.key PKCS#8, readable by this user only (Windows ACL / POSIX 600),
+   device.pub, root.pub, hive.id, registry.bin, tracker.txt; the key is created once and restored, so a restart keeps the device), HiveOwner
+   (root.key; EnrollAsync signs a registry and writes each member folder), HiveMember (SwarmConnector + SwarmCoordinator 6 s lease + HiveNode +
+   SlicePeer + a SliceClient per session). Test: a real tracker in the test process (SpawnDev.RTC.Server UseRtcSignaling on a localhost
+   port), owner enrols A and B, B serves A, B restarts from its folder and serves again (9 s); red: a new key each load -> never meet.
+   Next, part two: SpawnGen.Server's ServerOptions.HiveFolder starting a HiveMember on its queue (SlicePeer(queue.RunAsync), RunModels from
+   EndPromptAsync's keys), the models folder's content ids as Cached, and a tool for the owner (enrol a device.pub).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

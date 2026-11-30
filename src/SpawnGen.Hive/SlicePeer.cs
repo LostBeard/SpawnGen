@@ -39,6 +39,18 @@ public sealed class SlicePeer
     /// <summary>Raised when a slice is received and when one finishes (the hive re-advertises the queue).</summary>
     public event Action? QueueChanged;
 
+    readonly ConcurrentDictionary<string, (int Runs, double Seconds)> _timing = new();
+
+    /// <summary>
+    /// Measured seconds of one slice, by hive skill key: the executor's time for the slice (not the queue before it), as a running mean that
+    /// leaves out each skill's FIRST run on this peer (it carries the model load and the kernel / pipeline compile; Data's review).
+    /// </summary>
+    public IReadOnlyDictionary<string, double> MeasuredSeconds =>
+        _timing.Where(kv => kv.Value.Runs > 1).ToDictionary(kv => kv.Key, kv => kv.Value.Seconds);
+
+    void Record(string skill, double seconds) =>
+        _timing.AddOrUpdate(skill, (1, 0), (_, t) => t.Runs == 1 ? (2, seconds) : (t.Runs + 1, t.Seconds + (seconds - t.Seconds) / t.Runs));
+
     /// <summary>Registers the request and cancel handlers on <paramref name="session"/>. Call before <c>session.Start()</c>.</summary>
     public void Attach(SwarmSession session)
     {
@@ -55,6 +67,7 @@ public sealed class SlicePeer
 
     async Task RunAsync(SwarmSession session, byte[] payload)
     {
+        var received = System.Diagnostics.Stopwatch.StartNew();
         SliceWire.SliceRequest request;
         try { request = SliceWire.DecodeRequest(payload); }
         catch (Exception e) when (e is CanonicalFormatException or OverflowException or ArgumentException)
@@ -85,6 +98,7 @@ public sealed class SlicePeer
             }
             var result = await _executor.ExecuteAsync(graph, new ExecutionOptions { OutputNodeIds = request.OutputNodeIds, ProvidedOutputs = providedOutputs },
                 cancellationToken: cts.Token).ConfigureAwait(false);
+            if (request.SkillKey is { } skill) Record(skill, result.Elapsed.TotalSeconds);
             var outputs = new List<SliceWire.Value>();
             foreach (var id in request.OutputNodeIds)
             {
@@ -97,7 +111,7 @@ public sealed class SlicePeer
                 }
             }
             byte[] answer;
-            try { answer = SliceWire.Encode(new SliceWire.SliceResult(request.RequestId, outputs)); }
+            try { answer = SliceWire.Encode(new SliceWire.SliceResult(request.RequestId, outputs, received.Elapsed.TotalSeconds)); }
             catch (NotSupportedException e) { await ErrorAsync(session, request.RequestId, SliceWire.Codes.Unsupported, e.Message); return; }
             await session.SendAsync(SliceWire.ResultType, answer, SwarmChannelKind.Bulk).ConfigureAwait(false);
             Interlocked.Increment(ref _completed);

@@ -23,14 +23,17 @@ public static class SliceWire
     /// <summary>The largest message a session carries by default (SwarmSession.MaxMessageBytes).</summary>
     public const int MaxMessageBytes = 64 * 1024 * 1024;
 
-    const string RequestTag = "spawngen.slice.request.v1", ResultTag = "spawngen.slice.result.v1",
+    const string RequestTag = "spawngen.slice.request.v2", ResultTag = "spawngen.slice.result.v2",
         CancelTag = "spawngen.slice.cancel.v1", ErrorTag = "spawngen.slice.error.v1";
 
     /// <summary>One value of a node's output (or a provided one): a LATENT, IMAGE or MASK tensor, or a scalar (long, double, string, bool, null).</summary>
     public sealed record Value(string NodeId, int Slot, object? Item);
 
-    public sealed record SliceRequest(Guid RequestId, string Backend, string SliceJson, IReadOnlyList<string> OutputNodeIds, IReadOnlyList<Value> Provided);
-    public sealed record SliceResult(Guid RequestId, IReadOnlyList<Value> Outputs);
+    /// <param name="SkillKey">The hive skill the slice belongs to (SliceSkills.Of), so the peer can time it per skill; null outside a hive.</param>
+    public sealed record SliceRequest(Guid RequestId, string Backend, string SliceJson, IReadOnlyList<string> OutputNodeIds, IReadOnlyList<Value> Provided,
+        string? SkillKey = null);
+    /// <param name="RunSeconds">How long the peer's executor took (the rest of the round trip is transfer and queueing).</param>
+    public sealed record SliceResult(Guid RequestId, IReadOnlyList<Value> Outputs, double RunSeconds = 0);
     public sealed record SliceError(Guid RequestId, string Code, string Message);
 
     /// <summary>Error codes a peer answers with.</summary>
@@ -42,9 +45,10 @@ public static class SliceWire
     // ---- encode ----
 
     public static byte[] Encode(SliceRequest r) => new CanonicalWriter().Tag(RequestTag).Bytes(r.RequestId.ToByteArray()).String(r.Backend).String(r.SliceJson)
-        .List(r.OutputNodeIds.ToArray(), (w, s) => w.String(s)).List(r.Provided.ToArray(), WriteValue).ToArray();
+        .List(r.OutputNodeIds.ToArray(), (w, s) => w.String(s)).List(r.Provided.ToArray(), WriteValue).Optional(r.SkillKey, (w, k) => w.String(k)).ToArray();
 
-    public static byte[] Encode(SliceResult r) => new CanonicalWriter().Tag(ResultTag).Bytes(r.RequestId.ToByteArray()).List(r.Outputs.ToArray(), WriteValue).ToArray();
+    public static byte[] Encode(SliceResult r) => new CanonicalWriter().Tag(ResultTag).Bytes(r.RequestId.ToByteArray()).List(r.Outputs.ToArray(), WriteValue)
+        .U64((ulong)BitConverter.DoubleToInt64Bits(r.RunSeconds)).ToArray();
 
     public static byte[] EncodeCancel(Guid requestId) => new CanonicalWriter().Tag(CancelTag).Bytes(requestId.ToByteArray()).ToArray();
 
@@ -55,7 +59,7 @@ public static class SliceWire
     public static SliceRequest DecodeRequest(ReadOnlyMemory<byte> payload)
     {
         var r = Reader(payload).ExpectTag(RequestTag);
-        var result = new SliceRequest(Id(r), r.String(), r.String(), r.List(x => x.String()), r.List(ReadValue));
+        var result = new SliceRequest(Id(r), r.String(), r.String(), r.List(x => x.String()), r.List(ReadValue), r.OptionalRef(x => x.String()));
         r.End();
         return result;
     }
@@ -63,7 +67,7 @@ public static class SliceWire
     public static SliceResult DecodeResult(ReadOnlyMemory<byte> payload)
     {
         var r = Reader(payload).ExpectTag(ResultTag);
-        var result = new SliceResult(Id(r), r.List(ReadValue));
+        var result = new SliceResult(Id(r), r.List(ReadValue), BitConverter.Int64BitsToDouble((long)r.U64()));
         r.End();
         return result;
     }

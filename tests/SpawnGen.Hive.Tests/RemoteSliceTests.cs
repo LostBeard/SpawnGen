@@ -106,6 +106,29 @@ public class RemoteSliceTests
     }
 
     [Test, CancelAfter(120_000)]
+    public async Task The_peer_times_each_skill_without_its_first_run_and_the_client_measures_the_link()
+    {
+        var registry = Registry();
+        var (link, client, peer) = await LinkAsync(new PromptExecutor(registry), "cpu");
+        using (link)
+        {
+            Assert.That(client.BytesPerSecond, Is.Null, "nothing measured yet");
+            var slice = PromptSlicer.Upstream(Whole(), "inv");
+            await client.RunAsync(slice, "cpu", ["inv"], null, "skill-x");
+            Assert.That(peer.MeasuredSeconds.ContainsKey("skill-x"), Is.False, "the first run (load, compile) is left out");
+            await client.RunAsync(slice, "cpu", ["inv"], null, "skill-x");
+            await client.RunAsync(slice, "cpu", ["inv"], null, "skill-x");
+            await client.RunAsync(slice, "cpu", ["inv"]);   // no skill: not timed under any key
+            Assert.That(peer.MeasuredSeconds.Keys, Is.EqualTo(new[] { "skill-x" }));
+            Assert.That(peer.MeasuredSeconds["skill-x"], Is.GreaterThan(0).And.LessThan(30));
+            Assert.That(client.BytesPerSecond, Is.GreaterThan(0));
+            Assert.That(client.LastResultBytes, Is.GreaterThan(48 * 32 * 3 * 4), "an IMAGE of 48 x 32 came back");
+            Assert.That(client.TransferSeconds(1_000_000), Is.GreaterThan(0));
+            TestContext.Out.WriteLine($"skill-x {peer.MeasuredSeconds["skill-x"] * 1000:F1} ms per slice; link {client.BytesPerSecond / 1e6:F1} MB/s; last result {client.LastResultBytes} bytes");
+        }
+    }
+
+    [Test, CancelAfter(120_000)]
     public async Task A_peer_on_another_backend_refuses_the_slice()
     {
         var (link, client, peer) = await LinkAsync(new PromptExecutor(Registry()), "OpenCL/Ellesmere");

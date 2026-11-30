@@ -23,7 +23,7 @@ public sealed class RemoteSliceException(string code, string message) : Exceptio
 public sealed class SliceClient
 {
     readonly SwarmSession _session;
-    readonly ConcurrentDictionary<Guid, TaskCompletionSource<SliceWire.SliceResult>> _pending = new();
+    readonly ConcurrentDictionary<Guid, TaskCompletionSource<(SliceWire.SliceResult Result, int Bytes)>> _pending = new();
 
     /// <summary>Registers the result and error handlers on <paramref name="session"/>. Create it before <c>session.Start()</c>.</summary>
     public SliceClient(SwarmSession session)
@@ -34,7 +34,7 @@ public sealed class SliceClient
             try
             {
                 var r = SliceWire.DecodeResult(m.Payload);
-                if (_pending.TryRemove(r.RequestId, out var tcs)) tcs.TrySetResult(r);
+                if (_pending.TryRemove(r.RequestId, out var tcs)) tcs.TrySetResult((r, m.Payload.Length));
             }
             catch (Exception e) when (e is CanonicalFormatException or OverflowException or ArgumentException)
             {
@@ -70,8 +70,29 @@ public sealed class SliceClient
     /// are outputs of nodes inside the slice that this side already has (they are not run there). Every tensor is brought to the host
     /// for the wire.
     /// </summary>
+    readonly object _linkGate = new();
+    double _bytes, _seconds;
+
+    /// <summary>
+    /// This session's measured transfer speed: bytes per second over the requests and results sent through it, the peer's own time taken
+    /// out; null before the first slice. The hive router's transfer term and the "offload at all?" decision use it.
+    /// </summary>
+    public double? BytesPerSecond { get { lock (_linkGate) return _seconds > 0 ? _bytes / _seconds : null; } }
+
+    /// <summary>The bytes of the last request and result through this session, for a slice's transfer estimate.</summary>
+    public long LastRequestBytes { get; private set; }
+    public long LastResultBytes { get; private set; }
+
+    /// <summary>Estimated seconds to move <paramref name="bytes"/> over this session (null before anything was measured).</summary>
+    public double? TransferSeconds(long bytes) => BytesPerSecond is { } speed ? bytes / speed : null;
+
+    public Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, string backend, IReadOnlyList<string> outputNodeIds,
+        IReadOnlyDictionary<string, NodeOutputs>? provided = null, CancellationToken cancellationToken = default) =>
+        RunAsync(slice, backend, outputNodeIds, provided, null, cancellationToken);
+
+    /// <param name="skillKey">The hive skill (SliceSkills.Of) the peer times the slice under.</param>
     public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, string backend, IReadOnlyList<string> outputNodeIds,
-        IReadOnlyDictionary<string, NodeOutputs>? provided = null, CancellationToken cancellationToken = default)
+        IReadOnlyDictionary<string, NodeOutputs>? provided, string? skillKey, CancellationToken cancellationToken = default)
     {
         var values = new List<SliceWire.Value>();
         foreach (var (id, outs) in provided ?? new Dictionary<string, NodeOutputs>())
@@ -81,9 +102,9 @@ public sealed class SliceClient
                 if (outs.Values[slot] is LatentBatch { NoiseMask: { } mask }) await mask.ToHostAsync().ConfigureAwait(false);
                 values.Add(new SliceWire.Value(id, slot, outs.Values[slot]));
             }
-        var request = new SliceWire.SliceRequest(Guid.NewGuid(), backend, PromptJson.ToJson(slice), outputNodeIds, values);
+        var request = new SliceWire.SliceRequest(Guid.NewGuid(), backend, PromptJson.ToJson(slice), outputNodeIds, values, skillKey);
         var payload = SliceWire.Encode(request);
-        var tcs = new TaskCompletionSource<SliceWire.SliceResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new TaskCompletionSource<(SliceWire.SliceResult Result, int Bytes)>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[request.RequestId] = tcs;
         if (_session.Closed.IsCompleted) { _pending.TryRemove(request.RequestId, out _); throw new RemoteSliceException("closed", "The session to the peer is closed."); }
         using var cancel = cancellationToken.Register(() =>
@@ -91,8 +112,14 @@ public sealed class SliceClient
             _ = _session.SendAsync(SliceWire.CancelType, SliceWire.EncodeCancel(request.RequestId), SwarmChannelKind.Control);
             if (_pending.TryRemove(request.RequestId, out var p)) p.TrySetCanceled(cancellationToken);
         });
+        var roundTrip = System.Diagnostics.Stopwatch.StartNew();
         await _session.SendAsync(SliceWire.RequestType, payload, SwarmChannelKind.Bulk, cancellationToken).ConfigureAwait(false);
-        var result = await tcs.Task.ConfigureAwait(false);
+        var (result, resultBytes) = await tcs.Task.ConfigureAwait(false);
+        double wire = roundTrip.Elapsed.TotalSeconds - result.RunSeconds;
+        LastRequestBytes = payload.Length;
+        LastResultBytes = resultBytes;
+        if (wire > 0)
+            lock (_linkGate) { _bytes += payload.Length + resultBytes; _seconds += wire; }
         var outputs = new Dictionary<string, NodeOutputs>();
         foreach (var group in result.Outputs.GroupBy(v => v.NodeId))
         {

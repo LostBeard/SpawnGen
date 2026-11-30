@@ -36,9 +36,9 @@ public class SliceWireTests
         var sent = new SliceWire.SliceRequest(id, "OpenCL/Ellesmere", "{\"1\":{\"class_type\":\"X\",\"inputs\":{}}}", ["106", "7"],
         [
             new("3", 0, latent), new("4", 0, image), new("4", 1, mask), new("5", 0, 42L), new("5", 1, 0.1), new("5", 2, "text"), new("5", 3, true), new("5", 4, null),
-        ]);
+        ], "spawngen:abc");
         var got = SliceWire.DecodeRequest(SliceWire.Encode(sent));
-        Assert.That((got.RequestId, got.Backend, got.SliceJson), Is.EqualTo((id, sent.Backend, sent.SliceJson)));
+        Assert.That((got.RequestId, got.Backend, got.SliceJson, got.SkillKey), Is.EqualTo((id, sent.Backend, sent.SliceJson, "spawngen:abc")));
         Assert.That(got.OutputNodeIds, Is.EqualTo(new[] { "106", "7" }));
         Assert.That(got.Provided.Select(v => (v.NodeId, v.Slot)), Is.EqualTo(sent.Provided.Select(v => (v.NodeId, v.Slot))));
         var l = (LatentBatch)got.Provided[0].Item!;
@@ -59,7 +59,10 @@ public class SliceWireTests
     public void A_latent_without_its_optional_keys_comes_back_without_them()
     {
         var plain = new LatentBatch(1, 4, 2, 2, Values(16, 9));
-        var got = (LatentBatch)SliceWire.DecodeResult(SliceWire.Encode(new SliceWire.SliceResult(Guid.NewGuid(), [new("9", 0, plain)]))).Outputs[0].Item!;
+        var result = SliceWire.DecodeResult(SliceWire.Encode(new SliceWire.SliceResult(Guid.NewGuid(), [new("9", 0, plain)], 1.25)));
+        Assert.That(result.RunSeconds, Is.EqualTo(1.25));
+        Assert.That(SliceWire.DecodeRequest(SliceWire.Encode(new SliceWire.SliceRequest(Guid.NewGuid(), "cpu", "{}", [], []))).SkillKey, Is.Null);
+        var got = (LatentBatch)result.Outputs[0].Item!;
         Assert.That((got.Type, got.DownscaleRatioSpacial, got.DownscaleRatioTemporal, got.NoiseMask, got.BatchIndex), Is.EqualTo(((string?)null, (int?)null, (int?)null, (MaskBatch?)null, (int[]?)null)));
         SameBits(plain.Data, got.Data);
     }

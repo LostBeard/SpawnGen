@@ -1112,6 +1112,15 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    (cut tensors in + out) to pass straight through. Per-device budgets (finding F) and the Turns swap penalty (finding G) go in Hive; until
    then no gate runs a SpawnGen host and a SpawnDev.AI host on one device, and the host advertises only what the runtime keeps across the
    next slice. Rule 11 also excludes slices whose cut tensors cost more than their compute saves (rule 3 covers it once transfer scores).
+   **Measuring, done 2026-11-30:** slice wire v2 (SliceRequest.SkillKey, SliceResult.RunSeconds = the peer's time from receipt to answer);
+   SlicePeer.MeasuredSeconds per skill = the executor's time, each skill's FIRST run left out (red-checked); SliceClient.BytesPerSecond /
+   TransferSeconds(bytes) per session from real slices (round trip minus the peer's time), LastRequestBytes / LastResultBytes; the host
+   advertises the measured seconds. **Forward compatibility, next (Seven / Data, 2026-11-30):** today every Swarm wire, this one included,
+   closes the session on a version change (End() rejects trailing bytes, the tag is exact, an unregistered type closes). Swarm 0.2.5 brings
+   CanonicalWriter.Extensions / CanonicalReader.Extensions (a bounded (tag, bytes) list as each message's last field, unknown tags skipped)
+   and SwarmSession.ReserveRange(first, last) (unregistered types in the range dropped and counted). Adopt both in the same whole-hive
+   upgrade as Hive 0.2.0: Extensions() last in 0x200..0x203, ReserveRange(0x200, 0x2FF), and a test that an unknown extension and an
+   unknown 0x2xx type leave the session up.
 1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the

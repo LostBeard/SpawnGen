@@ -39,7 +39,7 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
 
     public async Task<HiveHostState> GetStateAsync() =>
         new(_peer.Backend, BudgetBytes, [.. _resident.Values], await _cached().ConfigureAwait(false), _peer.InFlight,
-            new Dictionary<string, double>(), 1.0, true, []);
+            _peer.MeasuredSeconds, 1.0, true, []);
 
     public Task<HiveHostResult> LoadAsync(HiveSkill skill, IReadOnlyList<string> models, IReadOnlyList<string>? mayEvict, IProgress<double>? progress,
         CancellationToken cancellationToken)
@@ -108,7 +108,7 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
             if (clientFor(route.Session) is not { } client) { exclude.Add(route.PeerId); continue; }
             try
             {
-                var outputs = await client.RunAsync(slice, skill.RequiredBackend ?? "", outputNodeIds, provided, cancellationToken).ConfigureAwait(false);
+                var outputs = await client.RunAsync(slice, skill.RequiredBackend ?? "", outputNodeIds, provided, skill.Key, cancellationToken).ConfigureAwait(false);
                 Served.Enqueue(route.PeerId);
                 return outputs;
             }

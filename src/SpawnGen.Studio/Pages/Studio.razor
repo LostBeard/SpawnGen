@@ -378,6 +378,10 @@
                     @(Hive.IsLeader ? "This tab holds this browser's hive membership: it shares work with your other devices."
                                     : "Another tab of SpawnGen holds this browser's hive membership; this tab runs its prompts here.")
                 </p>
+                @if (!Hive.IsLeader)
+                {
+                    <button class="hive-take" title="The other tab stops sharing work and this tab takes over (the same device)" @onclick="Hive.AskToLead">Make this the hive tab</button>
+                }
                 @if (_hiveServer is { } hs)
                 {
                     <p class="hive-server">This app's server: @(hs.Owner ? "the hive's owner" : hs.Member ? "a hive member" : "not in a hive")@(hs.Member ? $", connected to {hs.Sessions} device(s)" : "").</p>
@@ -412,6 +416,7 @@
                     @if (BrowserHive.Member is { } bm)
                     {
                         <p class="hive-browser-member" data-device="@bm.DeviceId" data-backend="@BrowserHive.Backend">This browser is in a hive (@BrowserHive.Backend), connected to @bm.Sessions device(s).</p>
+                        <button class="hive-leave" title="Stop sharing work and forget this hive (joining again is the same device)" @onclick="BrowserHive.LeaveAsync">Leave the hive</button>
                     }
                     @if (_joinResult is not null)
                     {
@@ -427,7 +432,6 @@
                         {
                             <p class="hive-join-code">Check that the owner device shows <b>@_joinCode</b>, and confirm it there.</p>
                         }
-                        <p class="hint">Until the browser key store lands, this browser's membership lasts until the page is reloaded.</p>
                     }
                 }
             </div>
@@ -1111,6 +1115,7 @@
     {
         // this tab asks for the browser's hive membership (one tab per origin holds it); the panel shows which
         Hive.Changed += () => InvokeAsync(StateHasChanged);
+        BrowserHive.Changed += () => InvokeAsync(StateHasChanged);
         Hive.Start();
         _doc = new EditorDocument(Registry);
         _view = new EditorView(_doc, text => _renderer!.MeasureText(text));

@@ -1290,6 +1290,14 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    so in the other tabs. Once the key store lands (Swarm 0.2.10): a "move it here" action in a non-leader tab asks the leader (over a
    BroadcastChannel message, no data) to release the Web Lock, so the user picks the hive tab without closing one; the new leader loads the
    same stored key. Revisit a relay only if someone really works in two tabs (by then a worker-hosted RTC path may exist).
+   **The browser membership is kept DONE 2026-11-30 (Swarm 0.2.10):** the device key is SwarmKey.LoadOrCreateAsync(crypto, "spawngen-device"),
+   a NON-extractable WebCrypto key in IndexedDB (SpawnJS.Cryptography 2.2.0), never exported; the rest of the membership is public and
+   signed (root, hive id, registry, tracker) in localStorage, and a newer registry is kept as it is accepted. Whichever tab leads resumes it at
+   once. "Make this the hive tab" (HiveLeadership.AskToLead: a "take" word on the BroadcastChannel; the leader stops its member, releases the
+   Web Lock and queues again). "Leave the hive" stops and forgets the membership (the key stays: joining again is the same device). The
+   desktop keeps its key in the hive folder (device.key, user-only ACL) as before. drive-hive-persist.js 10 / 10: reload -> the same device
+   resumes and the owner meets it; a second tab takes over, the same device, the first stops; Leave is forgotten after a reload. Red:
+   resume disabled -> fails; the take message ignored -> fails.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

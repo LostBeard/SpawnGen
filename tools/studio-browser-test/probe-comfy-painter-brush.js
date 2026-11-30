@@ -133,6 +133,28 @@ const X = 312, Y = 126, W = 426, K = W / 512;   // screen = X + bitmap * K
         return seen.length;
       }, [R, n]);
       await page.waitForTimeout(300); await set(1, 0, 100); }])),
+    // 2026-11-29 (Lore): synthetic soft strokes along a POLYLINE, to generalise the rule found on synth-soft-seg001 (size 50, hardness 0: one row
+    // of stamps every r / 2 strictly between the ends + two rows every 3r / 4 with both ends): does the spacing follow r or the outer radius
+    // (hardness 50), how does a length that is not a multiple end (100 -> 390, size 30), and is it arc length along a bent path?
+    ...Object.fromEntries([
+      ['synth2-s50-h50', 50, 50, [[100, 256], [400, 256]]],
+      ['synth2-s30-h0', 30, 0, [[100, 256], [400, 256]]],
+      ['synth2-s50-h0-len290', 50, 0, [[100, 256], [390, 256]]],
+      ['synth2-s50-h0-diag', 50, 0, [[100, 100], [300, 250]]],
+      ['synth2-s50-h0-bend', 50, 0, [[100, 150], [250, 150], [250, 400]]],
+      ['synth2-s50-h0-bend-fine', 50, 0, [[100, 150], [175, 150], [250, 150], [250, 275], [250, 400]]],
+    ].map(([name, size, hard, pts]) => [name, async () => {
+      await tool('Brush'); await opacity(100); await set(0, 1, size); await set(1, 0, hard); await locate();
+      await page.evaluate(([R, pts]) => {
+        const c = document.querySelector('[data-node-id] canvas');
+        const ev = (type, bx, by, buttons) => new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+          button: 0, buttons, clientX: R.x + bx * R.k, clientY: R.y + by * R.k });
+        c.dispatchEvent(ev('pointerdown', pts[0][0], pts[0][1], 1));
+        for (const [x, y] of pts.slice(1)) c.dispatchEvent(ev('pointermove', x, y, 1));
+        const [lx, ly] = pts[pts.length - 1];
+        c.dispatchEvent(ev('pointerup', lx, ly, 0)); document.dispatchEvent(ev('pointerup', lx, ly, 0)); window.dispatchEvent(ev('pointerup', lx, ly, 0));
+      }, [R, pts]);
+      await page.waitForTimeout(300); await set(1, 0, 100); }])),
     // shrink then grow back without clearing: is the cropped part lost (the canvas keeps only what it shows) or kept?
     'shrink-then-grow': async () => {
       await tool('Brush'); await opacity(100); await set(0, 1, 50); await set(1, 0, 100); await set(2, 64, 512, 64); await set(3, 64, 512, 64);

@@ -76,33 +76,7 @@ public class PainterWidgetTests
             }
     }
 
-    static List<(double X, double Y)> Stamps(int events, int size)
-    {
-        var stroke = new PainterWidget.Stroke(100, 256, size);
-        var all = new List<(double, double)> { stroke.First };
-        for (int i = 1; i <= events; i++) all.AddRange(stroke.MoveTo(100 + 300.0 * i / events, 256));
-        return all;
-    }
-
-    [Test]
-    public void A_stroke_does_not_depend_on_how_the_path_is_cut_into_events()
-    {
-        // ComfyUI: the same path in 1, 2, 30 or 300 pointer events paints byte-identical strokes.
-        var one = Stamps(1, 50);
-        foreach (int n in new[] { 2, 30, 300, 7 })
-        {
-            var other = Stamps(n, 50);
-            Assert.That(other, Has.Count.EqualTo(one.Count), $"{n} events");
-            for (int i = 0; i < one.Count; i++)
-                Assert.That(Math.Abs(other[i].X - one[i].X) + Math.Abs(other[i].Y - one[i].Y), Is.LessThan(1e-6), $"{n} events, stamp {i}");
-        }
-        Assert.That(one, Has.Count.EqualTo(61)); // every 5 (r / 5) from 100 to 400
-        // and ComfyUI's own: the path in 1 event and in 300 painted the same bytes
-        var (a, b) = (Alpha("synth-soft-seg001"), Alpha("synth-soft-seg300"));
-        Assert.That(a.Cast<int>().SequenceEqual(b.Cast<int>()), Is.True, "ComfyUI's 1-event and 300-event strokes");
-    }
-
-    /// <summary>A stroke painted with the model: the stamps composited source-over at full alpha, then the stroke at its opacity.</summary>
+    /// <summary>A stroke painted with the stamps: full-alpha stamps composited source-over, then the stroke at its opacity.</summary>
     static double[,] Paint(IEnumerable<(double X, double Y)> stamps, int size, int hardness, double opacity)
     {
         var a = new double[512, 512];
@@ -118,32 +92,86 @@ public class PainterWidgetTests
         return a;
     }
 
-    [TestCase("synth-soft-seg001", 100)]
-    [TestCase("line-soft-hard000-opacity50", 50)]
-    public void A_soft_line_is_within_the_measured_tolerance(string fixture, int opacity)
+    /// <summary>The press and one painted segment to (x1, y1).</summary>
+    static List<(double X, double Y)> Segment(double x0, double y0, double x1, double y1, int size, int hardness)
     {
-        // The rule inside a stroke is not settled exactly (PLANS): the model must stay within what was measured for it on the synthetic line
-        // (over this window: mean 1.96 / 255, max 29). The opacity 50 line came through Playwright's real pointer, whose build-up depends on
-        // the event timing (up to 43 off the model at its rim), so it checks the opacity rule only: the interior at half strength.
+        var stroke = new PainterWidget.Stroke(x0, y0, size, hardness);
+        return [stroke.First, .. stroke.MoveTo(x1, y1)];
+    }
+
+    static (int Worst, double Mean) Compare(double[,] ours, int[,] want)
+    {
+        int worst = 0, n = 0; double sum = 0;
+        for (int y = 0; y < 512; y++)
+            for (int x = 0; x < 512; x++)
+            {
+                int o = (int)Math.Floor(ours[y, x] * 255 + 0.5);
+                if (o == 0 && want[y, x] == 0) continue;
+                int d = Math.Abs(o - want[y, x]);
+                worst = Math.Max(worst, d); sum += d; n++;
+            }
+        return (worst, sum / n);
+    }
+
+    // ComfyUI's synthetic strokes (probe-comfy-painter-brush.js synth2-*: pointerdown, the moves, pointerup dispatched in one go, so ComfyUI
+    // paints them in one frame: from the press straight to the last position; the "bend" went (100, 150) -> (250, 150) -> (250, 400)).
+    [TestCase("synth2-s50-h0-len290", 50, 0, 100, 256, 390, 256)]
+    [TestCase("synth2-s50-h0-bend", 50, 0, 100, 150, 250, 400)]
+    [TestCase("synth2-s50-h0-bend-fine", 50, 0, 100, 150, 250, 400)]
+    public void A_soft_segment_matches_ComfyUI_on_every_pixel(string fixture, int size, int hardness, double x0, double y0, double x1, double y1)
+    {
+        var (worst, mean) = Compare(Paint(Segment(x0, y0, x1, y1, size, hardness), size, hardness, 1), Alpha(fixture));
+        TestContext.Out.WriteLine($"{fixture}: worst {worst}, mean {mean:F3}");
+        Assert.That(worst, Is.LessThanOrEqualTo(4), "the browser's gradient dither");
+        Assert.That(mean, Is.LessThan(0.3));
+    }
+
+    // Lengths that are an exact multiple of r / 2: whether the end gets the r / 2 stamp is decided by ComfyUI's float mapping of the pointer
+    // (it did on the horizontal lines, not on the diagonal), so either way must match.
+    [TestCase("synth-soft-seg001", 50, 0, 100, 256, 400, 256)]
+    [TestCase("synth-soft-seg300", 50, 0, 100, 256, 400, 256)]
+    [TestCase("synth2-s50-h50", 50, 50, 100, 256, 400, 256)]
+    [TestCase("synth2-s30-h0", 30, 0, 100, 256, 400, 256)]
+    [TestCase("synth2-s50-h0-diag", 50, 0, 100, 100, 300, 250)]
+    public void A_soft_segment_ending_on_the_half_radius_grid_matches_ComfyUI_with_or_without_that_end_stamp(string fixture, int size, int hardness,
+        double x0, double y0, double x1, double y1)
+    {
         var want = Alpha(fixture);
-        var ours = Paint(Stamps(1, 50), 50, 0, opacity / 100.0);
-        double sum = 0; int worst = 0, n = 0;
-        for (int y = 200; y < 312; y++)
-            for (int x = 60; x < 452; x++)
-            {
-                int d = Math.Abs((int)Math.Floor(ours[y, x] * 255 + 0.5) - want[y, x]);
-                sum += d; n++; worst = Math.Max(worst, d);
-            }
-        TestContext.Out.WriteLine($"{fixture}: mean {sum / n:F3}, worst {worst}");
-        if (opacity == 100) { Assert.That(sum / n, Is.LessThan(2.0)); Assert.That(worst, Is.LessThanOrEqualTo(29)); }
-        else
+        var stamps = Segment(x0, y0, x1, y1, size, hardness);
+        var without = Compare(Paint(stamps, size, hardness, 1), want);
+        var with = Compare(Paint([.. stamps, (x1, y1)], size, hardness, 1), want);
+        var best = with.Worst <= without.Worst ? with : without;
+        TestContext.Out.WriteLine($"{fixture}: without the end stamp worst {without.Worst}, with it {with.Worst}; best mean {best.Mean:F3}");
+        Assert.That(best.Worst, Is.LessThanOrEqualTo(4));
+        Assert.That(best.Mean, Is.LessThan(0.3));
+    }
+
+    [Test]
+    public void The_segment_rule_counts()
+    {
+        // size 50, hardness 0, 300 px: 16 even steps (R_out / 2 = 18.75) stamped at 17 points and again at 15, r / 2 = 12.5 at 23 points
+        var s = new PainterWidget.Stroke(100, 256, 50, 0).MoveTo(400, 256);
+        Assert.That(s, Has.Count.EqualTo(17 + 15 + 23));
+        Assert.That(s.Count(p => Math.Abs(p.X - 100) < 1e-9), Is.EqualTo(1), "the segment's start once (the press is the other)");
+        Assert.That(s.Count(p => Math.Abs(p.X - 400) < 1e-9), Is.EqualTo(1));
+        Assert.That(s.Count(p => Math.Abs(p.X - 212.5) < 1e-9), Is.EqualTo(3), "on both grids");
+        // hardness 50: R_out 31.25, 300 / 15.625 = 19.2 -> 20 steps of 15
+        var h = new PainterWidget.Stroke(100, 256, 50, 50).MoveTo(400, 256);
+        Assert.That(h.Count(p => Math.Abs(p.X - 115) < 1e-9), Is.EqualTo(2));
+        Assert.That(new PainterWidget.Stroke(5, 5, 50, 0).MoveTo(5, 5), Is.Empty, "no move, no segment");
+    }
+
+    [Test]
+    public void The_stroke_opacity_applies_once()
+    {
+        // The opacity 50 line came through Playwright's real pointer (its frames decide the build-up), so it checks the opacity rule only:
+        // the interior at half strength in ComfyUI (127..128) and in ours.
+        var want = Alpha("line-soft-hard000-opacity50");
+        var ours = Paint(Segment(100, 256, 400, 256, 50, 0), 50, 0, 0.5);
+        for (int x = 150; x < 350; x++)
         {
-            // interior at half strength in ComfyUI (127..128) and in ours
-            for (int x = 150; x < 350; x++)
-            {
-                Assert.That(want[256, x], Is.InRange(127, 128), $"ComfyUI at x {x}");
-                Assert.That((int)Math.Floor(ours[256, x] * 255 + 0.5), Is.InRange(127, 128), $"ours at x {x}");
-            }
+            Assert.That(want[256, x], Is.InRange(127, 128), $"ComfyUI at x {x}");
+            Assert.That((int)Math.Floor(ours[256, x] * 255 + 0.5), Is.InRange(127, 128), $"ours at x {x}");
         }
     }
 

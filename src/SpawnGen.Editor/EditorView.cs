@@ -298,7 +298,7 @@ public sealed class EditorView
             case PainterWidget.Part.Canvas:
             {
                 var (x, y) = PainterWidget.ToCanvas(shown, w, h, world);
-                var stroke = new PainterWidget.Stroke(x, y, brush.Size);
+                var stroke = new PainterWidget.Stroke(x, y, brush.Size, brush.Effective().Hardness);
                 PainterCanvas?.BeginStroke(nodeId, (w, h), brush.Effective(), x, y);
                 _painterDrag = new PainterDrag(nodeId, row.Name, shown, w, h, stroke, null, default);
                 _mode = Mode.Painting;

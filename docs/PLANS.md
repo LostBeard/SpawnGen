@@ -540,7 +540,15 @@ same tools and result, canvases driven through SpawnJS, and its three over-half 
 canvas filters (inline SVG feComponentTransfer, discrete) instead of pixel loops, so no pixel enters .NET. drive-maskeditor.js now runs
 on the real GPU (it had --disable-gpu = SwiftShader), reads the run's result from the page's blobs (the History panel lost its
 thumbnails, which had made it stale), and checks reopen + Invert: 8 / 8; red-checked (the open-time filter off: 4 fail).
-**Still open on Painter itself:** the rule inside a soft stroke (above).
+**The rule inside a soft stroke: SETTLED 2026-11-29** (probe-comfy-painter-brush.js synth2-*: sizes 30 / 50, hardness 0 / 50, lengths 300 /
+290 / 250, a diagonal, a bend). ComfyUI paints once per ANIMATION FRAME, from the last painted point straight to the pointer's latest position:
+the bend (100,150)->(250,150)->(250,400) sent in one go painted the straight chord, which is why 1 / 2 / 30 / 300 synthetic events were
+byte-identical and real strokes vary with pointer speed. Each segment of length L adds full-alpha stamps, source-over: one every r / 2 from its
+start, strictly before its end; n = ceil(L / (R_out / 2)) even steps, stamped at all n + 1 points and again at the n - 1 interior ones; the
+press is one stamp. Found by NNLS on -log(1 - alpha) (exact for source-over of full stamps: the weights came out whole). Every stroke within
+the gradient dither (max 2..4 / 255, mean ~0.2; r / 5 was max 29..31). Ties (L an exact multiple of r / 2): ComfyUI's float pointer mapping
+(512 / 426) decides whether the end also gets the r / 2 stamp (horizontal lines yes, the diagonal no); tests accept either.
+PainterWidget.Stroke implements it per pointer move (Chrome delivers moves once per frame). Painter is done.
 
 ## Next: the Anima family (planned 2026-11-27)
 
@@ -712,7 +720,7 @@ way; desktop tests register an MlRuntime, so they passed). Fixed + a non-GPU tes
 Studio now writes a failed run's engine traceback to console.error (the toast keeps the message only; AOT trims it to Arg_NullReferenceException).
 Local publish, RX 590, drive-browser-anima-depth.js: 134 s, final picture 59.7 dB vs ComfyUI (max 5 / 255).
 **LIVE 2026-11-29 (7f76982):** the depth template on Pages 127 s, 59.7 dB; live check Pages 17 / 17, Space 5 / 5, 24 / 24 UI drives.
-Anima is done end to end (all five templates, desktop + browser). Open: parallel remote slices (Seven's M4 wire), Painter soft-stroke rule.
+Anima is done end to end (all five templates, desktop + browser). Open: parallel remote slices (Seven's M4 wire). Painter soft-stroke rule: settled 2026-11-29 (above).
 **3-channel LLLite (any control) IN PROGRESS (2026-11-29):** ComfyUI run 16 (`_DevComms/anima-run16-any-control-2026-11-29`, fixtures
 Fixtures/anima/anycontrol: the template graph, Canny -> invert -> Apply Anima LLLite any-test-like-v2 with no mask, 512 x 512, turbo off,
 4 steps cfg 4 seed 42; the control picture is exactly 0 / 255). Waits on ML 5.8.45's AnimaKernels.ControlPicture (IMAGE [H, W, 3] in

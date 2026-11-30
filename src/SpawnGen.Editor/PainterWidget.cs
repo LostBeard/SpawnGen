@@ -17,9 +17,12 @@ namespace SpawnGen.Editor;
 /// ramp pixel of nine stamps exact. At 100 it is a hard disc with an antialiased rim (the browser's rasteriser; not matched pixel for pixel).</item>
 /// <item>The opacity field applies once per stroke: inside a stroke nothing builds up past the stroke's own coverage, separate strokes
 /// composite source-over (two 50 % dots overlap at 192).</item>
-/// <item>A soft stroke builds up along its path and does not depend on how the path is cut into pointer events (1, 2, 30 and 300 events:
-/// byte-identical). Stamps every r / 5, source-over inside the stroke, come to a mean 0.25 / 255 of ComfyUI's (max 31 at rim pixels): the
-/// exact rule inside a stroke is still open (PLANS).</item>
+/// <item>Inside a stroke (2026-11-29, synthetic strokes of sizes 30 / 50, hardness 0 / 50, straight, diagonal, bent): ComfyUI paints once
+/// per animation frame, from the last painted point straight to the pointer's latest position (pointer events within one frame collapse: a
+/// bent path sent in one go paints the straight chord). Each such segment of length L adds full-alpha stamps, source-over: one every r / 2
+/// from its start, strictly before its end; and n = ceil(L / (R_out / 2)) even steps, stamped at every step including both ends and once
+/// more at the interior ones. The press is one stamp. Every pixel within the browser's gradient dither (max 4 / 255). Where L is an
+/// exact multiple of r / 2, ComfyUI's float mapping of the pointer (512 / 426) decides whether the end gets the r / 2 stamp too.</item>
 /// <item>The Eraser has only Cursor Size, Width and Height: hard and full, whatever the brush's opacity and hardness.</item>
 /// <item>The canvas is the linked picture's size, else Width x Height; a new size keeps the painting's pixels from the top-left (not
 /// scaled) and what falls outside is gone. With a picture linked the Width, Height and Background rows are hidden and a "W x H" label
@@ -89,41 +92,36 @@ public static class PainterWidget
         return [(rin / rout, 1), (1, 0)];
     }
 
-    /// <summary>The distance between stamps along a stroke: r / 5 (measured fit), at least a quarter pixel.</summary>
-    public static double Spacing(int size) => Math.Max(0.25, Radius(size) / 5);
-
     /// <summary>
-    /// Places a stroke's stamps along the pointer's path at a fixed spacing carried from one pointer event to the next, so the stroke does
-    /// not depend on how the path was cut into events (as measured on ComfyUI). The first stamp is where the press was.
+    /// A stroke's stamps, segment by segment as ComfyUI paints them (one segment per animation frame; here one per pointer move, which the
+    /// browser delivers once per frame): see the remarks. The first stamp is where the press was.
     /// </summary>
     public sealed class Stroke
     {
-        readonly double _spacing;
-        double _x, _y, _carry;
+        readonly double _half, _even;
+        double _x, _y;
 
-        public Stroke(double x, double y, int size)
+        public Stroke(double x, double y, int size, int hardness = DefaultHardness)
         {
-            _spacing = Spacing(size);
+            _half = Math.Max(0.25, Radius(size) / 2);
+            _even = Math.Max(0.25, OuterRadius(size, hardness) / 2);
             (_x, _y) = (x, y);
         }
 
         /// <summary>The stamp of the press itself.</summary>
         public (double X, double Y) First => (_x, _y);
 
-        /// <summary>The stamps the pointer's move to (x, y) adds, in order.</summary>
+        /// <summary>The stamps the segment from the last point to (x, y) adds.</summary>
         public List<(double X, double Y)> MoveTo(double x, double y)
         {
             var stamps = new List<(double, double)>();
-            double dx = x - _x, dy = y - _y, len = Math.Sqrt(dx * dx + dy * dy);
+            double x0 = _x, y0 = _y, dx = x - x0, dy = y - y0, len = Math.Sqrt(dx * dx + dy * dy);
             if (len <= 0) return stamps;
-            // the next stamp is one spacing after the last one: _carry is how far along the path the last stamp already is past (_x, _y)
-            double t = _spacing - _carry;
-            while (t <= len + 1e-9)
-            {
-                stamps.Add((_x + dx * t / len, _y + dy * t / len));
-                t += _spacing;
-            }
-            _carry = len - (t - _spacing);
+            (double, double) At(double t) => (x0 + dx * t / len, y0 + dy * t / len);
+            int n = (int)Math.Ceiling(len / _even - 1e-9);
+            for (int j = 0; j <= n; j++) stamps.Add(At(len * j / n));
+            for (int j = 1; j < n; j++) stamps.Add(At(len * j / n));
+            for (int k = 1; k * _half < len - 1e-9; k++) stamps.Add(At(k * _half));
             (_x, _y) = (x, y);
             return stamps;
         }

@@ -75,9 +75,11 @@ public class PainterEditingTests
         r.Up(r.At(400, 256));
         Assert.That(r.Canvas.Calls[0], Is.EqualTo("begin 1 512x512 Brush size 20 opacity 100 hardness 100 at 100.0,256.0"));
         Assert.That(r.Canvas.Calls[^1], Is.EqualTo("end 1"));
-        // size 20: a stamp every 2 canvas pixels from 100 to 400, however the moves came
-        Assert.That(r.Canvas.StampsSeen, Has.Count.EqualTo(151));
-        Assert.That(r.Canvas.StampsSeen[^1].X, Is.EqualTo(400).Within(1e-6));
+        // size 20, hard (r 10 = R_out): each 150 px move is one segment (PainterWidget.Stroke): 30 even steps of 5 stamped at 31 points and
+        // again at the 29 inside, plus every r / 2 = 5 before its end (29); with the press, 2 x 89 + 1
+        Assert.That(r.Canvas.StampsSeen, Has.Count.EqualTo(179));
+        Assert.That(r.Canvas.StampsSeen.Max(p => p.X), Is.EqualTo(400).Within(1e-6));
+        Assert.That(r.Canvas.StampsSeen.Min(p => p.X), Is.EqualTo(100).Within(1e-6));
         Assert.That(r.Canvas.StampsSeen.All(p => Math.Abs(p.Y - 256) < 1e-6), Is.True);
         Assert.That(r.Node.Widgets.GetValueOrDefault("mask") ?? "", Is.EqualTo(""), "a stroke changes no widget value (ComfyUI sends nothing until the prompt)");
     }

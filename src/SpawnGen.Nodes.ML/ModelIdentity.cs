@@ -61,10 +61,18 @@ public static class ModelIdentity
     /// skill (SpawnGen.Hive.SliceSkills.Of). Null when any file's content or size is not known: such a slice is not placed (it runs here).
     /// </summary>
     public static async Task<IReadOnlyList<(string ContentId, long Bytes)>?> ModelsAsync(PromptGraph graph, SpawnDev.ILGPU.ML.Hub.IModelSource source,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        await ModelFilesAsync(graph, source, cancellationToken) is { } files ? [.. files.Select(f => (f.ContentId, f.Bytes))] : null;
+
+    /// <summary>
+    /// <see cref="ModelsAsync"/> with where each file opens from (repo, file): a hive peer matches the runtime's model keys, which name the
+    /// file they load ("anima-qwen:{repo}/{file}"), to the content ids it advertises.
+    /// </summary>
+    public static async Task<IReadOnlyList<(string Repo, string File, string ContentId, long Bytes)>?> ModelFilesAsync(PromptGraph graph,
+        SpawnDev.ILGPU.ML.Hub.IModelSource source, CancellationToken cancellationToken = default)
     {
         var seen = new HashSet<(string, string)>();
-        var models = new List<(string, long)>();
+        var models = new List<(string, string, string, long)>();
         foreach (var node in graph.Nodes.Values)
             foreach (var f in Files(node))
             {
@@ -72,7 +80,7 @@ public static class ModelIdentity
                 if (f.File.Length == 0) return null;   // a checkpoint folder: no single file to name
                 if (await source.GetContentIdAsync(f.Repo, f.File, cancellationToken) is not { } id) return null;
                 if (await source.GetSizeAsync(f.Repo, f.File, cancellationToken) is not { } bytes) return null;
-                models.Add((id, bytes));
+                models.Add((f.Repo, f.File, id, bytes));
             }
         return models;
     }

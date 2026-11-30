@@ -28,7 +28,7 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
     /// <param name="cached">The content ids of the models this device has on disk (models folder, hosted cache).</param>
     readonly SpawnGen.Nodes.ML.MlRuntime? _runtime;
     readonly ConcurrentDictionary<string, HiveSkill> _skills = new();
-    readonly ConcurrentDictionary<string, IReadOnlyList<string>> _skillKeys = new();
+    readonly ConcurrentDictionary<string, (IReadOnlyList<string> Keys, IReadOnlyList<(string Repo, string File, string ContentId, long Bytes)> Files)> _skillRuns = new();
 
     /// <param name="runtime">This device's runtime. With it the host advertises what is REALLY loaded: a skill's models are resident while every
     /// model its last slice leased is still kept by the runtime, at the bytes the runtime measured (ML 5.8.48), so a model that will be swapped
@@ -40,32 +40,38 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
         _cached = cached;
         _runtime = runtime;
         peer.QueueChanged += () => Changed?.Invoke();
-        peer.SliceRan += (skill, keys) => { if (keys.Count > 0) _skillKeys[skill] = keys; Changed?.Invoke(); };
+        peer.SliceRan += (skill, keys, files) => { if (keys.Count > 0 && files is not null) _skillRuns[skill] = (keys, files); Changed?.Invoke(); };
     }
 
     /// <summary>
-    /// The resident models by content id from the runtime: for each skill that ran here, if every model key its last slice leased is still
-    /// kept, its models with the measured bytes of those keys split by the models' file sizes, the most recent use, and the leases held.
+    /// The resident models by content id from the runtime. A model is resident when the runtime still keeps the keys its last slice used for
+    /// that model's file (SpawnGen's model keys name the file they load: "anima-qwen:{repo}/{file}") and those keys hold device memory: the
+    /// bytes are theirs, as measured (ML 5.8.48). A model whose keys hold nothing between runs (Anima's text encoder frees its weights after
+    /// each encode) is on disk, not resident, and is not claimed; neither is one whose keys were dropped.
     /// </summary>
     IReadOnlyList<HiveResidentModel> MeasuredResident()
     {
         if (_runtime is null || !_runtime.KeepsModelsByBudget) return [];
         var kept = _runtime.Residency.Resident.ToDictionary(m => m.Key, StringComparer.Ordinal);
+        // what the runtime MEASURED per key (ML 5.8.48: -1 = never measured; a resident entry's Bytes is only the working value, e.g. a reservation)
+        var measured = _runtime.Residency.Known.ToDictionary(m => m.Key, m => m.DeviceBytes, StringComparer.Ordinal);
         long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
         var byModel = new Dictionary<string, HiveResidentModel>(StringComparer.Ordinal);
-        foreach (var (skillKey, keys) in _skillKeys)
-        {
-            if (!_skills.TryGetValue(skillKey, out var skill) || keys.Count == 0 || !keys.All(kept.ContainsKey)) continue;
-            var held = keys.Select(k => kept[k]).ToList();
-            long total = held.Sum(m => m.Bytes), files = Math.Max(1, skill.Models.Sum(m => m.Bytes));
-            long lastUsedMs = nowMs - (long)((nowTicks - held.Max(m => m.LastUsedTimestamp)) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
-            int leases = held.Max(m => m.Leases);
-            foreach (var m in skill.Models)
+        foreach (var (_, (keys, files)) in _skillRuns)
+            foreach (var f in files)
             {
-                var r = new HiveResidentModel(m.Key, (long)((double)total * m.Bytes / files), HiveModelState.Ready, Leases: leases, LastUsedMs: lastUsedMs);
-                if (!byModel.TryGetValue(m.Key, out var had) || had.LastUsedMs < r.LastUsedMs) byModel[m.Key] = r;
+                var mine = keys.Where(k => k.EndsWith(":" + f.Repo + "/" + f.File, StringComparison.Ordinal)).ToList();
+                if (mine.Count == 0 || !mine.All(kept.ContainsKey)) continue;
+                var held = mine.Select(k => kept[k]).ToList();
+                if (!mine.All(k => measured.GetValueOrDefault(k, -1) > 0)) continue;   // nothing measured on the device for it: on disk, not resident
+                long bytes = mine.Sum(k => measured[k]);
+                // a key that keeps only scraps (Anima's text encoder: 40 bytes once its weights are freed after an encode) does not hold the
+                // model: loaded weights are about the file's size, so less than a quarter of it is "on disk, not resident"
+                if (bytes < f.Bytes / 4) continue;
+                long lastUsedMs = nowMs - (long)((nowTicks - held.Max(m => m.LastUsedTimestamp)) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+                var r = new HiveResidentModel(f.ContentId, bytes, HiveModelState.Ready, Leases: held.Max(m => m.Leases), LastUsedMs: lastUsedMs);
+                if (!byModel.TryGetValue(f.ContentId, out var had) || had.LastUsedMs < r.LastUsedMs) byModel[f.ContentId] = r;
             }
-        }
         return [.. byModel.Values];
     }
 

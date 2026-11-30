@@ -366,10 +366,16 @@ public class RemoteSliceTests
         var state = await host.GetStateAsync();
         var kept = peerRuntime.Residency.Resident.ToList();
         TestContext.Out.WriteLine($"{backend}: runtime keeps {string.Join(", ", kept.Select(k => $"{k.Key} {k.Bytes / 1e9:F2} GB"))}; host advertises " +
-            string.Join(", ", state.Resident.Select(r => $"{r.Key[..15]}.. {r.Bytes / 1e9:F2} GB")));
-        Assert.That(state.Resident.Select(r => r.Key).Order(), Is.EqualTo(skill.Models.Select(m => m.Key).Order()), "exactly the slice's models");
-        Assert.That(state.Resident.All(r => r.Bytes > 0 && r.State == SpawnDev.Hive.Planning.HiveModelState.Ready), Is.True);
-        Assert.That(state.Resident.Sum(r => r.Bytes), Is.GreaterThan(1L << 30), "measured device bytes, the DiT alone is several GB");
+            string.Join(", ", state.Resident.Select(r => $"{r.Key[..15]}.. {r.Bytes} bytes")) + "; measured " +
+            string.Join(", ", peerRuntime.Residency.Known.Select(k => $"{k.Key.Split(':')[0]} {k.DeviceBytes} bytes, first run {k.FirstRunSeconds:F2} s, peak {k.PeakRunBytes}")));
+        // the DiT stays loaded (its key holds its weights); Anima's text encoder frees its weights after each encode, so it is on disk, not resident
+        string ditId = models!.Single(m => m.Bytes > 2L << 30).ContentId, encoderId = models!.Single(m => m.Bytes < 2L << 30).ContentId;
+        Assert.That(state.Resident.Select(r => r.Key), Is.EqualTo(new[] { ditId }), "only the model really kept on the device");
+        var dit = state.Resident.Single();
+        var ditKey = kept.Single(k => k.Key.Contains("anima-preview3-base", StringComparison.Ordinal));
+        Assert.That(dit.Bytes, Is.EqualTo(peerRuntime.Residency.Known.Single(k => k.Key == ditKey.Key).DeviceBytes), "the bytes the runtime measured for the DiT's own key");
+        Assert.That(dit.Bytes, Is.GreaterThan(1L << 30));
+        Assert.That(state.Cached, Does.Contain(encoderId), "the encoder is advertised as on disk");
         Assert.That(state.MeasuredSecondsPerRequest.ContainsKey(skill.Key), Is.False, "the first run is not timed");
         await client.RunAsync(slice, backend, ["ks"], null, skill.Key);
         Assert.That((await host.GetStateAsync()).MeasuredSecondsPerRequest.ContainsKey(skill.Key), Is.True, "the second is");

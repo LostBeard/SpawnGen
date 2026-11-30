@@ -1154,7 +1154,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    across the skill's models by file size), with the latest use and the leases held; nothing is claimed for a placed skill that has not run.
    GPU gate (RX 590): an Anima sampler slice, skill from its real weights: nothing claimed before, exactly its 2 models after, measured 4.22 GB
    in total; red-checked. Open: the runtime reads the kept Qwen3 encoder's key at 0.00 GB (asked Tuvok: overlap with the DiT's measurement,
-   or a lazy-load gap?); until then the per-model split is approximate, the total is right.
+   or a lazy-load gap?) ANSWERED: the reading is right. Anima's text encoder loads its weights per encode and frees them after, so between
+   prompts its key holds 40 bytes. The split by file size was the bug (it claimed the encoder at 0.93 GB). Now each model gets its OWN keys'
+   bytes: ModelIdentity.ModelFilesAsync gives the slice's files (repo, file, content id, bytes), SliceRan carries them, and the host matches
+   the runtime's keys to files by their "{repo}/{file}" suffix (SpawnGen's keys name the file they load); a model is resident only when its
+   keys are kept, MEASURED (Residency.Known > 0; -1 = never measured) and hold at least a quarter of its file's size. Gate: only the DiT,
+   at its measured 4,215,009,564 bytes; the encoder is cached (red: without the quarter rule it was claimed).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

@@ -29,14 +29,15 @@ public class HivePlacementTests
         public required RegistryVerifier Verifier { get; init; }
         public required SwarmCoordinator Coordinator { get; init; }
         public required HiveNode Node { get; init; }
-        public required SlicePeer Peer { get; init; }
+        public required SlicePeer? Peer { get; init; }
         public Dictionary<SwarmSession, SliceClient> Clients { get; } = [];
         public List<SwarmLink> Links { get; } = [];
         public string PeerId => Convert.ToHexString(Key.PublicKey).ToLowerInvariant();
         public void Dispose() { Node.Dispose(); Coordinator.Dispose(); foreach (var l in Links) l.Dispose(); }
     }
 
-    static async Task<List<Member>> HiveAsync(params (string Name, string[] Cached)[] members)
+    /// <summary>A member with Cached null only requests: no host (Hive 0.1.1), so the planner never places on it.</summary>
+    static async Task<List<Member>> HiveAsync(params (string Name, string[]? Cached)[] members)
     {
         var crypto = new DotNetCrypto();
         var root = await SwarmKey.GenerateAsync(crypto);
@@ -51,9 +52,13 @@ public class HivePlacementTests
         {
             var verifier = new RegistryVerifier(crypto, hive, root.PublicKey);
             Assert.That(await verifier.AcceptAsync(registry.ToWire()), Is.EqualTo(RegistryDecision.Accepted));
-            var peer = new SlicePeer(new PromptExecutor(Registry()), "cpu");
-            var cached = members[i].Cached;
-            var host = new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>(cached));
+            SlicePeer? peer = null;
+            SpawnGenSkillHost? host = null;
+            if (members[i].Cached is { } cached)
+            {
+                peer = new SlicePeer(new PromptExecutor(Registry()), "cpu");
+                host = new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>(cached));
+            }
             var coordinator = new SwarmCoordinator(crypto, keys[i], verifier, TimeSpan.FromSeconds(2));
             var node = new HiveNode(coordinator, keys[i].PublicKey, host, new HiveNodeOptions
             {
@@ -67,7 +72,7 @@ public class HivePlacementTests
         {
             m.Coordinator.Attach(s);
             m.Node.Attach(s);
-            m.Peer.Attach(s);
+            m.Peer?.Attach(s);
             m.Clients[s] = new SliceClient(s);
         }
         for (int i = 0; i < list.Count; i++)
@@ -102,7 +107,7 @@ public class HivePlacementTests
         // the slice's "models": a 3 GB DiT and a 1 GB encoder, both on P1's disk, only the encoder on P2's, none on the requester's
         const string dit = "sha256:aa", encoder = "sha256:bb";
         var skill = SliceSkills.Of([(dit, 3L << 30), (encoder, 1L << 30)], "cpu");
-        var members = await HiveAsync(("requester", []), ("p1", [dit, encoder]), ("p2", [encoder]));
+        var members = await HiveAsync(("requester", null), ("p1", [dit, encoder]), ("p2", [encoder]));
         try
         {
             var (r, p1, p2) = (members[0], members[1], members[2]);
@@ -114,7 +119,7 @@ public class HivePlacementTests
             });
             Assert.That(Differ(plain.Data, ((ImageBatch)run.Outputs["b"].Values[0]!).Data), Is.EqualTo(0), "the plain run's bytes");
             Assert.That(runner.Served.ToArray(), Is.EqualTo(new[] { p1.PeerId }), "the planner sent it to the peer holding both models");
-            Assert.That(p1.Peer.Completed, Is.EqualTo(1));
+            Assert.That(p1.Peer!.Completed, Is.EqualTo(1));
 
             // P1 drops while the next request is held: the runner excludes it and the hive serves it elsewhere, same bytes
             int before = HiveTestWait.Started;
@@ -127,7 +132,7 @@ public class HivePlacementTests
             Assert.That(Differ(plain.Data, ((ImageBatch)again.Outputs["b"].Values[0]!).Data), Is.EqualTo(0));
             var second = runner.Served.ToArray()[1];
             TestContext.Out.WriteLine($"first served by p1, after p1 dropped served by {(second == p2.PeerId ? "p2" : second == "local" ? "the requester itself" : second)}");
-            Assert.That(second, Is.Not.EqualTo(p1.PeerId));
+            Assert.That(second, Is.EqualTo(p2.PeerId), "the requester has no host, so the other peer serves it");
         }
         finally { foreach (var m in members) m.Dispose(); }
     }

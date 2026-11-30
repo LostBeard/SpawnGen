@@ -1186,6 +1186,14 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    **DONE 2026-11-30:** as planned. Each channel is ordered, the two are not ordered against each other: a preview (bulk) can arrive between two
    progress steps (control); that is by design (a big picture must not hold up a cancel). Test over real sessions: executing first, the three
    steps in order, the preview, all before the next node runs (3 green runs; red: without the relay the observer gets nothing).
+   **M4 for SpawnGen: DONE (recorded in PLAN-Hive 449f83b).** **Next: apps joining a hive** (Seven's PLAN-Hive "Apps joining a hive"):
+   pairing protocol is Swarm's (PairingHost.CreateInvite / AcceptAsync, SwarmPairing.JoinAsync; each app builds its QR / 6-digit UI; the
+   invite's signaling gap is Seven's to fix first); the SpawnGen desktop app is the owner device (root key, pairs the others); Swarm persists
+   nothing (the app keeps its device key, the pinned root / HiveId and the registry bytes). Browser: workers cannot hold WebRTC (Chrome 158),
+   so one tab elected by Web Locks is the member; for SpawnGen (engine in the page) that tab is also the compute host, other tabs run locally
+   and reach the hive through it. Step 1 (now): SpawnGen.Server as a headless hive member (SlicePeer + SpawnGenSkillHost + HiveNode), from a
+   folder with its device key, the pinned root / HiveId, the registry bytes and the tracker URL; enrolment by exchanging registry bytes until
+   pairing ships.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

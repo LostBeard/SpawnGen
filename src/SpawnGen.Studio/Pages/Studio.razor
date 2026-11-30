@@ -19,6 +19,7 @@
 @inject ServerClient Server
 @inject BrowserEngine Browser
 @inject HiveLeadership Hive
+@inject BrowserHive BrowserHive
 @inject HttpClient Http
 @implements IDisposable
 
@@ -406,9 +407,28 @@
                         }
                     }
                 }
-                else
+                @if (Hive.IsLeader)
                 {
-                    <p class="hint">Joining a hive from this browser comes next.</p>
+                    @if (BrowserHive.Member is { } bm)
+                    {
+                        <p class="hive-browser-member" data-device="@bm.DeviceId" data-backend="@BrowserHive.Backend">This browser is in a hive (@BrowserHive.Backend), connected to @bm.Sessions device(s).</p>
+                    }
+                    @if (_joinResult is not null)
+                    {
+                        <p class="hive-join-result">@_joinResult</p>
+                    }
+                    else if (!(_hiveServer?.Owner ?? false))
+                    {
+                        <p>Join a hive: paste the invite from your desktop app's Hive panel ("Add a device").</p>
+                        <textarea class="hive-join-invite" rows="3" @bind="_joinInvite" placeholder="invite"></textarea>
+                        <input class="hive-join-label" @bind="_joinLabel" placeholder="name for this browser" />
+                        <button class="hive-join" disabled="@_joining" @onclick="JoinHiveAsync">Join</button>
+                        @if (_joinCode is not null)
+                        {
+                            <p class="hive-join-code">Check that the owner device shows <b>@_joinCode</b>, and confirm it there.</p>
+                        }
+                        <p class="hint">Until the browser key store lands, this browser's membership lasts until the page is reloaded.</p>
+                    }
                 }
             </div>
         }
@@ -2469,7 +2489,24 @@
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { } // this browser keeps them; the next change tries again
     }
     StudioSettings _settings = new();
-    bool _settingsOpen, _hiveOpen;
+    bool _settingsOpen, _hiveOpen, _joining;
+    string _joinInvite = "", _joinLabel = "browser";
+    string? _joinCode, _joinResult;
+
+    /// <summary>"Join": this browser (the leader tab) pairs into the hive the invite is for, then serves its slices on this page's GPU.</summary>
+    async Task JoinHiveAsync()
+    {
+        _joining = true; _joinCode = null; _joinResult = null;
+        StateHasChanged();
+        try
+        {
+            var why = await BrowserHive.JoinAsync(_joinInvite, string.IsNullOrWhiteSpace(_joinLabel) ? "browser" : _joinLabel.Trim(),
+                code => { _joinCode = code; _ = InvokeAsync(StateHasChanged); });
+            _joinResult = why ?? "Joined: this browser now serves your hive.";
+        }
+        catch (Exception e) { _joinResult = "Not joined: " + e.Message; }
+        finally { _joining = false; StateHasChanged(); }
+    }
     (bool Owner, bool Member, int Sessions)? _hiveServer;
     (string Id, string Invite, string State, string? Code, string? Label, string? Detail)? _pairing;
 

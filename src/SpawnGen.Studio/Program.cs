@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components.Web;
+﻿using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using SpawnDev.SpawnJS;
 using SpawnGen.Engine.Nodes;
@@ -18,5 +18,6 @@ builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.H
 builder.Services.AddScoped<SpawnGen.Studio.Run.ServerClient>();
 builder.Services.AddScoped<SpawnGen.Studio.Run.BrowserEngine>();
 builder.Services.AddScoped<SpawnGen.Studio.Run.HiveLeadership>();
+builder.Services.AddScoped<SpawnGen.Studio.Run.BrowserHive>();
 
 await builder.Build().RunAsync();

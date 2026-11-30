@@ -1246,6 +1246,15 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    owner, "Add a device" (the invite as text to copy; a QR code is still to come), then the joining device's code with Yes / No, then the
    result. drive-hive-owner.js: a real tracker, `hive init`, SpawnGen.Server as owner and member serving the Studio, Chrome adds a device
    that joins with `hive join`; the panel shows the device's own code, Yes pairs it (6 / 6; red: Yes wired to false -> Declined).
+   **A browser joins the hive and serves slices DONE 2026-11-30:** HiveMembership (a membership without files) and HivePairing.JoinAsync with
+   a key already held; BrowserHive (the leader tab): a non-extractable WebCrypto device key, pairing, then a HiveMember whose SlicePeer runs
+   slices through BrowserEngine's PromptQueue (RunModels from EndPromptAsync). The Hive panel's Join (paste the invite, see the code).
+   `SpawnGen.Server hive probe --folder --backend` sends a small slice needing a backend and prints who served it. drive-hive-browser.js:
+   owner server + a plain server for a second origin; Chrome joins with the owner's invite, its member runs on WebGPU/amd gcn-4, a CLI
+   device's slice needing that backend is served by the browser, bytes match (7 / 7; red: no slice peer -> not served).
+   Not yet: the membership lasts until reload (waits on SwarmKey.FromKeyAsync release + SpawnJS.Cryptography key store: IndexedDB);
+   non-leader tabs via BroadcastChannel; the browser as a CLIENT (its own sampler offloaded to the desktop: the BrowserEngine executor's
+   Remote runner, the final gate); a QR code for the invite (Tuvok: fits SpawnDev.Codecs long term, Geordi's repo; the text invite meanwhile).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

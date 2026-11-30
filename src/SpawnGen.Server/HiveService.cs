@@ -68,10 +68,34 @@ public static class HiveCli
           SpawnGen.Server hive pair   --owner <dir> [--minutes <n>]            (shows an invite; confirm the 6-digit code the new device shows)
           SpawnGen.Server hive join   --folder <dir> --label <name> <invite hex>  (on the new device; shows the code to compare)
           SpawnGen.Server hive enroll --owner <dir> --tracker <ws url> --out <dir> [--seq <n>] <label>=<device.pub hex> ...   (without pairing)
+          SpawnGen.Server hive probe  --folder <dir> --backend <AcceleratorType/Name> [--seconds <n>]   (sends a small slice; prints who served it)
         then run the server with --SpawnGen:HiveFolder=<that device's hive folder>
         """;
 
     static string? Option(string[] args, string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+
+    /// <summary>Joins from <paramref name="folder"/> without serving, sends a small CPU slice that needs <paramref name="backend"/>, prints who served it.</summary>
+    static async Task<int> ProbeAsync(IPortableCrypto crypto, string folder, string backend, TimeSpan wait)
+    {
+        var registry = new SpawnGen.Engine.Nodes.NodeRegistry().AddAssembly(typeof(SpawnGen.Nodes.Core.SaveImage).Assembly);
+        var g = new SpawnGen.Engine.Graph.PromptGraph();
+        g.Add("pic", "EmptyImage", ("width", 32L), ("height", 24L), ("batch_size", 1L), ("color", 0x3366CCL));
+        g.Add("a", "ImageInvert", ("image", SpawnGen.Engine.Graph.PromptInput.Link("pic")));
+        g.Add("out", "PreviewAny", ("source", SpawnGen.Engine.Graph.PromptInput.Link("a")));
+        var plain = (SpawnGen.Engine.Types.ImageBatch)(await new SpawnGen.Engine.Execution.PromptExecutor(registry).ExecuteAsync(g,
+            new SpawnGen.Engine.Execution.ExecutionOptions { OutputNodeIds = ["out", "a"] })).Outputs["a"].Values[0]!;
+        await using var member = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, folder), null, null);
+        var until = DateTime.UtcNow + wait;
+        while (member.Sessions == 0 && DateTime.UtcNow < until) await Task.Delay(250);
+        if (member.Sessions == 0) { Console.WriteLine("probe: no member reachable"); return 1; }
+        var runner = new HiveSliceRunner(member.Node, SliceSkills.Of([("sha256:probe", 1000L)], backend), 1.0, s => member.ClientFor(s),
+            new SpawnGen.Engine.Execution.PromptExecutor(registry));
+        var remote = await runner.RunAsync(SpawnGen.Engine.Graph.PromptSlicer.Upstream(g, "a"), ["a"], null, CancellationToken.None);
+        var got = (SpawnGen.Engine.Types.ImageBatch)remote["a"].Values[0]!;
+        bool same = got.Data.AsSpan().SequenceEqual(plain.Data);
+        Console.WriteLine($"probe: served by {runner.Served.Last()} on {backend}; {(same ? "bytes match" : "BYTES DIFFER")}");
+        return same ? 0 : 1;
+    }
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -110,6 +134,12 @@ public static class HiveCli
                     code => Console.WriteLine($"compare this code with the owner device: {code}"));
                 Console.WriteLine(joined.Succeeded ? $"joined; run the server with --SpawnGen:HiveFolder={joinFolder}" : $"not joined: {joined.Outcome} ({joined.Detail})");
                 return joined.Succeeded ? 0 : 1;
+            }
+            case "probe":
+            {
+                if (Option(args, "--folder") is not { } probeFolder || Option(args, "--backend") is not { } backend) { Console.Error.WriteLine(Usage); return 2; }
+                double seconds = double.TryParse(Option(args, "--seconds"), out var sec) ? sec : 60;
+                return await ProbeAsync(crypto, probeFolder, backend, TimeSpan.FromSeconds(seconds));
             }
             case "enroll": break;
             default: Console.Error.WriteLine(Usage); return 2;

@@ -68,6 +68,10 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     /// <summary>The pictures uploaded to this engine (Load Image reads them when this engine runs).</summary>
     public IInputStore Inputs => _inputs;
     readonly PromptQueue _queue;
+    IReadOnlyList<string> _lastRunModels = [];
+
+    /// <summary>This page's run queue: a hive slice runs through it in turn with the page's own prompts (PromptQueue.RunAsync).</summary>
+    public PromptQueue Queue => _queue;
     Task<MlRuntime>? _runtime;
 
     public BrowserEngine(SpawnJSRuntime js, HttpClient http, NodeRegistry registry)
@@ -104,10 +108,12 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
             },
             AfterRun = async () =>
             {
-                if (_runtime is not { IsCompletedSuccessfully: true } task) return;
-                await task.Result.EndPromptAsync();
+                if (_runtime is not { IsCompletedSuccessfully: true } task) { _lastRunModels = []; return; }
+                _lastRunModels = await task.Result.EndPromptAsync();
                 SaveModelSizes(task.Result);
             },
+            // a hive slice's direct run reports the models it leased (this tab's hive host advertises what is really loaded)
+            RunModels = () => _lastRunModels,
         };
         // Debug switch: open the page with ?perop=1 to make the library wait for every GPU op and record how long each took (slow), and print the
         // slowest ones to the console when a run ends. For finding the single op that overruns a GPU watchdog.

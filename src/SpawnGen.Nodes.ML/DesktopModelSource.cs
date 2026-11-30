@@ -49,9 +49,16 @@ public sealed class DesktopModelSource : IModelSource
         await _hashGate.WaitAsync(cancellationToken);
         try
         {
-            if (!File.Exists(HashFile)) return [];
-            var known = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(HashFile, cancellationToken)) ?? [];
-            return [.. known.Values.Distinct()];
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (File.Exists(HashFile))
+                foreach (var id in (System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(HashFile, cancellationToken)) ?? []).Values)
+                    ids.Add(id);
+            // and every complete download the library recorded an id for (<models>/hub): downloaded weights are cached here too
+            if (Remote.Store is IContentIdStore recorded)
+                foreach (var entry in await Remote.Store.ListAsync(cancellationToken))
+                    if (entry.Complete && await recorded.GetContentIdAsync(entry.Key, cancellationToken) is { } id)
+                        ids.Add("sha256:" + id.Sha256);
+            return [.. ids];
         }
         finally { _hashGate.Release(); }
     }

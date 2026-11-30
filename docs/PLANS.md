@@ -1269,6 +1269,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    sampler and correctly keeps it local. Fix (Tuvok): GetContentIdAsync for an uncached file falls back to Hugging Face's tree lfs.sha256 at
    the revision the downloader would fetch. Then rerun the drive (6 / 8 today: pairing, join and WebGPU member pass). Also asked Tuvok to
    mirror those repos (delivery).
+   CORRECTION (same day): the shipped examples load none of those repos. Their samplers use ONNX checkpoint folders (sd_turbo ->
+   schmuell/sd-turbo-ort-web, mirrored; sd_v1-5 -> a420/stable-diffusion-v1-5_onnx, which Tuvok has now mirrored with its manifest). Two
+   SpawnGen gaps were the real block, both FIXED: ModelIdentity named a checkpoint folder as "" (so no SD sampler could ever be placed);
+   it is now the files the load opens (OnnxCheckpointModels.Files: text encoder, UNet + external data, VAE decoder; a single-file
+   checkpoint is its file). DesktopModelSource.KnownContentIdsAsync now also advertises the recorded ids of its hub downloads. Both
+   red-checked. Next: rerun drive-hive-offload.js on the SD-Turbo example once the desktop holds that checkpoint (after the hive637 live check).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

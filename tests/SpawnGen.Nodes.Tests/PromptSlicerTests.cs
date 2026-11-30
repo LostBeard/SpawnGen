@@ -250,6 +250,40 @@ public class PromptSlicerTests
     }
 
     /// <summary>
+    /// A checkpoint name is the files its load opens: a single-file checkpoint that file, an ONNX checkpoint folder its text encoder, UNet (and
+    /// its external data) and VAE decoder. Before 2026-11-30 a folder resolved to "" and the hive could not place any SD sampler.
+    /// </summary>
+    [Test]
+    public void A_checkpoint_name_keys_by_the_files_its_load_opens()
+    {
+        static string? Of(string ckpt) => SpawnGen.Nodes.ML.ModelIdentity.Of(new PromptGraph().Add("c", "CheckpointLoaderSimple", ("ckpt_name", ckpt)));
+        Assert.That(Of("sd_turbo"), Is.EqualTo("ckpt_name=checkpoints:schmuell/sd-turbo-ort-web/text_encoder/model.onnx;ckpt_name=checkpoints:schmuell/sd-turbo-ort-web/unet/model.onnx;ckpt_name=checkpoints:schmuell/sd-turbo-ort-web/vae_decoder/model.onnx"));
+        Assert.That(Of("sd_v1-5"), Does.Contain("a420/stable-diffusion-v1-5_onnx/unet/model.onnx_data"), "the UNet's external data");
+        Assert.That(Of("sd_turbo.safetensors"), Is.EqualTo("ckpt_name=checkpoints:stabilityai/sd-turbo/sd_turbo.safetensors"));
+    }
+
+    /// <summary>The desktop advertises the ids of downloaded weights too (its hub cache), not only its models folder's hashed files.</summary>
+    [Test]
+    public async Task The_desktop_knows_the_content_of_its_downloaded_models()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "spawngen-hubids-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var source = new SpawnGen.Nodes.ML.DesktopModelSource(root, SpawnGen.Nodes.ML.MlRuntime.RepoFolders);
+            var store = (SpawnDev.ILGPU.ML.Hub.FileModelStore)source.Remote.Store;
+            string key = source.Remote.CacheKey("some-org/some-repo", "unet/model.onnx"), sha = new string('a', 64), other = new string('b', 64);
+            await store.PutAsync(key, new MemoryStream([1, 2, 3]));
+            await store.SetContentIdAsync(key, new SpawnDev.ILGPU.ML.Hub.ModelContentId(sha, null));
+            string unrecorded = source.Remote.CacheKey("some-org/some-repo", "vae_decoder/model.onnx");
+            await store.PutAsync(unrecorded, new MemoryStream([4, 5]));
+            Assert.That(await source.KnownContentIdsAsync(), Is.EqualTo(new[] { "sha256:" + sha }), "the recorded download; nothing for the one without a record");
+            Assert.That(await source.KnownContentIdsAsync(), Does.Not.Contain("sha256:" + other));
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    /// <summary>
     /// Cross-peer identity is by content: a models-folder file's sha256 (hashed once, remembered by path, size and time, hashed again when it
     /// changes), and nothing to share with when a named model's content is unknown (a hosted file, for now).
     /// </summary>

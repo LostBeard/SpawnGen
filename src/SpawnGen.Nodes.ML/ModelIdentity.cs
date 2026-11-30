@@ -23,7 +23,13 @@ public static class ModelIdentity
                 var (repo, file) = CheckpointCatalog.LocateLora(name);
                 yield return (input, "loras", repo, file);
             }
-            if (CheckpointCatalog.Repos.TryGetValue(name, out var checkpoint)) yield return (input, "checkpoints", checkpoint, "");
+            if (CheckpointCatalog.Repos.TryGetValue(name, out var checkpoint))
+            {
+                // a single-file checkpoint is that file; a checkpoint folder (ONNX) is the files its load opens
+                var info = CheckpointCatalog.Details[name];
+                if (info.File is { Length: > 0 } single) yield return (input, "checkpoints", checkpoint, single);
+                else foreach (var f in OnnxCheckpointModels.Files(info)) yield return (input, "checkpoints", checkpoint, f);
+            }
         }
     }
 

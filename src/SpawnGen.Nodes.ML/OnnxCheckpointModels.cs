@@ -151,19 +151,30 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
         return session;
     }
 
+    /// <summary>The files a checkpoint folder's load opens (ModelIdentity names a hive skill by them).</summary>
+    internal static IEnumerable<string> Files(MlRuntime.CheckpointInfo info)
+    {
+        yield return TextEncoderFile;
+        yield return UnetFile;
+        if (info.UnetExternalData is { } data) yield return data;
+        yield return VaeDecoderFile;
+    }
+
+    const string TextEncoderFile = "text_encoder/model.onnx", UnetFile = "unet/model.onnx", VaeDecoderFile = "vae_decoder/model.onnx";
+
     internal static async Task<OnnxCheckpointModels> LoadAsync(MlRuntime runtime, string repoId, MlRuntime.CheckpointInfo info, Action<string, int>? onProgress)
     {
         var source = runtime.ModelSource;
         var acc = runtime.Accelerator;
         onProgress?.Invoke("text_encoder", 0);
         InferenceSession te, unet, vae;
-        await using (var m = await source.OpenAsync(repoId, "text_encoder/model.onnx"))
+        await using (var m = await source.OpenAsync(repoId, TextEncoderFile))
             te = await InferenceSession.CreateFromOnnxStreamAsync(acc, m,
                 onProgress: (s, p) => onProgress?.Invoke($"text_encoder:{s}", p),
                 inputShapes: new Dictionary<string, int[]> { ["input_ids"] = [1, Checkpoint.TokenCount] });
         onProgress?.Invoke("unet", 0);
         await using var unetData = info.UnetExternalData is null ? null : await source.OpenAsync(repoId, info.UnetExternalData);
-        await using (var m = await source.OpenAsync(repoId, "unet/model.onnx"))
+        await using (var m = await source.OpenAsync(repoId, UnetFile))
             unet = await InferenceSession.CreateFromOnnxStreamAsync(acc, m, externalDataStream: unetData,
                 onProgress: (s, p) => onProgress?.Invoke($"unet:{s}", p),
                 inputShapes: new Dictionary<string, int[]>
@@ -173,7 +184,7 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                     ["encoder_hidden_states"] = [1, Checkpoint.TokenCount, info.TextWidth],
                 });
         onProgress?.Invoke("vae_decoder", 0);
-        await using (var m = await source.OpenAsync(repoId, "vae_decoder/model.onnx"))
+        await using (var m = await source.OpenAsync(repoId, VaeDecoderFile))
             vae = await InferenceSession.CreateFromOnnxStreamAsync(acc, m,
                 onProgress: (s, p) => onProgress?.Invoke($"vae_decoder:{s}", p),
                 inputShapes: new Dictionary<string, int[]> { ["latent_sample"] = [1, Checkpoint.LatentChannels, 64, 64] });

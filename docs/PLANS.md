@@ -1390,6 +1390,9 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    the handshake (SignerNotAuthorized) and never had a session (since 0.3.0); HiveMemberTests now pairs E after the takeover. Pairing now
    uses PairingHost.CreateInvite(validFor, tracker, SwarmRole.Coordinator, coOwner) instead of a second registry. The drives' and tests'
    tracker is RTC.Server 2.5.10 (tools/hive-tracker; an older tracker ignored the TURN request and every member waited 10 s).
+   NEXT batch (with SpawnDev.ILGPU 5.4.63 / QR scanning): Swarm 0.3.4 (RTC 2.5.11: after a tracker reconnect, e.g. a hub restart, TURN
+   credentials are re-requested at once instead of refused ones being held for up to 18 h) and the trackers to RTC.Server 2.5.11. If a
+   SwarmLink "data channels did not open" error ever shows up, send Seven the full message (ICE counters; PLAN 2a intermittent).
    **Invite QR code DONE 2026-12-01 (TJ: SpawnDev.ILGPU has QR code):** HiveInvites.QrSvg draws the invite's hex as SVG from
    SpawnDev.ILGPU.QR's module matrix (no pixels made or copied); both "Add a device" views show it (240 px, black on white). A real invite
    (382 hex characters) is a 77 x 77 code; its rendered pixels decode back exactly (test, red-checked). Scanning in the browser needs

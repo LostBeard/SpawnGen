@@ -467,6 +467,30 @@
                                 <label class="hive-make-owner"><input type="checkbox" @bind="_makeOwner" /> also make it an owner</label>
                                 <button class="hive-add" @onclick="AddBrowserDeviceAsync">Add a device</button>
                             }
+                            @if (_confirmOwnerLeave)
+                            {
+                                <div class="hive-owner-leave-confirm">
+                                    @if (BrowserHive.Devices.Count <= 1)
+                                    {
+                                        <p>Leave and delete this hive? It has no other devices.</p>
+                                    }
+                                    else if (BrowserHive.CoOwnerLabels.Count > 0)
+                                    {
+                                        <p>Leave this hive? Your other devices drop this browser; @string.Join(", ", BrowserHive.CoOwnerLabels) can then take over as owner.</p>
+                                    }
+                                    else
+                                    {
+                                        <p>Leave this hive? Your other devices keep working together, but <b>nobody will be able to add or remove devices</b>: no other
+                                            device is an owner. (Add a device as an owner first if you want one to take over.)</p>
+                                    }
+                                    <button class="hive-owner-leave-yes" @onclick="LeaveAsOwnerAsync">Leave</button>
+                                    <button @onclick="() => _confirmOwnerLeave = false">Cancel</button>
+                                </div>
+                            }
+                            else if (BrowserHive.CurrentPairing is not { State: "waiting" or "confirm" })
+                            {
+                                <button class="hive-owner-leave" title="Leave the hive this browser owns (then you can create or join another)" @onclick="() => _confirmOwnerLeave = true">Leave this hive...</button>
+                            }
                             @if (BrowserHive.CurrentPairing is { } bp)
                             {
                                 @if (bp.State == "waiting" && bp.Code is null)
@@ -2665,7 +2689,16 @@
         finally { _joining = false; StateHasChanged(); }
     }
 
-    bool _makeOwner, _confirmTakeOver;
+    bool _makeOwner, _confirmTakeOver, _confirmOwnerLeave;
+
+    /// <summary>The owner leaves its hive (after the confirmation): Create a hive and Join are offered again.</summary>
+    async Task LeaveAsOwnerAsync()
+    {
+        _confirmOwnerLeave = false;
+        _joinResult = null; _joinInvite = ""; _joinCode = null;
+        if (await BrowserHive.LeaveAsOwnerAsync() is { } why) ShowMessage(why, 10000);
+        StateHasChanged();
+    }
 
     /// <summary>"Add a device" when this browser owns the hive (optionally as a co-owner).</summary>
     async Task AddBrowserDeviceAsync()

@@ -132,6 +132,7 @@ async function until(fn, ms, what) {
     check('a browser serves the desktop\'s WebGPU slice; bytes match', sent.status === 0 && said.includes('bytes match') && [ownerId, secondId].includes(servedBy),
       `${said.slice(0, 120)}; ${servedBy === ownerId ? 'the owner' : servedBy === secondId ? 'the second browser' : '?'}`);
 
+    // 5 (after the reload check below runs first): see the end
     // 4. a reload keeps the owner
     await owner.reload();
     await owner.waitForSelector('canvas', { timeout: 120000 });
@@ -139,6 +140,24 @@ async function until(fn, ms, what) {
     await owner.waitForSelector('.hive-browser-member', { timeout: 120000 });
     check('after a reload the owner browser is still owner and member, the same device',
       (await owner.getAttribute('.hive-browser-member', 'data-owner')) === 'true' && (await owner.getAttribute('.hive-browser-member', 'data-device')) === ownerId);
+    // 5. the owner leaves (TJ: an owner could neither leave nor join another hive): the second browser drops it, Create / Join come back,
+    // and a new hive is a NEW hive (the old owner key is deleted)
+    const hiveBefore = await owner.evaluate(() => document.querySelector('.hive-browser-member').dataset.device);
+    await owner.locator('button.hive-owner-leave').click();
+    const warning = (await owner.textContent('.hive-owner-leave-confirm')).trim();
+    check('the owner is warned before leaving (no other owner: nobody could manage the hive)', /nobody will be able to add or remove devices/.test(warning), warning.slice(0, 90));
+    await owner.locator('button.hive-owner-leave-yes').click();
+    await owner.waitForSelector('button.hive-create', { timeout: 30000 });
+    check('after leaving, Create a hive and Join are offered again', (await owner.locator('button.hive-join').count()) === 1 && (await owner.locator('.hive-browser-member').count()) === 0);
+    const reopen = async (page) => { const h = page.getByRole('button', { name: 'Hive', exact: true }); await h.click(); await h.click(); };
+    // NOT checked yet: that the other devices drop the owner that left. Swarm closes a device's sessions as soon as it adopts a registry
+    // without itself, before the push goes out (reported to Seven 2026-12-01); re-add this check with that Swarm fix:
+    //   await until(async () => { await reopen(second); return (await second.locator(`.hive-devices li[data-key="${ownerId}"]`).count()) === 0; }, 30000, 'the second browser to drop the owner');
+    await owner.fill('input.hive-join-label', 'owner-browser');
+    await owner.locator('button.hive-create').click();
+    await owner.waitForSelector('.hive-browser-member[data-owner="true"]', { timeout: 120000 });
+    const devicesNow = await owner.locator('.hive-devices li').count();
+    check('creating again makes a new hive (only this browser in it)', devicesNow === 1, `${devicesNow} device(s)`);
     fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
     await owner.screenshot({ path: path.join(__dirname, 'out', 'hive-browser-owner.png') });
   } catch (e) {

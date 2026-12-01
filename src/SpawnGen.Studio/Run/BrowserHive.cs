@@ -327,8 +327,11 @@ public sealed class BrowserHive : IAsyncDisposable
     /// <summary>True once the owner removed this device from its hive (shown until the person joins or creates another).</summary>
     public bool WasRemoved { get; private set; }
 
+    bool _leavingAsOwner;
+
     async Task OnRemovedAsync()
     {
+        if (_leavingAsOwner) return;   // the owner's own "without me" registry: it is leaving on purpose (LeaveAsOwnerAsync)
         Console.WriteLine("[hive] this device was removed from the hive by its owner");
         AddNotice("this device was removed from the hive by its owner");
         WasRemoved = true;
@@ -372,6 +375,53 @@ public sealed class BrowserHive : IAsyncDisposable
                 foreach (var track in tracks.ToArray()) { track.Stop(); track.Dispose(); }
             video.SrcObject = null;
         }
+    }
+
+    /// <summary>The other devices' co-owners (labels), who could take over once this owner leaves.</summary>
+    public IReadOnlyList<string> CoOwnerLabels => Devices.Where(d => d.Owner && !d.Me).Select(d => d.Label).ToList();
+
+    /// <summary>
+    /// "Leave this hive" for the OWNER (TJ 2026-12-01: an owner could neither leave nor join another hive). With other devices still in it, the
+    /// owner first signs a registry without itself (its key revoked), so they drop it within seconds (Swarm's registry push); a co-owner can then
+    /// take over, else nobody can add or remove devices any more (the panel warned). Then the membership is forgotten, and the owner key this
+    /// browser created the hive with is deleted, so "Create a hive" later makes a NEW hive (a new root, a new hive id). Returns null, or why not.
+    /// </summary>
+    public async Task<string?> LeaveAsOwnerAsync()
+    {
+        if (!IsOwner) { await LeaveAsync(); return null; }
+        _leavingAsOwner = true;
+        try { return await LeaveOwnedHiveAsync(); }
+        finally { _leavingAsOwner = false; }
+    }
+
+    async Task<string?> LeaveOwnedHiveAsync()
+    {
+        var crypto = new BrowserWASMCrypto(_js);
+        var root = await RootKeyAsync(crypto);
+        if (root is not null && _member?.Member.Registry is { } r && _devicePub is { } me && r.Members.Any(m => !Same(m.DevicePublicKey, me)))
+        {
+            // the registry without this browser reaches the others only over an open session (Swarm's push); just after a reload the
+            // sessions are still forming, so wait for one (a while), else the others would keep expecting this browser
+            var until = DateTime.UtcNow.AddSeconds(20);
+            while (_member.Sessions == 0 && DateTime.UtcNow < until) await Task.Delay(250);
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var next = await SwarmRegistry.CreateSignedAsync(root, r.HiveId, r.Seq + 1, [.. r.Members.Where(m => !Same(m.DevicePublicKey, me))],
+                [.. r.Owners.Where(o => !Same(o.OwnerPublicKey, me))], [.. r.Revocations, new SwarmRevocation(me, now, "the owner left")]);
+            var decision = await _member.AcceptRegistryAsync(next.ToWire());
+            Console.WriteLine($"[hive] leaving as owner: {_member.Sessions} session(s), registry {r.Seq} -> {next.Seq}: {decision}");
+            if (decision != RegistryDecision.Accepted) return $"Could not leave: the registry without this browser was refused ({decision}).";
+            await Task.Delay(3000);   // the push reaches the connected devices (and they re-push) before this browser's sessions close
+        }
+        bool createdHere = _ownerPub is not null && _member?.Member.PinnedRoot is { } pin && Same(pin, _ownerPub);
+        await LeaveAsync();
+        if (createdHere)
+        {
+            await SwarmKey.DeleteAsync(crypto, OwnerKeyName);
+            _ownerPub = null;
+        }
+        AddNotice("this browser left the hive it owned");
+        Changed?.Invoke();
+        return null;
     }
 
     /// <summary>"Leave the hive": stops and forgets the membership (the device key stays: joining again is the same device).</summary>

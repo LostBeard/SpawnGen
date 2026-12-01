@@ -1390,6 +1390,10 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    SpawnDev.ILGPU.QR overloads for JS image types (ImageData / ImageBitmap / VideoFrame / a video element; render to ImageData / canvas /
    Blob), a decode that returns BYTES (the invite could then travel as 191 raw bytes, a much smaller code), and alphanumeric mode: asked of
    Data (SpawnDev.ILGPU core). Until then the joining device pastes the text (or a phone scans it and copies the text).
+   NEXT (Data built it 2026-12-01, ships in SpawnDev.ILGPU 5.4.63): the QR as raw bytes (EncodeMatrix(byte[]), a smaller code than 77 x 77)
+   and "Scan" next to Join (getUserMedia -> video -> QRCode.DecodeBytesAsync(accelerator, video, videoWidth, videoHeight, copier) in a loop
+   with one ExternalImageCopier; WebGPU texture -> binarize, nothing through .NET). Test: Chrome's fake camera fed a .y4m of a real
+   invite's QR; the joining browser scans and pairs with no paste (red-checked).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

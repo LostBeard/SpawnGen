@@ -107,6 +107,7 @@ public sealed class BrowserHive : IAsyncDisposable
     {
         if (!_leadership.IsLeader) return "Another tab of SpawnGen holds this browser's hive membership; create it there.";
         if (_member is not null || HasMembership) return "This browser is already in a hive.";
+        WasRemoved = false;
         var crypto = new BrowserWASMCrypto(_js);
         var root = await SwarmKey.LoadOrCreateAsync(crypto, OwnerKeyName);
         var device = await SwarmKey.LoadOrCreateAsync(crypto, DeviceKeyName);
@@ -250,6 +251,7 @@ public sealed class BrowserHive : IAsyncDisposable
         catch (FormatException) { return "That is not an invite (copy it from the owner device's Hive panel)."; }
         var crypto = new BrowserWASMCrypto(_js);
         var key = await SwarmKey.LoadOrCreateAsync(crypto, DeviceKeyName);
+        WasRemoved = false;
         Console.WriteLine("[hive] pairing with the owner device");
         var (result, membership) = await HivePairing.JoinAsync(crypto, key, invite, label, showCode);
         Console.WriteLine($"[hive] pairing: {result.Outcome}");
@@ -294,6 +296,8 @@ public sealed class BrowserHive : IAsyncDisposable
             // this page's own prompts: a sampler another member finishes sooner goes there (the offload policy)
             _engine.Queue.PlanRemote = HiveOffload.For(_member, peer, _engine.Registry, _engine, runtime).PlanForQueueAsync;
             _member.HandshakeFailed += r => { if (r.Failure == SpawnDev.Swarm.Handshake.HandshakeFailure.LocalVersionTooOld) Changed?.Invoke(); };
+            // the owner removed this device (Swarm 0.3.2 pushes the registry over open sessions): its sessions are closed; forget the membership
+            _member.Member.RemovedFromHive += () => _ = OnRemovedAsync();
             // owner changes are shown on every device (Data): a hostile change gets noticed
             _member.Member.RootRotated += rotation => { AddNotice($"the hive's owner changed: a co-owner took over (code {rotation.ComparisonCode})"); Changed?.Invoke(); };
             _member.Member.RotationConflicted += _ => { AddNotice("conflicting takeovers: choose which owner is yours"); Changed?.Invoke(); };
@@ -318,6 +322,17 @@ public sealed class BrowserHive : IAsyncDisposable
         }
         finally { _gate.Release(); }
         Changed?.Invoke();
+    }
+
+    /// <summary>True once the owner removed this device from its hive (shown until the person joins or creates another).</summary>
+    public bool WasRemoved { get; private set; }
+
+    async Task OnRemovedAsync()
+    {
+        Console.WriteLine("[hive] this device was removed from the hive by its owner");
+        AddNotice("this device was removed from the hive by its owner");
+        WasRemoved = true;
+        await LeaveAsync();
     }
 
     /// <summary>"Leave the hive": stops and forgets the membership (the device key stays: joining again is the same device).</summary>

@@ -1384,6 +1384,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    relay-only through hub.spawndev.com 8 / 8 (pairing, join, the sampler offloaded, 29 s); red: TURN off -> relay-only cannot pair. So
    devices behind routers STUN cannot cross now meet through the hub's relay. HiveMember.HandshakeFailed: LocalVersionTooOld shows "This
    device needs an update" in the Hive panel. Still open: registry push over open sessions (Seven, handshake v4; Data reviewing).
+   **Registry push DONE 2026-12-01 (Swarm 0.3.3 / Hive 0.3.2):** owner changes reach connected members within seconds; a removed device gets
+   HiveMember.RemovedFromHive, forgets the membership and says "This device was removed from the hive" (drive: 0.2 s). Found on the way
+   and fixed by Seven in Swarm 0.3.3: a device paired AFTER a takeover (pinned to the new root) refused the new root's rotation history in
+   the handshake (SignerNotAuthorized) and never had a session (since 0.3.0); HiveMemberTests now pairs E after the takeover. Pairing now
+   uses PairingHost.CreateInvite(validFor, tracker, SwarmRole.Coordinator, coOwner) instead of a second registry. The drives' and tests'
+   tracker is RTC.Server 2.5.10 (tools/hive-tracker; an older tracker ignored the TURN request and every member waited 10 s).
    **Invite QR code DONE 2026-12-01 (TJ: SpawnDev.ILGPU has QR code):** HiveInvites.QrSvg draws the invite's hex as SVG from
    SpawnDev.ILGPU.QR's module matrix (no pixels made or copied); both "Add a device" views show it (240 px, black on white). A real invite
    (382 hex characters) is a 77 x 77 code; its rendered pixels decode back exactly (test, red-checked). Scanning in the browser needs

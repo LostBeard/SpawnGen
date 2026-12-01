@@ -11,7 +11,7 @@ const path = require('path');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const DOTNET = process.env.DOTNET || path.join(process.env.LOCALAPPDATA, 'Microsoft', 'dotnet', 'dotnet.exe');
 const SERVER_DLL = process.env.SERVER_DLL || path.join(__dirname, '..', '..', 'src', 'SpawnGen.Server', 'bin', 'Release', 'net10.0', 'SpawnGen.Server.dll');
-const TRACKER_DLL = process.env.TRACKER_DLL || path.join(__dirname, '..', '..', '_scratch', 'rtc-clone', 'SpawnDev.RTC.ServerApp', 'bin', 'Release', 'net10.0', 'SpawnDev.RTC.ServerApp.dll');
+const TRACKER_DLL = process.env.TRACKER_DLL || path.join(__dirname, '..', 'hive-tracker', 'bin', 'Release', 'net10.0', 'HiveTracker.dll');
 const TRACKER_PORT = 5591, OWNER_PORT = 5292, PLAIN_PORT = 5293;
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'spawngen-hive-browser-'));
 const env = { ...process.env, DOTNET_ROOT: path.dirname(DOTNET), DOTNET_MULTILEVEL_LOOKUP: '0' };

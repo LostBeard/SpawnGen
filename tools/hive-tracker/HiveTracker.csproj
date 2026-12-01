@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- A local WebTorrent-protocol tracker for the hive drives (tools/studio-browser-test/drive-hive-*.js), on the same SpawnDev.RTC.Server
+       as hub.spawndev.com runs, so the drives see current tracker behaviour (e.g. it answers a TURN credentials request "not offered" at once,
+       where an older tracker ignored it and each member waited out the request's timeout). Not part of the product build. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SpawnDev.RTC.Server" Version="2.5.10" />
+  </ItemGroup>
+</Project>

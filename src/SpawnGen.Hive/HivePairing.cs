@@ -42,25 +42,13 @@ public static class HivePairing
         var decision = await verifier.AcceptAsync(registry);
         if (decision != RegistryDecision.Accepted) throw new InvalidOperationException($"The owner's registry was refused ({decision}).");
         var host = new PairingHost(crypto, root, verifier);
-        var invite = host.CreateInvite(validFor, trackerUrl);
+        // every SpawnGen device may hold the coordinator lease (else losing the creator leaves nobody to plan); a co-owner when asked
+        // (Swarm 0.3.3: the owner chooses both here; the invite does not carry them)
+        var invite = host.CreateInvite(validFor, trackerUrl, SwarmRole.Coordinator, makeOwner);
         var listening = host.ListenAsync(invite, confirm, HiveDefaults.RtcConfig(), cancellationToken: cancellationToken, useTrackerTurn: HiveDefaults.UseTrackerTurn);   // listening before the invite is shown
         await show(invite);
         var result = await listening;
-        if (!result.Succeeded) return (result, null);
-        // Swarm's pairing adds a device as a Worker. In a SpawnGen hive (one person's devices) every device may hold the coordinator lease:
-        // otherwise losing the device that created the hive leaves nobody to plan (found by drive-hive-coowner.js after a takeover).
-        var paired = verifier.Current!;
-        var before = SwarmRegistry.FromWire(registry);
-        if (paired.Members.FirstOrDefault(m => !before.Members.Any(b => b.DevicePublicKey.AsSpan().SequenceEqual(m.DevicePublicKey))) is { } fresh)
-        {
-            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            var members = paired.Members.Select(m => m.DevicePublicKey.AsSpan().SequenceEqual(fresh.DevicePublicKey) ? m with { Role = SwarmRole.Coordinator } : m).ToList();
-            var owners = makeOwner ? [.. paired.Owners, new SwarmOwner(fresh.DevicePublicKey, fresh.Label, now)] : paired.Owners.ToList();
-            var next = await SwarmRegistry.CreateSignedAsync(root, paired.HiveId, paired.Seq + 1, members, owners, paired.Revocations);
-            var promoted = await verifier.AcceptAsync(next.ToWire());
-            if (promoted != RegistryDecision.Accepted) throw new InvalidOperationException($"The owner's registry promoting the new device was refused ({promoted}).");
-        }
-        return (result, verifier.Current!.ToWire());
+        return (result, result.Succeeded ? verifier.Current!.ToWire() : null);
     }
 
     /// <summary>

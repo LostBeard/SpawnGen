@@ -233,6 +233,25 @@ public class HiveMemberTests
                 Remote = new Dictionary<string, IRemoteSliceRunner> { ["a"] = runner },
             });
             Assert.That(((ImageBatch)run.Outputs["b"].Values[0]!).Data, Is.EqualTo(plain.Data), "B served D's slice");
+
+            // a device paired AFTER the takeover pins B from its invite; B's handshake still carries the rotation out of R. E must skip what
+            // precedes its pin and meet B (2026-12-01: E refused the rotation, SignerNotAuthorized, and never had a session)
+            string e = Path.Combine(root, "e");
+            var invited = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var eCode = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var hosting = HivePairing.HostAsync(crypto, bKey, current.HiveId, memberB.Member.Registry!.ToWire(), trackerUrl, TimeSpan.FromSeconds(90),
+                i => { invited.SetResult(i.ToBytes()); return Task.CompletedTask; }, async prompt => prompt.ShortCode == await eCode.Task);
+            var joining = HivePairing.JoinAsync(crypto, e, await invited.Task, "e", code => eCode.TrySetResult(code));
+            var (hosted, joined) = (await hosting, await joining);
+            Assert.That(hosted.Result.Succeeded && joined.Succeeded, Is.True, $"E paired: {hosted.Result.Outcome} / {joined.Outcome}");
+            Assert.That(await memberB.AcceptRegistryAsync(hosted.Registry!), Is.EqualTo(RegistryDecision.Accepted));
+            await using var memberE = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, e), null, null, Fast());
+            Assert.That(memberE.Member.PinnedRoot, Is.EqualTo(bKey.PublicKey), "E pins B from the invite");
+            var eDeadline = DateTime.UtcNow.AddSeconds(45);
+            var failures = new List<string>();
+            memberE.HandshakeFailed += r => { lock (failures) failures.Add($"{r.Failure} {r.Detail}"); };
+            while (memberE.Sessions == 0 && DateTime.UtcNow < eDeadline) await Task.Delay(200);
+            Assert.That(memberE.Sessions, Is.GreaterThan(0), "E (paired after the takeover) meets the hive; handshake failures: " + string.Join(" | ", failures.Distinct()));
         }
         finally
         {

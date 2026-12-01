@@ -11,7 +11,7 @@ const path = require('path');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const DOTNET = process.env.DOTNET || path.join(process.env.LOCALAPPDATA, 'Microsoft', 'dotnet', 'dotnet.exe');
 const SERVER_DLL = process.env.SERVER_DLL || path.join(__dirname, '..', '..', 'src', 'SpawnGen.Server', 'bin', 'Release', 'net10.0', 'SpawnGen.Server.dll');
-const TRACKER_DLL = process.env.TRACKER_DLL || path.join(__dirname, '..', '..', '_scratch', 'rtc-clone', 'SpawnDev.RTC.ServerApp', 'bin', 'Release', 'net10.0', 'SpawnDev.RTC.ServerApp.dll');
+const TRACKER_DLL = process.env.TRACKER_DLL || path.join(__dirname, '..', 'hive-tracker', 'bin', 'Release', 'net10.0', 'HiveTracker.dll');
 const TRACKER_PORT = 5591, PLAIN_PORT = 5293;
 const TRACKER_URL = process.env.TRACKER_URL || `ws://127.0.0.1:${TRACKER_PORT}/announce`;
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'spawngen-hive-coowner-'));
@@ -138,6 +138,13 @@ async function until(fn, ms, what) {
     await b2.locator(`.hive-devices li[data-key="${aId}"] button.hive-remove`).click();
     await until(async () => (await b2.locator(`.hive-devices li[data-key="${aId}"]`).count()) === 0, 30000, 'A to be removed');
     check('B removed the lost browser A', true);
+
+    // the owner removes a CONNECTED device: C is told and stops within seconds (Swarm 0.3.2 pushes the registry over open sessions)
+    const t0 = Date.now();
+    await b2.locator(`.hive-devices li[data-key="${cJoin.id}"] button.hive-remove`).click();
+    await until(async () => { await reopen(cJoin.page); return (await cJoin.page.locator('.hive-removed').count()) === 1; }, 30000, 'C to learn it was removed');
+    check('a connected device the owner removes is told within seconds and stops', (await cJoin.page.locator('.hive-browser-member').count()) === 0,
+      `${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
     // 4. the desktop, offline during all of that, starts from its folder, catches up, and its slice is served
     const backend = await b2.getAttribute('.hive-browser-member', 'data-backend');

@@ -530,12 +530,17 @@
                             </ul>
                         }
                     }
-                    else if (_joinResult is not null)
+                    else if (_joinResult is not null && !BrowserHive.WasRemoved)
                     {
                         <p class="hive-join-result">@_joinResult</p>
                     }
                     else if (!(_hiveServer?.Owner ?? false))
                     {
+                        @if (BrowserHive.WasRemoved)
+                        {
+                            <p class="hive-removed"><b>This device was removed from the hive</b> by its owner. It no longer shares work; join again with a new
+                                invite, or start your own hive.</p>
+                        }
                         <input class="hive-join-label" @bind="_joinLabel" placeholder="name for this browser" />
                         <p>Start a hive: this browser owns it and adds your other devices (browsers, or the desktop app).</p>
                         <button class="hive-create" disabled="@_joining" @onclick="CreateHiveAsync">Create a hive</button>

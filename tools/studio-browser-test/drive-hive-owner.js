@@ -50,7 +50,7 @@ async function until(fn, ms, what) {
     const page = context.pages()[0] || await context.newPage();
     await page.goto(`http://127.0.0.1:${SERVER_PORT}/`);
     await page.waitForSelector('canvas', { timeout: 120000 });
-    await page.locator('button:has-text("Hive")').click();
+    await page.getByRole('button', { name: 'Hive', exact: true }).click();
     await page.waitForSelector('.hive-server', { timeout: 30000 });
     check('the panel knows its server is the owner', (await page.textContent('.hive-server')).includes("hive's owner"), (await page.textContent('.hive-server')).trim());
     await page.locator('button.hive-add').click();

@@ -36,7 +36,7 @@ async function until(fn, ms, what) {
   throw new Error('timed out waiting for ' + what);
 }
 async function addDevice(page) {
-  if (await page.locator('button.hive-add').count() === 0) { await page.locator('button:has-text("Hive")').click(); await page.locator('button:has-text("Hive")').click(); }
+  if (await page.locator('button.hive-add').count() === 0) { await page.getByRole('button', { name: 'Hive', exact: true }).click(); await page.getByRole('button', { name: 'Hive', exact: true }).click(); }
   await page.locator('button.hive-add').click();
   await page.waitForSelector('textarea.hive-invite', { timeout: 30000 });
   return (await page.inputValue('textarea.hive-invite')).trim();
@@ -75,8 +75,8 @@ async function confirmOnOwner(page, code, label) {
     await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/`);
     await pageA.waitForSelector('canvas', { timeout: 120000 });
     await pageB.waitForSelector('canvas', { timeout: 120000 });
-    await pageA.locator('button:has-text("Hive")').click();
-    await pageB.locator('button:has-text("Hive")').click();
+    await pageA.getByRole('button', { name: 'Hive', exact: true }).click();
+    await pageB.getByRole('button', { name: 'Hive', exact: true }).click();
     const invite = await addDevice(pageA);
     check('the owner shows an invite', /^[0-9a-f]{100,}$/.test(invite));
 
@@ -93,7 +93,7 @@ async function confirmOnOwner(page, code, label) {
     const joined = (await pageB.textContent('.hive-join-result')).trim();
     check('the browser joined', joined.startsWith('Joined'), joined);
     // the panel re-renders when opened again
-    await pageB.locator('button:has-text("Hive")').click(); await pageB.locator('button:has-text("Hive")').click();
+    await pageB.getByRole('button', { name: 'Hive', exact: true }).click(); await pageB.getByRole('button', { name: 'Hive', exact: true }).click();
     await pageB.waitForSelector('.hive-browser-member', { timeout: 30000 });
     const backend = await pageB.getAttribute('.hive-browser-member', 'data-backend');
     check('the browser member runs on WebGPU', /^WebGPU\//.test(backend || ''), backend);

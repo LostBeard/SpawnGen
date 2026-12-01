@@ -16,7 +16,10 @@ const TRACKER_DLL = process.env.TRACKER_DLL || path.join(__dirname, '..', '..', 
 const TRACKER_PORT = 5591, OWNER_PORT = 5292, PLAIN_PORT = 5293;
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'spawngen-hive-offload-'));
 const EXAMPLE = process.env.EXAMPLE || 'Text to image (SD-Turbo, 1 step)';
-const WEIGHTS = /sd-turbo-ort-web\/.*\.onnx/;
+// ANIMA=1: Anima (not on the models mirror: its ids come from Hugging Face, ML 5.8.50); the DiT and the text encoder must stay on the desktop
+// (the decode's VAE is its own loader, so it runs here)
+const ANIMA = process.env.ANIMA === '1';
+const WEIGHTS = ANIMA ? /anima-preview3-base|qwen_3_06b_base/ : /sd-turbo-ort-web\/.*\.onnx/;
 const MODELS = process.env.MODELS_ROOT || path.join(__dirname, '..', '..', '_scratch', 'comfyui-ref', 'models');
 const env = { ...process.env, DOTNET_ROOT: path.dirname(DOTNET), DOTNET_MULTILEVEL_LOOKUP: '0' };
 const children = [];
@@ -40,7 +43,7 @@ async function until(fn, ms, what) {
   throw new Error('timed out waiting for ' + what);
 }
 async function addDevice(page) {
-  if (await page.locator('button.hive-add').count() === 0) { await page.locator('button:has-text("Hive")').click(); await page.locator('button:has-text("Hive")').click(); }
+  if (await page.locator('button.hive-add').count() === 0) { await page.getByRole('button', { name: 'Hive', exact: true }).click(); await page.getByRole('button', { name: 'Hive', exact: true }).click(); }
   await page.locator('button.hive-add').click();
   await page.waitForSelector('textarea.hive-invite', { timeout: 30000 });
   return (await page.inputValue('textarea.hive-invite')).trim();
@@ -82,8 +85,8 @@ async function confirmOnOwner(page, code, label) {
     await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/`);
     await pageA.waitForSelector('canvas', { timeout: 120000 });
     await pageB.waitForSelector('canvas', { timeout: 120000 });
-    await pageA.locator('button:has-text("Hive")').click();
-    await pageB.locator('button:has-text("Hive")').click();
+    await pageA.getByRole('button', { name: 'Hive', exact: true }).click();
+    await pageB.getByRole('button', { name: 'Hive', exact: true }).click();
     const invite = await addDevice(pageA);
     check('the owner shows an invite', /^[0-9a-f]{100,}$/.test(invite));
 
@@ -100,7 +103,7 @@ async function confirmOnOwner(page, code, label) {
     const joined = (await pageB.textContent('.hive-join-result')).trim();
     check('the browser joined', joined.startsWith('Joined'), joined);
     // the panel re-renders when opened again
-    await pageB.locator('button:has-text("Hive")').click(); await pageB.locator('button:has-text("Hive")').click();
+    await pageB.getByRole('button', { name: 'Hive', exact: true }).click(); await pageB.getByRole('button', { name: 'Hive', exact: true }).click();
     await pageB.waitForSelector('.hive-browser-member', { timeout: 30000 });
     const backend = await pageB.getAttribute('.hive-browser-member', 'data-backend');
     check('the browser member runs on WebGPU', /^WebGPU\//.test(backend || ''), backend);
@@ -108,8 +111,27 @@ async function confirmOnOwner(page, code, label) {
     // the browser's own prompt: the SD-Turbo example on "This browser"; the planner sends the sampler and its decode to the desktop
     const ownerId = JSON.parse(await (await fetch(`http://127.0.0.1:${OWNER_PORT}/hive/status`)).text()).device;
     await pageB.selectOption('select.engine', { label: 'This browser (WebGPU)' });
-    await pageB.click('button:has-text("Examples")'); await pageB.waitForSelector('.menu');
-    await pageB.click(`.menu li:has-text("${EXAMPLE}")`);
+    if (ANIMA) {
+      const L = (id, slot = 0) => [id, slot];
+      const prompt = {
+        unet: { class_type: 'UNETLoader', inputs: { unet_name: 'anima-preview3-base.safetensors', weight_dtype: 'default' } },
+        clip: { class_type: 'CLIPLoader', inputs: { clip_name: 'qwen_3_06b_base.safetensors', type: 'stable_diffusion', device: 'default' } },
+        vae: { class_type: 'VAELoader', inputs: { vae_name: 'qwen_image_vae.safetensors' } },
+        pos: { class_type: 'CLIPTextEncode', inputs: { clip: L('clip'), text: 'masterpiece, best quality, anime, a girl with a red umbrella in the rain' } },
+        neg: { class_type: 'CLIPTextEncode', inputs: { clip: L('clip'), text: 'worst quality, low quality, blurry' } },
+        latent: { class_type: 'EmptyLatentImage', inputs: { width: 256, height: 256, batch_size: 1 } },
+        ks: { class_type: 'KSampler', inputs: { model: L('unet'), positive: L('pos'), negative: L('neg'), latent_image: L('latent'), seed: 42, steps: 4, cfg: 4,
+          sampler_name: 'euler', scheduler: 'simple', denoise: 1 } },
+        dec: { class_type: 'VAEDecode', inputs: { samples: L('ks'), vae: L('vae') } },
+        save: { class_type: 'SaveImage', inputs: { images: L('dec'), filename_prefix: 'hive_anima' } },
+      };
+      const promptPath = path.join(ROOT, 'anima-prompt.json');
+      fs.writeFileSync(promptPath, JSON.stringify(prompt));
+      await pageB.setInputFiles('input[accept=".json,.png"]', promptPath);
+    } else {
+      await pageB.click('button:has-text("Examples")'); await pageB.waitForSelector('.menu');
+      await pageB.click(`.menu li:has-text("${EXAMPLE}")`);
+    }
     await pageB.waitForTimeout(1500);
     const runs = async () => parseInt(((await pageB.textContent('.toolbar')).match(/History \((\d+)\)/) || [])[1] || '0', 10);
     const before = await runs();
@@ -125,7 +147,11 @@ async function confirmOnOwner(page, code, label) {
     const status = (await pageB.textContent('.status')).trim();
     const goes = logB.find(l => /\[hive\] \S+ goes to/.test(l)) || '';
     check('the planner sends the sampler (and its decode) to the desktop', ownerId && goes.includes(ownerId), `${goes.replace(/^log: /, '')}; desktop ${ownerId?.slice(0, 16)}`);
-    const failed = logB.filter(l => /error|failed|lost/i.test(l) && !/powerPreference/.test(l));
+    // the models mirror answers 404 for a repo it does not mirror, and the library then asks Hugging Face: expected, not a failure
+    const missing = logB.filter(l => l.startsWith('404: '));
+    const mirrorOnly = missing.every(l => l.includes('models.spawndev.com/'));
+    console.log('  404s: ' + missing.slice(0, 4).join(' | '));
+    const failed = logB.filter(l => /error|failed|lost/i.test(l) && !/powerPreference/.test(l) && !(mirrorOnly && /Failed to load resource: the server responded with a status of 404/.test(l)));
     check('the prompt finished (History grew, no error)', (await runs()) > before && failed.length === 0,
       `${Math.round((Date.now() - t0) / 1000)} s; status "${status.slice(0, 120)}"${failed.length ? '; ' + failed.slice(0, 3).join(' | ') : ''}`);
     if (results.some(r => !r)) {

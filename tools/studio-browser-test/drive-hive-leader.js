@@ -22,7 +22,7 @@ const PROFILE = path.join(__dirname, 'out', 'hive-leader-profile');
     page.on('pageerror', e => problems.push('PAGEERROR ' + e.message));
     await page.goto(URL);
     await page.waitForSelector('canvas', { timeout: 120000 });
-    await page.locator('button:has-text("Hive")').click();
+    await page.getByRole('button', { name: 'Hive', exact: true }).click();
     await page.waitForSelector('.hive-role');
     return page;
   }

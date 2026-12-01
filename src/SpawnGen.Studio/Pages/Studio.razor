@@ -397,6 +397,7 @@
                             {
                                 <p>On the new device, join with this invite (valid 5 minutes):</p>
                                 <textarea class="hive-invite" readonly rows="3">@pr.Invite</textarea>
+                                    <div class="hive-qr" title="Scan this with the new device, or paste the text above">@((MarkupString)SpawnGen.Hive.HiveInvites.QrSvg(pr.Invite))</div>
                             }
                             else if (pr.State == "confirm")
                             {
@@ -472,6 +473,7 @@
                                 {
                                     <p>On the new device, open SpawnGen's Hive panel and join with this invite (valid 5 minutes):</p>
                                     <textarea class="hive-invite" readonly rows="3">@bp.Invite</textarea>
+                                    <div class="hive-qr" title="Scan this with the new device, or paste the text above">@((MarkupString)SpawnGen.Hive.HiveInvites.QrSvg(bp.Invite))</div>
                                 }
                                 else if (bp.State == "confirm")
                                 {

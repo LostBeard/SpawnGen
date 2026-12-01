@@ -1384,6 +1384,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    relay-only through hub.spawndev.com 8 / 8 (pairing, join, the sampler offloaded, 29 s); red: TURN off -> relay-only cannot pair. So
    devices behind routers STUN cannot cross now meet through the hub's relay. HiveMember.HandshakeFailed: LocalVersionTooOld shows "This
    device needs an update" in the Hive panel. Still open: registry push over open sessions (Seven, handshake v4; Data reviewing).
+   **Invite QR code DONE 2026-12-01 (TJ: SpawnDev.ILGPU has QR code):** HiveInvites.QrSvg draws the invite's hex as SVG from
+   SpawnDev.ILGPU.QR's module matrix (no pixels made or copied); both "Add a device" views show it (240 px, black on white). A real invite
+   (382 hex characters) is a 77 x 77 code; its rendered pixels decode back exactly (test, red-checked). Scanning in the browser needs
+   SpawnDev.ILGPU.QR overloads for JS image types (ImageData / ImageBitmap / VideoFrame / a video element; render to ImageData / canvas /
+   Blob), a decode that returns BYTES (the invite could then travel as 191 raw bytes, a much smaller code), and alphanumeric mode: asked of
+   Data (SpawnDev.ILGPU core). Until then the joining device pastes the text (or a phone scans it and copies the text).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

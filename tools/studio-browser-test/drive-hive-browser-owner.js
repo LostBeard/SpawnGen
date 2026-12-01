@@ -89,6 +89,9 @@ async function until(fn, ms, what) {
     // 2. browser 2 joins the browser-owned hive
     const invite1 = await addDevice();
     check('the owner browser shows an invite', /^[0-9a-f]{100,}$/.test(invite1));
+    const qrPaths = await owner.locator('.hive-qr svg path').count();
+    const qrBox = await owner.locator('.hive-qr svg').boundingBox();
+    check('the invite is also shown as a QR code', qrPaths === 1 && qrBox && qrBox.width >= 150, `${qrBox ? Math.round(qrBox.width) : 0} px`);
     const second = await openBrowser('second');
     await second.waitForSelector('textarea.hive-join-invite', { timeout: 30000 });
     await second.fill('textarea.hive-join-invite', invite1);

@@ -382,3 +382,7 @@ body { background: var(--bg-2); color: var(--fg); font-family: system-ui, "Segoe
 .cmp-btns { display: flex; gap: 4px; flex-wrap: wrap; }
 .cmp-btns button { padding: 2px 7px; }
 .cmp-note { padding: 8px 12px; font-size: 12px; color: var(--fg-dim); }
+
+/* the Hive panel's pairing QR code: black on white whatever the theme (scanners need the contrast), big enough for a phone camera */
+.hive-qr { width: 240px; max-width: 100%; margin: 6px 0; padding: 0; line-height: 0; }
+.hive-qr svg { width: 100%; height: auto; display: block; }

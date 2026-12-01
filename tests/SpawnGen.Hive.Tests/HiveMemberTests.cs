@@ -240,4 +240,40 @@ public class HiveMemberTests
             try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }
+
+    /// <summary>
+    /// An invite's QR code (SpawnDev.ILGPU.QR): a real-size invite (a pairing invite's hex) encodes, its rendered pixels decode back to the same
+    /// text, and the panel's SVG draws exactly the module matrix.
+    /// </summary>
+    [Test]
+    public async Task An_invite_QR_code_scans_back_to_the_invite_and_the_SVG_draws_its_modules()
+    {
+        var crypto = new DotNetCrypto();
+        var root = Path.Combine(Path.GetTempPath(), "spawngen-qr-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await HiveOwner.EnrollAsync(crypto, Path.Combine(root, "owner"), "wss://hub.spawndev.com:44365/announce", 1, [(Path.Combine(root, "a"), "a", SwarmRole.Coordinator)]);
+            var key = await HiveOwner.RootKeyAsync(crypto, Path.Combine(root, "owner"));
+            var verifier = new RegistryVerifier(crypto, await File.ReadAllBytesAsync(Path.Combine(root, "owner", "hive.id")), key.PublicKey);
+            await verifier.AcceptAsync(await File.ReadAllBytesAsync(Path.Combine(root, "owner", "registry.bin")));
+            var invite = new SpawnDev.Swarm.Pairing.PairingHost(crypto, key, verifier).CreateInvite(TimeSpan.FromMinutes(5), "wss://hub.spawndev.com:44365/announce");
+            string hex = Convert.ToHexString(invite.ToBytes()).ToLowerInvariant();
+
+            var (pixels, w, h) = SpawnDev.ILGPU.QR.QRCode.Generate(hex, SpawnDev.ILGPU.QR.QRTables.ECLevel.M, moduleSize: 4, quietZone: 4);
+            var rgba = new byte[pixels.Length];
+            for (int i = 0; i < pixels.Length; i += 4) { rgba[i] = pixels[i + 1]; rgba[i + 1] = pixels[i + 2]; rgba[i + 2] = pixels[i + 3]; rgba[i + 3] = pixels[i]; }   // ARGB -> RGBA
+            Assert.That(SpawnDev.ILGPU.QR.QRCode.Decode(rgba, w, h), Is.EqualTo(hex), $"the invite ({hex.Length} characters) scans back");
+
+            var m = HiveInvites.Matrix(hex);
+            var svg = HiveInvites.QrSvg(hex);
+            var drawn = System.Text.RegularExpressions.Regex.Matches(svg, @"M(\d+) (\d+)h1v1h-1z").Select(x => (int.Parse(x.Groups[1].Value) - 4, int.Parse(x.Groups[2].Value) - 4)).ToHashSet();
+            int dark = 0;
+            for (int y = 0; y < m.GetLength(0); y++)
+                for (int x = 0; x < m.GetLength(1); x++)
+                    if (m[y, x]) { dark++; Assert.That(drawn, Does.Contain((x, y))); }
+            Assert.That(drawn, Has.Count.EqualTo(dark), "exactly the dark modules");
+            TestContext.Out.WriteLine($"invite {hex.Length} hex characters -> {m.GetLength(0)} x {m.GetLength(0)} modules, SVG {svg.Length} characters");
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
 }

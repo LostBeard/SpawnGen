@@ -1367,6 +1367,17 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    least ~80 bits (16 base32 characters of SHA-256(NewRoot), shown in groups of 4), never the device name (the signer chooses it); if two
    contenders ever show the same code, refuse code-based resolution and require the full fingerprint or a re-pair. Handshake v3: show
    "this device needs an update" on Reject(VersionTooOld).
+   **Step 4 DONE 2026-12-01 (Swarm / Hive 0.3.0):** the trust state (pin, rotations, conflicts) is kept for restarts (trust.bin in the hive
+   folder; "trust" in the browser's kept membership). The Studio: "also make it an owner" on Add a device; a nudge while the hive has one
+   owner; the device list with Remove (the owner); "Take over as owner" behind a confirmation (a co-owner: CreateTakeoverAsync, then the
+   first registry as root revoking the old root); the conflict view (both 16-character codes, "This one is mine", the full keys when the
+   codes match); notices of owner changes on every device. Ownership follows the pin (IsOwner = this browser holds the pinned root's key),
+   so the separate owner state is gone. FOUND: Swarm's pairing adds devices as Workers, so after the creator was lost nobody could hold the
+   coordinator lease; SpawnGen's pairing host now signs the next registry with the new device as a Coordinator (and a co-owner when asked).
+   drive-hive-coowner.js 9 / 9 (red twice); HiveMemberTests: a member offline during a takeover catches up. GAP (Seven, design agreed,
+   Data to review): a newer registry is not pushed over open sessions (only at the handshake), so changes reach connected members only
+   when they reconnect; Swarm handshake v4 will push on adoption (and revocations close sessions at once). "Needs an update" for
+   VersionTooOld is still to do.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

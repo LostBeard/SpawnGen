@@ -421,11 +421,44 @@
                         {
                             <p class="hive-join-result">@_joinResult</p>
                         }
+                        @if (BrowserHive.Conflict is { } conflict)
+                        {
+                            @* two valid takeovers reached this device: the person picks the one whose code their own device shows *@
+                            <div class="hive-conflict">
+                                <p><b>Conflicting takeover.</b> Two devices claim to be this hive's new owner. This device accepts no hive changes until you choose.
+                                    Pick the code your own owner device shows (Hive panel); if neither matches, someone else holds an old owner key.</p>
+                                @if (conflict.Accepted.ComparisonCode == conflict.Rival.ComparisonCode)
+                                {
+                                    <p class="hive-conflict-same">Both show the same code, so the code cannot tell them apart. Compare the full keys below with your
+                                        owner device, or pair this device again.</p>
+                                }
+                                @foreach (var contender in new[] { conflict.Accepted, conflict.Rival })
+                                {
+                                    <p class="hive-contender">
+                                        <code class="hive-contender-code">@contender.ComparisonCode</code>
+                                        @if (conflict.Accepted.ComparisonCode == conflict.Rival.ComparisonCode)
+                                        {
+                                            <code class="hive-contender-key">@Convert.ToHexString(contender.NewRoot).ToLowerInvariant()</code>
+                                        }
+                                        else
+                                        {
+                                            <button class="hive-choose" @onclick="() => BrowserHive.ResolveConflictAsync(contender)">This one is mine</button>
+                                        }
+                                    </p>
+                                }
+                            </div>
+                        }
                         @if (BrowserHive.IsOwner)
                         {
                             @* the owner adds devices: another browser (its Hive panel's Join) or the desktop app (hive join) *@
+                            @if (BrowserHive.OwnerCount < 2)
+                            {
+                                <p class="hive-nudge">This browser is the hive's only owner: if its data is cleared, nobody can add or remove devices. Add a
+                                    second device as an owner (tick "also make it an owner") so it can take over.</p>
+                            }
                             @if (BrowserHive.CurrentPairing is not { State: "waiting" or "confirm" })
                             {
+                                <label class="hive-make-owner"><input type="checkbox" @bind="_makeOwner" /> also make it an owner</label>
                                 <button class="hive-add" @onclick="AddBrowserDeviceAsync">Add a device</button>
                             }
                             @if (BrowserHive.CurrentPairing is { } bp)
@@ -449,7 +482,45 @@
                         }
                         else
                         {
+                            @if (BrowserHive.IsCoOwner)
+                            {
+                                <p class="hive-coowner">This browser is a co-owner: if the owner device is lost, it can take over.</p>
+                                @if (_confirmTakeOver)
+                                {
+                                    <p>Take over only if the owner device is really lost: every device then follows this browser as the owner, and the old owner's
+                                        key is revoked.</p>
+                                    <button class="hive-takeover-yes" @onclick="TakeOverAsync">Take over as owner</button>
+                                    <button @onclick="() => _confirmTakeOver = false">Cancel</button>
+                                }
+                                else
+                                {
+                                    <button class="hive-takeover" @onclick="() => _confirmTakeOver = true">Take over as owner...</button>
+                                }
+                            }
                             <button class="hive-leave" title="Stop sharing work and forget this hive (joining again is the same device)" @onclick="BrowserHive.LeaveAsync">Leave the hive</button>
+                        }
+                        @if (BrowserHive.Devices is { Count: > 0 } devices)
+                        {
+                            <ul class="hive-devices">
+                                @foreach (var dev in devices)
+                                {
+                                    <li data-key="@dev.Key" data-owner="@(dev.Owner ? "true" : "false")">@dev.Label@(dev.Owner ? " (owner)" : "")@(dev.Me ? " (this browser)" : "")
+                                        @if (BrowserHive.IsOwner && !dev.Me)
+                                        {
+                                            <button class="hive-remove" title="Remove this device from the hive (its key is revoked)" @onclick="() => RemoveDeviceAsync(dev.Key)">Remove</button>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        @if (BrowserHive.Notices is { Count: > 0 } notices)
+                        {
+                            <ul class="hive-notices">
+                                @foreach (var n in notices.Take(5))
+                                {
+                                    <li>@n</li>
+                                }
+                            </ul>
                         }
                     }
                     else if (_joinResult is not null)
@@ -2548,10 +2619,26 @@
         finally { _joining = false; StateHasChanged(); }
     }
 
-    /// <summary>"Add a device" when this browser owns the hive.</summary>
+    bool _makeOwner, _confirmTakeOver;
+
+    /// <summary>"Add a device" when this browser owns the hive (optionally as a co-owner).</summary>
     async Task AddBrowserDeviceAsync()
     {
-        if (await BrowserHive.AddDeviceAsync() is { } why) ShowMessage(why, 8000);
+        if (await BrowserHive.AddDeviceAsync(5, _makeOwner) is { } why) ShowMessage(why, 8000);
+        StateHasChanged();
+    }
+
+    async Task RemoveDeviceAsync(string key)
+    {
+        if (await BrowserHive.RemoveDeviceAsync(key) is { } why) ShowMessage(why, 8000);
+        StateHasChanged();
+    }
+
+    /// <summary>A co-owner takes over as the hive's owner (the owner device is lost).</summary>
+    async Task TakeOverAsync()
+    {
+        _confirmTakeOver = false;
+        if (await BrowserHive.TakeOverAsync() is { } why) ShowMessage(why, 10000);
         StateHasChanged();
     }
 

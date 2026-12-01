@@ -29,6 +29,12 @@ public sealed class HiveIdentity
     public required byte[] Registry { get; init; }
     public required string TrackerUrl { get; init; }
 
+    /// <summary>
+    /// The device's kept trust state (trust.bin: the pin, root rotations from owner takeovers, conflicts), or null before the first start on
+    /// Hive 0.3.0. Restoring from it lets the pin follow a takeover across restarts.
+    /// </summary>
+    public byte[]? TrustState { get; init; }
+
     /// <summary>The device key of <paramref name="folder"/>: loaded, or created (and saved) on first use.</summary>
     public static async Task<SwarmKey> DeviceKeyAsync(IPortableCrypto crypto, string folder)
     {
@@ -61,11 +67,12 @@ public sealed class HiveIdentity
             HiveId = await File.ReadAllBytesAsync(Path.Combine(folder, "hive.id")),
             Registry = await File.ReadAllBytesAsync(Path.Combine(folder, "registry.bin")),
             TrackerUrl = (await File.ReadAllTextAsync(Path.Combine(folder, "tracker.txt"))).Trim(),
+            TrustState = File.Exists(Path.Combine(folder, "trust.bin")) ? await File.ReadAllBytesAsync(Path.Combine(folder, "trust.bin")) : null,
         };
     }
 
     /// <summary>The membership this folder holds.</summary>
-    public HiveMembership Membership => new(DeviceKey, RootPublicKey, HiveId, Registry, TrackerUrl);
+    public HiveMembership Membership => new(DeviceKey, RootPublicKey, HiveId, Registry, TrackerUrl) { TrustState = TrustState };
 
     /// <summary>A verifier pinned to the hive's root, holding its registry (refused when the registry does not verify).</summary>
     public Task<RegistryVerifier> VerifierAsync(IPortableCrypto crypto) => Membership.VerifierAsync(crypto);
@@ -211,16 +218,19 @@ public sealed class HiveSliceMember : IAsyncDisposable
     /// <param name="peer">This device's slice peer (with <paramref name="host"/>), or null for a member that only sends slices.</param>
     public static Task<HiveSliceMember> StartAsync(IPortableCrypto crypto, HiveIdentity identity, SlicePeer? peer, SpawnGenSkillHost? host,
         HiveNodeOptions? nodeOptions = null) =>
-        StartAsync(crypto, identity.Membership, peer, host, nodeOptions, registry => File.WriteAllBytesAsync(Path.Combine(identity.Folder, "registry.bin"), registry));
+        StartAsync(crypto, identity.Membership, peer, host, nodeOptions, registry => File.WriteAllBytesAsync(Path.Combine(identity.Folder, "registry.bin"), registry),
+            trust => File.WriteAllBytesAsync(Path.Combine(identity.Folder, "trust.bin"), trust));
 
     /// <param name="keepRegistry">Where a newer registry this member adopts (from pairing or from other members) is kept for its next start, or null.</param>
     public static async Task<HiveSliceMember> StartAsync(IPortableCrypto crypto, HiveMembership membership, SlicePeer? peer, SpawnGenSkillHost? host,
-        HiveNodeOptions? nodeOptions = null, Func<byte[], Task>? keepRegistry = null)
+        HiveNodeOptions? nodeOptions = null, Func<byte[], Task>? keepRegistry = null, Func<byte[], Task>? keepTrustState = null)
     {
         var self = new HiveSliceMember();
         var options = new HiveMemberOptions
         {
             KeepRegistry = keepRegistry,
+            // the pin, takeovers and conflicts, kept so a restart follows an owner takeover (Hive 0.3.0)
+            KeepTrustState = keepTrustState,
             RtcConfig = HiveDefaults.RtcConfig(),
             Node = nodeOptions,
             // after Swarm and Hive attach, before session.Start(): SpawnGen's slice handlers on every session

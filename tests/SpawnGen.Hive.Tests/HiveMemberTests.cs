@@ -173,4 +173,71 @@ public class HiveMemberTests
             try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }
+
+    /// <summary>
+    /// Owner recovery (Swarm / Hive 0.3.0 takeover): A, B and D enrolled under root R; B made a co-owner; R is lost; B takes over and signs as
+    /// root; D, offline all along and still pinned to R, starts from its folder: it must meet B (catching up the rotation in the handshake) and
+    /// get B's slice served, and afterwards its folder pins B.
+    /// </summary>
+    [Test, CancelAfter(300_000)]
+    public async Task A_member_offline_during_an_owner_takeover_catches_up_when_it_starts()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "spawngen-takeover-" + Guid.NewGuid().ToString("N"));
+        var tracker = WebApplication.CreateBuilder();
+        tracker.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var trackerApp = tracker.Build();
+        trackerApp.UseWebSockets();
+        trackerApp.UseRtcSignaling("/announce");
+        await trackerApp.StartAsync();
+        string trackerUrl = trackerApp.Urls.Single().Replace("http://", "ws://") + "/announce";
+        try
+        {
+            var crypto = new DotNetCrypto();
+            string owner = Path.Combine(root, "owner"), b = Path.Combine(root, "b"), d = Path.Combine(root, "d");
+            await HiveOwner.EnrollAsync(crypto, owner, trackerUrl, 1, [(b, "b", SwarmRole.Coordinator), (d, "d", SwarmRole.Coordinator)]);
+            // R makes B a co-owner (registry 2), and every member has it
+            var r = await HiveOwner.RootKeyAsync(crypto, owner);
+            var bKey = await HiveIdentity.DeviceKeyAsync(crypto, b);
+            var reg1 = SwarmRegistry.FromWire(await File.ReadAllBytesAsync(Path.Combine(owner, "registry.bin")));
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var reg2 = (await SwarmRegistry.CreateSignedAsync(r, reg1.HiveId, 2, reg1.Members, [.. reg1.Owners, new SwarmOwner(bKey.PublicKey, "b", now)], reg1.Revocations)).ToWire();
+            foreach (var f in new[] { owner, b, d }) await File.WriteAllBytesAsync(Path.Combine(f, "registry.bin"), reg2);
+
+            // R is lost. B takes over and signs as root (D is offline).
+            var registry = Registry();
+            var peer = new SlicePeer(new PromptExecutor(registry), "cpu");
+            await using var memberB = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), peer,
+                new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>(["sha256:aa"])), Fast());
+            var current = memberB.Member.Registry!;
+            var rotation = await RootRotation.CreateTakeoverAsync(bKey, current.HiveId, r.PublicKey, (ulong)now, current.Seq);
+            Assert.That(await memberB.Member.AcceptRootRotationAsync(rotation.ToWire()), Is.EqualTo(RegistryDecision.Accepted), "B's takeover");
+            var reg3 = await SwarmRegistry.CreateSignedAsync(bKey, current.HiveId, current.Seq + 1, current.Members,
+                [.. current.Owners.Where(o => !o.OwnerPublicKey.AsSpan().SequenceEqual(r.PublicKey))], [.. current.Revocations, new SwarmRevocation(r.PublicKey, now, "taken over")]);
+            Assert.That(await memberB.AcceptRegistryAsync(reg3.ToWire()), Is.EqualTo(RegistryDecision.Accepted), "B signs as root");
+
+            // D starts from its folder, pinned to R with registry 2
+            await using var memberD = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, d), null, null, Fast());
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (memberD.Sessions == 0 && DateTime.UtcNow < deadline) await Task.Delay(200);
+            TestContext.Out.WriteLine($"D sessions {memberD.Sessions}; D pins B: {memberD.Member.PinnedRoot.AsSpan().SequenceEqual(bKey.PublicKey)}; D registry seq {memberD.Member.Registry?.Seq}");
+            Assert.That(memberD.Sessions, Is.GreaterThan(0), "D meets B after the takeover");
+            while (!memberD.Member.PinnedRoot.AsSpan().SequenceEqual(bKey.PublicKey) && DateTime.UtcNow < deadline) await Task.Delay(200);
+            Assert.That(memberD.Member.PinnedRoot, Is.EqualTo(bKey.PublicKey), "D follows the takeover");
+            Assert.That(memberD.Member.Registry!.Seq, Is.EqualTo(reg3.Seq), "D has B's registry");
+
+            var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "b"] })).Outputs["b"].Values[0]!;
+            var runner = new HiveSliceRunner(memberD.Node, SliceSkills.Of([("sha256:aa", 1L << 30)], "cpu"), 1.0, s => memberD.ClientFor(s), new PromptExecutor(registry));
+            var run = await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions
+            {
+                OutputNodeIds = ["out", "b"],
+                Remote = new Dictionary<string, IRemoteSliceRunner> { ["a"] = runner },
+            });
+            Assert.That(((ImageBatch)run.Outputs["b"].Values[0]!).Data, Is.EqualTo(plain.Data), "B served D's slice");
+        }
+        finally
+        {
+            await trackerApp.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
 }

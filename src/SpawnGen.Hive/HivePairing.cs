@@ -33,9 +33,10 @@ public static class HivePairing
     /// The owner side with the owner's state in hand (the browser keeps it in IndexedDB and localStorage): the root key, the hive id, the latest
     /// registry and the tracker. On success, the new registry (the device enrolled) for the owner to keep and to hand its own member.
     /// </summary>
+    /// <param name="makeOwner">Also list the new device as an owner (a co-owner: a standby root that can take over if the owner is lost).</param>
     public static async Task<(PairingResult Result, byte[]? Registry)> HostAsync(IPortableCrypto crypto, SpawnDev.Swarm.Identity.SwarmKey root, byte[] hiveId,
         byte[] registry, string trackerUrl, TimeSpan validFor, Func<PairingInvite, Task> show, Func<PairingPrompt, Task<bool>> confirm,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool makeOwner = false)
     {
         var verifier = new RegistryVerifier(crypto, hiveId, root.PublicKey);
         var decision = await verifier.AcceptAsync(registry);
@@ -45,7 +46,21 @@ public static class HivePairing
         var listening = host.ListenAsync(invite, confirm, HiveDefaults.RtcConfig(), cancellationToken: cancellationToken);   // listening before the invite is shown
         await show(invite);
         var result = await listening;
-        return (result, result.Succeeded ? verifier.Current!.ToWire() : null);
+        if (!result.Succeeded) return (result, null);
+        // Swarm's pairing adds a device as a Worker. In a SpawnGen hive (one person's devices) every device may hold the coordinator lease:
+        // otherwise losing the device that created the hive leaves nobody to plan (found by drive-hive-coowner.js after a takeover).
+        var paired = verifier.Current!;
+        var before = SwarmRegistry.FromWire(registry);
+        if (paired.Members.FirstOrDefault(m => !before.Members.Any(b => b.DevicePublicKey.AsSpan().SequenceEqual(m.DevicePublicKey))) is { } fresh)
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var members = paired.Members.Select(m => m.DevicePublicKey.AsSpan().SequenceEqual(fresh.DevicePublicKey) ? m with { Role = SwarmRole.Coordinator } : m).ToList();
+            var owners = makeOwner ? [.. paired.Owners, new SwarmOwner(fresh.DevicePublicKey, fresh.Label, now)] : paired.Owners.ToList();
+            var next = await SwarmRegistry.CreateSignedAsync(root, paired.HiveId, paired.Seq + 1, members, owners, paired.Revocations);
+            var promoted = await verifier.AcceptAsync(next.ToWire());
+            if (promoted != RegistryDecision.Accepted) throw new InvalidOperationException($"The owner's registry promoting the new device was refused ({promoted}).");
+        }
+        return (result, verifier.Current!.ToWire());
     }
 
     /// <summary>

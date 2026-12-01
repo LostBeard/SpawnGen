@@ -1350,6 +1350,13 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    prominently on every owner device ("owner X removed by Y at T"). The panel nudges a single-owner hive to add a second owner. No exported
    key or recovery file. CAVEAT until Seven's fix: AcceptRootRotationAsync does not check revocation, so a stolen-and-revoked ROOT key can
    still rotate the pin; do not call root revocation safe before that Swarm release.
+   REVISED with Seven the same day: a FRESH verifier (pairing a new device; restoring a member after a restart) accepts only the pinned root,
+   so co-owner-signed registries would break pairing and restarts. So in SpawnGen only the CURRENT ROOT signs registries; a co-owner is a
+   standby root (listed in Owners) whose one power is "take over as owner": it signs a ROOT ROTATION to its own key, then signs as root
+   (revoking the lost device). Needs Swarm: AcceptRootRotationAsync accepting a rotation signed by the pinned root or an active unrevoked
+   owner, rejecting revoked signers (Data's finding), the pin persisted with the registry for restores, and the rotation carried by sync to
+   members that were offline. Seven builds it (Swarm, then Hive); SpawnGen's panel (co-owner checkbox, single-owner nudge, take over,
+   owner-change notices) follows that release. No co-owner signs anything before it.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

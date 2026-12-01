@@ -1343,6 +1343,13 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    WebSocket and the hub answers on that socket with {urls, username, credential, ttl} from EphemeralTurnCredentials for that socket's
    peer id (holding the socket is the proof; ttl minutes, re-request before expiry); a client helper in SpawnDev.WebTorrent. Queued behind
    Tuvok's SAM 2 work. Rotating the hub's TURN secret is TJ's call (it leaked into Lore's session transcript, nowhere else).
+   **Step 4 (owner recovery) DESIGN, agreed with Data 2026-12-01: co-owners.** Swarm's RegistryVerifier accepts a registry signed by the
+   pinned root OR any active (unrevoked) owner of the current registry, so: "Add a device" can also make it an owner (its DEVICE key listed in
+   SwarmRegistry.Owners, role Owner; Swarm signatures are domain-tagged, so a device key signing registries is safe); any owner signs later
+   registries; any owner can remove any owner or device (a stolen device must be revocable from any survivor). Owner changes are shown
+   prominently on every owner device ("owner X removed by Y at T"). The panel nudges a single-owner hive to add a second owner. No exported
+   key or recovery file. CAVEAT until Seven's fix: AcceptRootRotationAsync does not check revocation, so a stolen-and-revoked ROOT key can
+   still rotate the pin; do not call root revocation safe before that Swarm release.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

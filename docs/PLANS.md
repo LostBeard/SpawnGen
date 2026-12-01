@@ -1339,6 +1339,10 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    profiles and the desktop app in a browser-owned hive, the desktop's WebGPU slice served by a browser. Red: owner state not kept.
    Still open: step 4 (owner recovery) and TURN credentials (the hub enforces tracker-gated TURN but has no endpoint to issue the short-lived
    credentials; ask Tuvok, shared with SpawnWear).
+   TURN design (Tuvok, 2026-12-01): mint inside the tracker protocol: the client sends {action:"turn_credentials"} on its own announce
+   WebSocket and the hub answers on that socket with {urls, username, credential, ttl} from EphemeralTurnCredentials for that socket's
+   peer id (holding the socket is the proof; ttl minutes, re-request before expiry); a client helper in SpawnDev.WebTorrent. Queued behind
+   Tuvok's SAM 2 work. Rotating the hub's TURN secret is TJ's call (it leaked into Lore's session transcript, nowhere else).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

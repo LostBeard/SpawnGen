@@ -239,7 +239,7 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
     /// A member's planner for its own queued prompts: any backend (interactive), its failover executor on <paramref name="services"/>, the
     /// expected seconds of a skill from this device's own measured runs.
     /// </summary>
-    public static HiveOffload For(HiveMember member, SlicePeer peer, NodeRegistry registry, IServiceProvider services, SpawnGen.Nodes.ML.MlRuntime runtime) =>
+    public static HiveOffload For(HiveSliceMember member, SlicePeer peer, NodeRegistry registry, IServiceProvider services, SpawnGen.Nodes.ML.MlRuntime runtime) =>
         new(member.Node, member.ClientFor, registry, runtime.ModelSource,
             new PromptExecutor(registry, services) { ReacquireModels = () => runtime.KeepsModelsByBudget }, backend: null,
             key => peer.MeasuredSeconds.TryGetValue(key, out var s) ? s : null);

@@ -15,10 +15,10 @@ namespace SpawnGen.Server;
 public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRuntime runtime, DesktopModelSource source, SpawnGen.Engine.Nodes.NodeRegistry registry,
     IServiceProvider services, ILogger<HiveService> log) : IHostedService
 {
-    HiveMember? _member;
+    HiveSliceMember? _member;
 
     /// <summary>This server's running hive membership, or null (no folder, not enrolled, or not started yet).</summary>
-    public HiveMember? Member => _member;
+    public HiveSliceMember? Member => _member;
     readonly CancellationTokenSource _stop = new();
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -31,7 +31,7 @@ public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRunt
         long budget = runtime.ModelMemoryBytes ?? runtime.Accelerator.MemorySize;
         var peer = new SlicePeer((graph, opts, observer, ct) => queue.RunAsync(graph, opts, observer, ct), backend, runtime);
         var host = new SpawnGenSkillHost(peer, budget, () => source.KnownContentIdsAsync(_stop.Token), runtime);
-        _member = await HiveMember.StartAsync(crypto, identity, peer, host);
+        _member = await HiveSliceMember.StartAsync(crypto, identity, peer, host);
         // this server's own prompts: a sampler another member finishes sooner goes there (the offload policy)
         queue.PlanRemote = HiveOffload.For(_member, peer, registry, services, runtime).PlanForQueueAsync;
         log.LogInformation("[hive] member {Device} on {Backend} ({Budget:0.#} GB), tracker {Tracker}",
@@ -87,7 +87,7 @@ public static class HiveCli
         g.Add("out", "PreviewAny", ("source", SpawnGen.Engine.Graph.PromptInput.Link("a")));
         var plain = (SpawnGen.Engine.Types.ImageBatch)(await new SpawnGen.Engine.Execution.PromptExecutor(registry).ExecuteAsync(g,
             new SpawnGen.Engine.Execution.ExecutionOptions { OutputNodeIds = ["out", "a"] })).Outputs["a"].Values[0]!;
-        await using var member = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, folder), null, null);
+        await using var member = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, folder), null, null);
         var until = DateTime.UtcNow + wait;
         while (member.Sessions == 0 && DateTime.UtcNow < until) await Task.Delay(250);
         if (member.Sessions == 0) { Console.WriteLine("probe: no member reachable"); return 1; }

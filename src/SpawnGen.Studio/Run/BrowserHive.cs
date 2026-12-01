@@ -1,3 +1,4 @@
+using SpawnDev.Hive.Membership;
 using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.Cryptography;
 using SpawnDev.SpawnJS.JSObjects;
@@ -7,7 +8,7 @@ using SpawnGen.Hive;
 namespace SpawnGen.Studio.Run;
 
 /// <summary>
-/// This browser's hive membership, held by the leader tab (<see cref="HiveLeadership"/>): it joins a hive with an invite from the owner device
+/// This browser's hive membership, held by the leader tab (<see cref="HiveTabLeadership"/>): it joins a hive with an invite from the owner device
 /// (the desktop app's "Add a device"), then serves the hive's slices on this page's WebGPU engine, in turn with the page's own prompts, and
 /// sends its own prompts' samplers where they finish first (HiveOffload).
 /// The device key is a NON-extractable WebCrypto key kept in IndexedDB, never exported (SwarmKey.LoadOrCreateAsync, Swarm 0.2.10 over
@@ -22,11 +23,11 @@ public sealed class BrowserHive : IAsyncDisposable
 
     readonly SpawnJSRuntime _js;
     readonly BrowserEngine _engine;
-    readonly HiveLeadership _leadership;
+    readonly HiveTabLeadership _leadership;
     readonly SemaphoreSlim _gate = new(1, 1);
-    HiveMember? _member;
+    HiveSliceMember? _member;
 
-    public BrowserHive(SpawnJSRuntime js, BrowserEngine engine, HiveLeadership leadership)
+    public BrowserHive(SpawnJSRuntime js, BrowserEngine engine, HiveTabLeadership leadership)
     {
         _js = js; _engine = engine; _leadership = leadership;
         leadership.Changed += () => { if (leadership.IsLeader) _ = ResumeAsync(); };
@@ -35,7 +36,7 @@ public sealed class BrowserHive : IAsyncDisposable
     }
 
     /// <summary>The running membership, or null.</summary>
-    public HiveMember? Member => _member;
+    public HiveSliceMember? Member => _member;
 
     /// <summary>This device's backend as the hive sees it ("WebGPU/...").</summary>
     public string? Backend { get; private set; }
@@ -95,7 +96,7 @@ public sealed class BrowserHive : IAsyncDisposable
             var host = new SpawnGenSkillHost(peer, budget, () => Task.FromResult<IReadOnlyList<string>>([]), runtime);
             Console.WriteLine($"[hive] joining the hive as {Backend}");
             // a newer registry (the owner paired another device) is kept for the next start
-            _member = await HiveMember.StartAsync(crypto, membership, peer, host,
+            _member = await HiveSliceMember.StartAsync(crypto, membership, peer, host,
                 keepRegistry: registry => { if (Stored() is { } k) Keep(k.Root, k.Hive, registry, k.Tracker); return Task.CompletedTask; });
             // this page's own prompts: a sampler another member finishes sooner goes there (the offload policy)
             _engine.Queue.PlanRemote = HiveOffload.For(_member, peer, _engine.Registry, _engine, runtime).PlanForQueueAsync;

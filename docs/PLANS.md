@@ -1304,6 +1304,15 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    browser names weights it does not hold. drive-hive-offload.js ANIMA=1 (9 / 9): Anima (not on the mirror) offloads its sampler to the
    desktop; the browser never downloads the DiT or the text encoder (the decode's VAE is its own loader and runs in the browser).
    SD-Turbo mode 9 / 9 and both Anima GPU gates bit-identical on 5.8.50 / ILGPU 5.4.62.
+   **On SpawnDev.Hive's membership pieces, 2026-12-01 (Hive 0.2.10, Swarm 0.2.11):** Seven lifted HiveMembership, HiveMember and the tab
+   leadership into SpawnDev.Hive.Membership; SpawnGen now uses them. HiveSliceMember (SpawnGen.Hive) is the library member plus SpawnGen's
+   slices (the SlicePeer and a SliceClient per session, in OnSession) and the folder overload; HiveTabLeadership("spawngen-hive") replaces
+   the Studio's own. New from the library: a newer registry learned from other members is kept too (before, only ones handed in), checked
+   in HiveMemberTests (red: KeepRegistry unwired). The swap found a Hive 0.2.6 regression (bisected: 0.2.5 passes, 0.2.6-0.2.9 fail the two
+   server hive tests): a host that never lists a model as resident (SpawnGen's measured residency skips a 1000-byte test model) was re-Loaded
+   every plan, and 0.2.6 withheld it from routing; Seven fixed it in 0.2.10 (a Ready-acked Load counts as assigned). All six hive drives
+   pass on the swap. Open (Seven): a host serving a model it does not advertise leaves the planner blind to its memory; real models are
+   measured, so only toy models are affected.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

@@ -17,7 +17,8 @@ builder.Services.AddSingleton(new NodeRegistry().AddAssembly(typeof(SaveImage).A
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddScoped<SpawnGen.Studio.Run.ServerClient>();
 builder.Services.AddScoped<SpawnGen.Studio.Run.BrowserEngine>();
-builder.Services.AddScoped<SpawnGen.Studio.Run.HiveLeadership>();
+// the tab that holds this browser's hive membership (SpawnDev.Hive; one per origin, by the Web Lock "spawngen-hive")
+builder.Services.AddScoped(sp => new SpawnDev.Hive.Membership.HiveTabLeadership("spawngen-hive", sp.GetRequiredService<SpawnDev.SpawnJS.SpawnJSRuntime>()));
 builder.Services.AddScoped<SpawnGen.Studio.Run.BrowserHive>();
 
 await builder.Build().RunAsync();

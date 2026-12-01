@@ -85,7 +85,7 @@ public class ServerHiveTests
             // the new device sends a slice: the server (whose running membership took the new registry) serves it
             var registry = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly);
             var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "b"] })).Outputs["b"].Values[0]!;
-            await using var laptop = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), null, null, new HiveNodeOptions
+            await using var laptop = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), null, null, new HiveNodeOptions
             {
                 AdvertInterval = TimeSpan.FromSeconds(1), DemandInterval = TimeSpan.FromSeconds(1), PlanInterval = TimeSpan.FromSeconds(1),
                 AdvertWait = TimeSpan.FromSeconds(1), PickTimeout = TimeSpan.FromSeconds(60), DemandWindow = TimeSpan.FromSeconds(30),
@@ -134,7 +134,7 @@ public class ServerHiveTests
 
             var registry = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly);
             var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "b"] })).Outputs["b"].Values[0]!;
-            await using var requester = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, a), null, null, new HiveNodeOptions
+            await using var requester = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, a), null, null, new HiveNodeOptions
             {
                 AdvertInterval = TimeSpan.FromSeconds(1), DemandInterval = TimeSpan.FromSeconds(1), PlanInterval = TimeSpan.FromSeconds(1),
                 AdvertWait = TimeSpan.FromSeconds(1), PickTimeout = TimeSpan.FromSeconds(60), DemandWindow = TimeSpan.FromSeconds(30),

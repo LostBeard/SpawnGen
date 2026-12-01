@@ -14,7 +14,7 @@ using SpawnGen.Nodes.Core;
 namespace SpawnGen.Hive.Tests;
 
 /// <summary>
-/// A hive of members started from their folders (HiveIdentity, HiveOwner, HiveMember): a real tracker in this process (SpawnDev.RTC.Server on
+/// A hive of members started from their folders (HiveIdentity, HiveOwner, HiveSliceMember): a real tracker in this process (SpawnDev.RTC.Server on
 /// a localhost port), an owner folder that enrols two device folders, device B serving slices, device A (host-less) sending them. B restarts
 /// from its folder with the same key and serves again without being enrolled again.
 /// </summary>
@@ -68,14 +68,14 @@ public class HiveMemberTests
             var registry = Registry();
             var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "b"] })).Outputs["b"].Values[0]!;
 
-            async Task<HiveMember> StartB()
+            async Task<HiveSliceMember> StartB()
             {
                 var peer = new SlicePeer(new PromptExecutor(registry), "cpu");
                 var host = new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>([dit, encoder]));
-                return await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), peer, host, Fast());
+                return await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), peer, host, Fast());
             }
             var memberB = await StartB();
-            await using var memberA = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, a), null, null, Fast());
+            await using var memberA = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, a), null, null, Fast());
             async Task Run(string what)
             {
                 var deadline = DateTime.UtcNow.AddSeconds(60);
@@ -145,12 +145,19 @@ public class HiveMemberTests
             var registry = Registry();
             var plain = (ImageBatch)(await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions { OutputNodeIds = ["out", "b"] })).Outputs["b"].Values[0]!;
             var peer = new SlicePeer(new PromptExecutor(registry), "cpu");
-            await using var memberB = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), peer,
+            var older = await File.ReadAllBytesAsync(Path.Combine(a, "registry.bin"));
+            var newer = await File.ReadAllBytesAsync(Path.Combine(b, "registry.bin"));
+            Assert.That(older, Is.Not.EqualTo(newer), "A was enrolled before B: its folder has the older registry");
+            await using var memberB = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), peer,
                 new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>([dit])), Fast());
-            await using var memberA = await HiveMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, a), null, null, Fast());
+            await using var memberA = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, a), null, null, Fast());
             var deadline = DateTime.UtcNow.AddSeconds(60);
             while (memberA.Sessions == 0 && DateTime.UtcNow < deadline) await Task.Delay(200);
             Assert.That(memberA.Sessions, Is.GreaterThan(0), "A (enrolled before B) met the paired device");
+            // A learned the newer registry from B (Swarm's registry sync) and keeps it in its folder (Hive 0.2.9 KeepRegistry from either
+            // path): before, a restart of A went back to the registry without B
+            while (!(await File.ReadAllBytesAsync(Path.Combine(a, "registry.bin"))).AsSpan().SequenceEqual(newer) && DateTime.UtcNow < deadline.AddSeconds(30)) await Task.Delay(200);
+            Assert.That(await File.ReadAllBytesAsync(Path.Combine(a, "registry.bin")), Is.EqualTo(newer), "A keeps the registry it learned from B");
             var runner = new HiveSliceRunner(memberA.Node, skill, 1.0, s => memberA.ClientFor(s), new PromptExecutor(registry));
             var run = await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions
             {

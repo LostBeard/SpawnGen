@@ -1,3 +1,4 @@
+using SpawnDev.Hive.Membership;
 using SpawnDev.SpawnJS.Cryptography;
 using SpawnDev.Swarm.Pairing;
 using SpawnDev.Swarm.Registry;
@@ -52,7 +53,7 @@ public static class HivePairing
 
     /// <summary>
     /// The new device's side with a key it already holds (the browser's, kept in IndexedDB): on success the membership to start with
-    /// <see cref="HiveMember.StartAsync(IPortableCrypto, HiveMembership, SlicePeer?, SpawnGenSkillHost?, SpawnDev.Hive.HiveNodeOptions?, Func{byte[], Task}?)"/>
+    /// <see cref="HiveSliceMember.StartAsync(IPortableCrypto, HiveMembership, SlicePeer?, SpawnGenSkillHost?, SpawnDev.Hive.HiveNodeOptions?, Func{byte[], Task}?)"/>
     /// and to keep.
     /// </summary>
     public static async Task<(PairingResult Result, HiveMembership? Membership)> JoinAsync(IPortableCrypto crypto, SpawnDev.Swarm.Identity.SwarmKey deviceKey,

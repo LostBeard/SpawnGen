@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using SpawnDev.Hive;
+using SpawnDev.Hive.Membership;
 using SpawnDev.SpawnJS.Cryptography;
 using SpawnDev.Swarm.Coordination;
 using SpawnDev.Swarm.Identity;
@@ -8,22 +9,6 @@ using SpawnDev.Swarm.Registry;
 using SpawnDev.Swarm.Transport;
 
 namespace SpawnGen.Hive;
-
-/// <summary>
-/// What a device needs to be a hive member, wherever it is kept: its key, the hive's pinned root and id, the owner-signed registry and the
-/// tracker. A folder keeps it on the desktop (<see cref="HiveIdentity"/>); the browser keeps it in IndexedDB.
-/// </summary>
-public sealed record HiveMembership(SwarmKey DeviceKey, byte[] RootPublicKey, byte[] HiveId, byte[] Registry, string TrackerUrl)
-{
-    /// <summary>A verifier pinned to the hive's root, holding its registry (refused when the registry does not verify).</summary>
-    public async Task<RegistryVerifier> VerifierAsync(IPortableCrypto crypto)
-    {
-        var v = new RegistryVerifier(crypto, HiveId, RootPublicKey);
-        var decision = await v.AcceptAsync(Registry);
-        if (decision != RegistryDecision.Accepted) throw new InvalidOperationException($"The hive registry was refused ({decision}).");
-        return v;
-    }
-}
 
 /// <summary>
 /// A device's hive membership as files in one folder (Swarm persists nothing itself; PLAN-Hive "Apps joining a hive"):
@@ -179,90 +164,61 @@ static class HiveFiles
 }
 
 /// <summary>
-/// A running hive membership: the device meets the others through the tracker (SwarmConnector), joins the coordination (SwarmCoordinator,
-/// the measured 6 s lease) and the planner (HiveNode with this device's host, or none for a requester), serves slices (SlicePeer) and can send
-/// them (a SliceClient per session, for <see cref="HiveSliceRunner"/>).
+/// A SpawnGen hive member: SpawnDev.Hive's <see cref="HiveMember"/> (membership, coordinator, node, registry kept from either path) plus
+/// SpawnGen's slices on every session: this device's <see cref="SlicePeer"/> serves them, a <see cref="SliceClient"/> per session sends them
+/// (<see cref="HiveSliceRunner"/> finds it with <see cref="ClientFor"/>).
 /// </summary>
-public sealed class HiveMember : IAsyncDisposable
+public sealed class HiveSliceMember : IAsyncDisposable
 {
-    readonly SwarmConnector _connector;
     readonly ConcurrentDictionary<SwarmSession, SliceClient> _clients = new();
+    HiveMember _member = null!;
 
-    RegistryVerifier _verifier = null!;
-    Func<byte[], Task>? _keep;
+    HiveSliceMember() { }
 
-    HiveMember(SwarmConnector connector, SwarmCoordinator coordinator, HiveNode node)
-    {
-        _connector = connector;
-        Coordinator = coordinator;
-        Node = node;
-    }
-
-    /// <summary>The coordinator lease every SpawnGen member issues: 6 s, measured by Seven (2 s is only for desktop-only test hives).</summary>
-    public static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(6);
-
-    public SwarmCoordinator Coordinator { get; }
-    public HiveNode Node { get; }
-
-    /// <summary>The device's sessions to other members (the client of each), for <see cref="HiveSliceRunner"/>'s session lookup.</summary>
-    public SliceClient? ClientFor(SwarmSession session) => _clients.GetValueOrDefault(session);
+    /// <summary>The library's member underneath.</summary>
+    public HiveMember Member => _member;
+    public SwarmCoordinator Coordinator => _member.Coordinator;
+    public HiveNode Node => _member.Node;
 
     /// <summary>This device's id in the hive (its public key, hex).</summary>
-    public string DeviceId { get; private set; } = "";
+    public string DeviceId => _member.DeviceId;
 
     /// <summary>How many members this device has a session with now.</summary>
-    public int Sessions => _clients.Keys.Count(s => !s.Closed.IsCompleted);
+    public int Sessions => _member.Sessions;
 
+    /// <summary>The client of a session to another member, for <see cref="HiveSliceRunner"/>'s session lookup.</summary>
+    public SliceClient? ClientFor(SwarmSession session) => _clients.GetValueOrDefault(session);
+
+    /// <summary>From a folder (<see cref="HiveIdentity"/>): a newer registry, from pairing or from other members, is kept in that folder.</summary>
     /// <param name="peer">This device's slice peer (with <paramref name="host"/>), or null for a member that only sends slices.</param>
-    public static Task<HiveMember> StartAsync(IPortableCrypto crypto, HiveIdentity identity, SlicePeer? peer, SpawnGenSkillHost? host,
+    public static Task<HiveSliceMember> StartAsync(IPortableCrypto crypto, HiveIdentity identity, SlicePeer? peer, SpawnGenSkillHost? host,
         HiveNodeOptions? nodeOptions = null) =>
         StartAsync(crypto, identity.Membership, peer, host, nodeOptions, registry => File.WriteAllBytesAsync(Path.Combine(identity.Folder, "registry.bin"), registry));
 
-    /// <param name="keepRegistry">Where a newer registry this member accepts is kept for its next start (a folder, IndexedDB), or null.</param>
-    public static async Task<HiveMember> StartAsync(IPortableCrypto crypto, HiveMembership identity, SlicePeer? peer, SpawnGenSkillHost? host,
+    /// <param name="keepRegistry">Where a newer registry this member adopts (from pairing or from other members) is kept for its next start, or null.</param>
+    public static async Task<HiveSliceMember> StartAsync(IPortableCrypto crypto, HiveMembership membership, SlicePeer? peer, SpawnGenSkillHost? host,
         HiveNodeOptions? nodeOptions = null, Func<byte[], Task>? keepRegistry = null)
     {
-        var verifier = await identity.VerifierAsync(crypto);
-        // the measured 6 s lease (Swarm 0.2.9 makes it SwarmCoordinator.DefaultLeaseDuration); every member of a hive uses the same
-        var coordinator = new SwarmCoordinator(crypto, identity.DeviceKey, verifier, LeaseDuration);
-        var node = nodeOptions is null ? new HiveNode(coordinator, identity.DeviceKey.PublicKey, host) : new HiveNode(coordinator, identity.DeviceKey.PublicKey, host, nodeOptions);
-        HiveMember? member = null;
-        var connector = new SwarmConnector(crypto, identity.DeviceKey, verifier, identity.TrackerUrl)
+        var self = new HiveSliceMember();
+        var options = new HiveMemberOptions
         {
+            KeepRegistry = keepRegistry,
+            Node = nodeOptions,
+            // after Swarm and Hive attach, before session.Start(): SpawnGen's slice handlers on every session
             OnSession = session =>
             {
-                coordinator.Attach(session);
-                node.Attach(session);
                 peer?.Attach(session);
-                var client = new SliceClient(session);
-                session.Start();
-                member!._clients[session] = client;
-                _ = session.Closed.ContinueWith(closed => member._clients.TryRemove(session, out var _), TaskScheduler.Default);
-                return Task.CompletedTask;
+                self._clients[session] = new SliceClient(session);
+                _ = session.Closed.ContinueWith(_ => self._clients.TryRemove(session, out var _), TaskScheduler.Default);
             },
         };
-        member = new HiveMember(connector, coordinator, node) { _verifier = verifier, _keep = keepRegistry, DeviceId = Convert.ToHexString(identity.DeviceKey.PublicKey).ToLowerInvariant() };
-        coordinator.Start();
-        node.Start();
-        await connector.StartAsync();
-        return member;
+        self._member = await HiveMember.StartAsync(crypto, membership, host, options);
+        self._member.KeepRegistryFailed += e => Console.WriteLine($"[hive] keeping a newer registry: {e}");
+        return self;
     }
 
-    /// <summary>
-    /// A newer registry (the owner just paired a device): accepted into the running membership (members then learn it from each other) and
-    /// kept in this device's folder for its next start. Refused when it does not verify or is not newer.
-    /// </summary>
-    public async Task<RegistryDecision> AcceptRegistryAsync(byte[] registry)
-    {
-        var decision = await _verifier.AcceptAsync(registry);
-        if (decision == RegistryDecision.Accepted && _keep is not null) await _keep(registry);
-        return decision;
-    }
+    /// <summary>A newer registry (the owner just paired a device): adopted by the running membership and kept (see the keep callback).</summary>
+    public Task<RegistryDecision> AcceptRegistryAsync(byte[] registry) => _member.AcceptRegistryAsync(registry);
 
-    public async ValueTask DisposeAsync()
-    {
-        Node.Dispose();
-        Coordinator.Dispose();
-        await _connector.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => _member.DisposeAsync();
 }

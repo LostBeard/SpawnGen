@@ -211,6 +211,12 @@ public sealed class HiveSliceMember : IAsyncDisposable
     /// <summary>How many members this device has a session with now.</summary>
     public int Sessions => _member.Sessions;
 
+    /// <summary>A newer device refused this one's handshake version (LocalVersionTooOld): this device needs an update.</summary>
+    public bool NeedsUpdate { get; private set; }
+
+    /// <summary>A peer's handshake failed (Hive's HandshakeFailed).</summary>
+    public event Action<SpawnDev.Swarm.Handshake.SwarmHandshakeResult>? HandshakeFailed;
+
     /// <summary>The client of a session to another member, for <see cref="HiveSliceRunner"/>'s session lookup.</summary>
     public SliceClient? ClientFor(SwarmSession session) => _clients.GetValueOrDefault(session);
 
@@ -232,6 +238,8 @@ public sealed class HiveSliceMember : IAsyncDisposable
             // the pin, takeovers and conflicts, kept so a restart follows an owner takeover (Hive 0.3.0)
             KeepTrustState = keepTrustState,
             RtcConfig = HiveDefaults.RtcConfig(),
+            UseTrackerTurn = HiveDefaults.UseTrackerTurn,
+            OnTurnWarning = warning => Console.WriteLine($"[hive] TURN: {warning}"),
             Node = nodeOptions,
             // after Swarm and Hive attach, before session.Start(): SpawnGen's slice handlers on every session
             OnSession = session =>
@@ -243,6 +251,12 @@ public sealed class HiveSliceMember : IAsyncDisposable
         };
         self._member = await HiveMember.StartAsync(crypto, membership, host, options);
         self._member.KeepRegistryFailed += e => Console.WriteLine($"[hive] keeping a newer registry: {e}");
+        self._member.HandshakeFailed += r =>
+        {
+            if (r.Failure == SpawnDev.Swarm.Handshake.HandshakeFailure.LocalVersionTooOld) self.NeedsUpdate = true;
+            Console.WriteLine($"[hive] a handshake failed: {r.Failure} {r.Detail}");
+            self.HandshakeFailed?.Invoke(r);
+        };
         return self;
     }
 

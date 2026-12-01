@@ -1378,6 +1378,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    Data to review): a newer registry is not pushed over open sessions (only at the handshake), so changes reach connected members only
    when they reconnect; Swarm handshake v4 will push on adoption (and revocations close sessions at once). "Needs an update" for
    VersionTooOld is still to do.
+   **TURN and "needs an update" DONE 2026-12-01 (Swarm / Hive 0.3.1):** HiveDefaults.UseTrackerTurn = true: every session and both sides
+   of pairing ask the tracker for TURN credentials (the hub's relay, tracker-gated) next to the hub's STUN; a tracker without TURN only
+   logs a warning. Relay-only diagnostic: ?hiverelay=1 in the Studio, SPAWNGEN_HIVE_RELAY_ONLY=1 on the desktop. drive-hive-offload.js
+   relay-only through hub.spawndev.com 8 / 8 (pairing, join, the sampler offloaded, 29 s); red: TURN off -> relay-only cannot pair. So
+   devices behind routers STUN cannot cross now meet through the hub's relay. HiveMember.HandshakeFailed: LocalVersionTooOld shows "This
+   device needs an update" in the Hive panel. Still open: registry push over open sessions (Seven, handshake v4; Data reviewing).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

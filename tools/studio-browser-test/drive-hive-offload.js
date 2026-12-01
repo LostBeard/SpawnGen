@@ -22,7 +22,7 @@ const EXAMPLE = process.env.EXAMPLE || 'Text to image (SD-Turbo, 1 step)';
 const ANIMA = process.env.ANIMA === '1';
 const WEIGHTS = ANIMA ? /anima-preview3-base|qwen_3_06b_base/ : /sd-turbo-ort-web\/.*\.onnx/;
 const MODELS = process.env.MODELS_ROOT || path.join(__dirname, '..', '..', '_scratch', 'comfyui-ref', 'models');
-const env = { ...process.env, DOTNET_ROOT: path.dirname(DOTNET), DOTNET_MULTILEVEL_LOOKUP: '0' };
+const env = { ...process.env, DOTNET_ROOT: path.dirname(DOTNET), DOTNET_MULTILEVEL_LOOKUP: '0', ...(process.env.RELAY_ONLY === '1' ? { SPAWNGEN_HIVE_RELAY_ONLY: '1' } : {}) };
 const children = [];
 
 function start(args, extraEnv = {}) {
@@ -86,7 +86,8 @@ async function confirmOnOwner(page, code, label) {
     pageB.on('response', r => { if (r.status() === 404) logB.push('404: ' + r.url().slice(0, 200)); });
     pageB.on('pageerror', e => { logB.push('pageerror: ' + e.message.slice(0, 300)); });
     await pageA.goto(`http://127.0.0.1:${OWNER_PORT}/`);
-    await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/`);
+    // RELAY_ONLY=1: the browser (?hiverelay=1) and the desktop (SPAWNGEN_HIVE_RELAY_ONLY) connect through the tracker's TURN relay only
+    await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/${process.env.RELAY_ONLY === '1' ? '?hiverelay=1' : ''}`);
     await pageA.waitForSelector('canvas', { timeout: 120000 });
     await pageB.waitForSelector('canvas', { timeout: 120000 });
     await pageA.getByRole('button', { name: 'Hive', exact: true }).click();

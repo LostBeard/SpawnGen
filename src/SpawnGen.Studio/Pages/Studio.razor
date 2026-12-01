@@ -421,6 +421,11 @@
                         {
                             <p class="hive-join-result">@_joinResult</p>
                         }
+                        @if (bm.NeedsUpdate)
+                        {
+                            <p class="hive-needs-update"><b>This device needs an update:</b> your other devices run a newer SpawnGen and refuse this one's
+                                connection. Reload this page (or update the desktop app) to reconnect.</p>
+                        }
                         @if (BrowserHive.Conflict is { } conflict)
                         {
                             @* two valid takeovers reached this device: the person picks the one whose code their own device shows *@

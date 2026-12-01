@@ -35,6 +35,8 @@ public sealed class BrowserHive : IAsyncDisposable
     public BrowserHive(SpawnJSRuntime js, BrowserEngine engine, HiveTabLeadership leadership)
     {
         _js = js; _engine = engine; _leadership = leadership;
+        // diagnostics: ?hiverelay=1 connects through the relay only (pairing and sessions), to prove the TURN path
+        try { HiveDefaults.RelayOnly = (_js.Get<string>("location.search") ?? "").Contains("hiverelay=1"); } catch (Exception) { }
         leadership.Changed += () => { if (leadership.IsLeader) _ = ResumeAsync(); };
         leadership.Releasing += StopAsync;
         if (leadership.IsLeader) _ = ResumeAsync();
@@ -291,6 +293,7 @@ public sealed class BrowserHive : IAsyncDisposable
                 keepTrustState: trust => { if (Stored() is { } k) Keep(k.Root, k.Hive, k.Registry, k.Tracker, trust); return Task.CompletedTask; });
             // this page's own prompts: a sampler another member finishes sooner goes there (the offload policy)
             _engine.Queue.PlanRemote = HiveOffload.For(_member, peer, _engine.Registry, _engine, runtime).PlanForQueueAsync;
+            _member.HandshakeFailed += r => { if (r.Failure == SpawnDev.Swarm.Handshake.HandshakeFailure.LocalVersionTooOld) Changed?.Invoke(); };
             // owner changes are shown on every device (Data): a hostile change gets noticed
             _member.Member.RootRotated += rotation => { AddNotice($"the hive's owner changed: a co-owner took over (code {rotation.ComparisonCode})"); Changed?.Invoke(); };
             _member.Member.RotationConflicted += _ => { AddNotice("conflicting takeovers: choose which owner is yours"); Changed?.Invoke(); };

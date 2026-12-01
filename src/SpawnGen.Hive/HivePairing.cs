@@ -43,7 +43,7 @@ public static class HivePairing
         if (decision != RegistryDecision.Accepted) throw new InvalidOperationException($"The owner's registry was refused ({decision}).");
         var host = new PairingHost(crypto, root, verifier);
         var invite = host.CreateInvite(validFor, trackerUrl);
-        var listening = host.ListenAsync(invite, confirm, HiveDefaults.RtcConfig(), cancellationToken: cancellationToken);   // listening before the invite is shown
+        var listening = host.ListenAsync(invite, confirm, HiveDefaults.RtcConfig(), cancellationToken: cancellationToken, useTrackerTurn: HiveDefaults.UseTrackerTurn);   // listening before the invite is shown
         await show(invite);
         var result = await listening;
         if (!result.Succeeded) return (result, null);
@@ -88,7 +88,8 @@ public static class HivePairing
         byte[] invite, string label, Action<string> showCode, CancellationToken cancellationToken = default)
     {
         var scanned = PairingInvite.FromBytes(invite);
-        var (result, verifier) = await PairingGuest.JoinViaTrackerAsync(crypto, scanned, deviceKey, label, showCode, HiveDefaults.RtcConfig(), cancellationToken: cancellationToken);
+        var (result, verifier) = await PairingGuest.JoinViaTrackerAsync(crypto, scanned, deviceKey, label, showCode, HiveDefaults.RtcConfig(), cancellationToken: cancellationToken,
+            useTrackerTurn: HiveDefaults.UseTrackerTurn);
         if (!result.Succeeded || verifier?.Current is null) return (result, null);
         return (result, new HiveMembership(deviceKey, verifier.PinnedRoot, verifier.HiveId, verifier.Current.ToWire(), scanned.TrackerUrl!));
     }

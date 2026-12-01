@@ -92,6 +92,16 @@ async function until(fn, ms, what) {
     const qrPaths = await owner.locator('.hive-qr svg path').count();
     const qrBox = await owner.locator('.hive-qr svg').boundingBox();
     check('the invite is also shown as a QR code', qrPaths === 1 && qrBox && qrBox.width >= 150, `${qrBox ? Math.round(qrBox.width) : 0} px`);
+    // a short window: the panel stays inside it and scrolls, so the whole QR code can be reached (TJ: on the Space it ran off the bottom)
+    await owner.setViewportSize({ width: 1280, height: 600 });
+    await owner.waitForTimeout(300);
+    const panel = await owner.evaluate(() => { const p = document.querySelector('.hive-panel'); const r = p.getBoundingClientRect(); return { bottom: r.bottom, h: innerHeight, scrolls: p.scrollHeight > p.clientHeight }; });
+    await owner.locator('.hive-qr svg').scrollIntoViewIfNeeded();
+    const qrSeen = await owner.evaluate(() => { const r = document.querySelector('.hive-qr svg').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    const closeSeen = await owner.evaluate(() => { const r = document.querySelector('.hive-panel .set-head').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    check('in a short window the panel stays inside it, the QR code scrolls into view, the header stays put',
+      panel.bottom <= panel.h && panel.scrolls && qrSeen && closeSeen, `panel bottom ${Math.round(panel.bottom)} of ${panel.h}; scrolls ${panel.scrolls}; QR seen ${qrSeen}; header seen ${closeSeen}`);
+    await owner.setViewportSize({ width: 1400, height: 900 });
     const second = await openBrowser('second');
     await second.waitForSelector('textarea.hive-join-invite', { timeout: 30000 });
     await second.fill('textarea.hive-join-invite', invite1);

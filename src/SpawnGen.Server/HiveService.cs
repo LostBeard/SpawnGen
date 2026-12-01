@@ -67,7 +67,7 @@ public static class HiveCli
 {
     const string Usage = """
         usage:
-          SpawnGen.Server hive init   --owner <dir> --tracker <ws://host:port/announce> --folder <this device's hive folder> [--label <name>]
+          SpawnGen.Server hive init   --owner <dir> [--tracker <wss://host:port/announce>, default hub.spawndev.com] --folder <this device's hive folder> [--label <name>]
           SpawnGen.Server hive pair   --owner <dir> [--minutes <n>]            (shows an invite; confirm the 6-digit code the new device shows)
           SpawnGen.Server hive join   --folder <dir> --label <name> <invite hex>  (on the new device; shows the code to compare)
           SpawnGen.Server hive enroll --owner <dir> --tracker <ws url> --out <dir> [--seq <n>] <label>=<device.pub hex> ...   (without pairing)
@@ -107,8 +107,9 @@ public static class HiveCli
         {
             case "init":
             {
-                if (Option(args, "--owner") is not { } initOwner || Option(args, "--tracker") is not { } initTracker || Option(args, "--folder") is not { } initFolder)
+                if (Option(args, "--owner") is not { } initOwner || Option(args, "--folder") is not { } initFolder)
                 { Console.Error.WriteLine(Usage); return 2; }
+                string initTracker = Option(args, "--tracker") ?? HiveDefaults.TrackerUrl;
                 await HiveOwner.EnrollAsync(crypto, initOwner, initTracker, 1, [(initFolder, Option(args, "--label") ?? Environment.MachineName, SwarmRole.Coordinator)]);
                 Console.WriteLine($"hive created; this device is its first member ({initFolder}); the owner keeps {initOwner} (root.key: keep it private)");
                 return 0;

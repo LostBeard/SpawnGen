@@ -1324,6 +1324,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    4. Owner recovery: losing the owner browser's data must not orphan the hive (a second owner device, or a recovery file; decide with Data).
    5. Across networks: the tracker only introduces devices; the sessions are direct WebRTC, so devices behind different routers need STUN
       (and some need TURN). Check SpawnGen's RtcConfig and test across networks; until then cross-network hives are unverified.
+   Step 1 + STUN DONE 2026-12-01: SpawnGen.Hive.HiveDefaults (tracker wss://hub.spawndev.com:44365/announce, STUN stun:hub.spawndev.com:3478:
+   the hub answers a binding request); every session (HiveSliceMember's RtcConfig) and both sides of pairing use it; `hive init` defaults
+   to the hub. Suite green; offload 8 / 8 and persist 10 / 10 through the hub. TURN: SpawnWear (same hub) designed tracker-gated ephemeral
+   credentials (EphemeralTurnCredentials with the hub's shared secret, minted per session); the minting flow is open for both apps, decide
+   it once with Tuvok / SpawnWear. SpawnWear also lists Google STUN as a fallback; SpawnGen does not (no third party sees users' addresses).
+   Cross-network still to be shown on two networks.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

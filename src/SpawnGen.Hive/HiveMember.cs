@@ -203,6 +203,7 @@ public sealed class HiveSliceMember : IAsyncDisposable
         var options = new HiveMemberOptions
         {
             KeepRegistry = keepRegistry,
+            RtcConfig = HiveDefaults.RtcConfig(),
             Node = nodeOptions,
             // after Swarm and Hive attach, before session.Start(): SpawnGen's slice handlers on every session
             OnSession = session =>

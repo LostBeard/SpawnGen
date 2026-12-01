@@ -1357,6 +1357,10 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    owner, rejecting revoked signers (Data's finding), the pin persisted with the registry for restores, and the rotation carried by sync to
    members that were offline. Seven builds it (Swarm, then Hive); SpawnGen's panel (co-owner checkbox, single-owner nudge, take over,
    owner-change notices) follows that release. No co-owner signs anything before it.
+   Data's review (2026-12-01): (1) a takeover strips the OLD root's owner power in the same step (else a thief with the old root rotates
+   straight back); (2) competing takeovers can split the hive silently: Swarm raises a conflict event and the panel shows "conflicting
+   takeover" on every owner device and stops trusting changes until an owner resolves it; (3) new devices are always paired against the
+   CURRENT root, never a stale one.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

@@ -397,7 +397,7 @@
                             {
                                 <p>On the new device, join with this invite (valid 5 minutes):</p>
                                 <textarea class="hive-invite" readonly rows="3">@pr.Invite</textarea>
-                                    <div class="hive-qr" title="Scan this with the new device, or paste the text above">@((MarkupString)SpawnGen.Hive.HiveInvites.QrSvg(pr.Invite))</div>
+                                    <div class="hive-qr" title="Scan this with the new device, or paste the text above">@((MarkupString)SpawnGen.Hive.HiveInvites.QrSvg(SpawnGen.Hive.HiveInvites.FromHex(pr.Invite)))</div>
                             }
                             else if (pr.State == "confirm")
                             {
@@ -473,7 +473,7 @@
                                 {
                                     <p>On the new device, open SpawnGen's Hive panel and join with this invite (valid 5 minutes):</p>
                                     <textarea class="hive-invite" readonly rows="3">@bp.Invite</textarea>
-                                    <div class="hive-qr" title="Scan this with the new device, or paste the text above">@((MarkupString)SpawnGen.Hive.HiveInvites.QrSvg(bp.Invite))</div>
+                                    <div class="hive-qr" title="Scan this with the new device, or paste the text above">@((MarkupString)SpawnGen.Hive.HiveInvites.QrSvg(SpawnGen.Hive.HiveInvites.FromHex(bp.Invite)))</div>
                                 }
                                 else if (bp.State == "confirm")
                                 {
@@ -547,6 +547,15 @@
                         <p>Or join one: paste the invite another device shows under "Add a device".</p>
                         <textarea class="hive-join-invite" rows="3" @bind="_joinInvite" placeholder="invite"></textarea>
                         <button class="hive-join" disabled="@_joining" @onclick="JoinHiveAsync">Join</button>
+                        @if (_scanning)
+                        {
+                            <video class="hive-scan-video" @ref="_scanVideoRef" autoplay muted playsinline></video>
+                            <button class="hive-scan-cancel" @onclick="() => _scanStop?.Cancel()">Stop scanning</button>
+                        }
+                        else
+                        {
+                            <button class="hive-scan" disabled="@_joining" @onclick="ScanInviteAsync">Scan a QR code</button>
+                        }
                         @if (_joinCode is not null)
                         {
                             <p class="hive-join-code">Check that the owner device shows <b>@_joinCode</b>, and confirm it there.</p>
@@ -2616,6 +2625,31 @@
     bool _settingsOpen, _hiveOpen, _joining;
     string _joinInvite = "", _joinLabel = "browser";
     string? _joinCode, _joinResult;
+
+    bool _scanning;
+    ElementReference _scanVideoRef;
+    CancellationTokenSource? _scanStop;
+
+    /// <summary>"Scan a QR code": reads the owner device's invite with the camera, then joins with it (no paste).</summary>
+    async Task ScanInviteAsync()
+    {
+        _scanning = true; _joinResult = null;
+        _scanStop = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        StateHasChanged();
+        await Task.Yield();   // the video element is rendered
+        string? invite = null;
+        try
+        {
+            using var video = _scanVideoRef.As<HTMLVideoElement>();
+            invite = await BrowserHive.ScanInviteAsync(video, _scanStop.Token);
+        }
+        catch (Exception e) { _joinResult = "Could not scan: " + e.Message; }
+        finally { _scanning = false; _scanStop.Dispose(); _scanStop = null; StateHasChanged(); }
+        if (invite is null) return;
+        _joinInvite = invite;
+        StateHasChanged();
+        await JoinHiveAsync();
+    }
 
     /// <summary>"Create a hive": this browser becomes the owner and the hive's first member.</summary>
     async Task CreateHiveAsync()

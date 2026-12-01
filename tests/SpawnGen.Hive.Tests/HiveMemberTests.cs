@@ -276,22 +276,29 @@ public class HiveMemberTests
             var verifier = new RegistryVerifier(crypto, await File.ReadAllBytesAsync(Path.Combine(root, "owner", "hive.id")), key.PublicKey);
             await verifier.AcceptAsync(await File.ReadAllBytesAsync(Path.Combine(root, "owner", "registry.bin")));
             var invite = new SpawnDev.Swarm.Pairing.PairingHost(crypto, key, verifier).CreateInvite(TimeSpan.FromMinutes(5), "wss://hub.spawndev.com:44365/announce");
-            string hex = Convert.ToHexString(invite.ToBytes()).ToLowerInvariant();
+            var bytes = invite.ToBytes();
+            string hex = Convert.ToHexString(bytes).ToLowerInvariant();
 
-            var (pixels, w, h) = SpawnDev.ILGPU.QR.QRCode.Generate(hex, SpawnDev.ILGPU.QR.QRTables.ECLevel.M, moduleSize: 4, quietZone: 4);
-            var rgba = new byte[pixels.Length];
-            for (int i = 0; i < pixels.Length; i += 4) { rgba[i] = pixels[i + 1]; rgba[i + 1] = pixels[i + 2]; rgba[i + 2] = pixels[i + 3]; rgba[i + 3] = pixels[i]; }   // ARGB -> RGBA
-            Assert.That(SpawnDev.ILGPU.QR.QRCode.Decode(rgba, w, h), Is.EqualTo(hex), $"the invite ({hex.Length} characters) scans back");
+            // the camera frame the Scan test shows (Y plane of the .y4m), decoded back to the invite's exact bytes
+            var y4m = HiveInvites.QrY4m(bytes);
+            var header = System.Text.Encoding.ASCII.GetString(y4m, 0, Array.IndexOf(y4m, (byte)'\n'));
+            int side = int.Parse(header.Split(' ').First(t => t.StartsWith('W'))[1..]);
+            int start = Array.IndexOf(y4m, (byte)'\n', header.Length + 1) + 1;
+            var rgba = new byte[side * side * 4];
+            for (int i = 0; i < side * side; i++) { byte v = y4m[start + i]; rgba[4 * i] = v; rgba[4 * i + 1] = v; rgba[4 * i + 2] = v; rgba[4 * i + 3] = 255; }
+            Assert.That(SpawnDev.ILGPU.QR.QRCode.DecodeBytes(rgba, side, side), Is.EqualTo(bytes), $"the invite ({bytes.Length} bytes) scans back exactly");
+            Assert.That(HiveInvites.IsInvite(bytes) && !HiveInvites.IsInvite(System.Text.Encoding.ASCII.GetBytes("https://example.com")), Is.True, "only an invite counts");
 
-            var m = HiveInvites.Matrix(hex);
-            var svg = HiveInvites.QrSvg(hex);
+            var m = HiveInvites.Matrix(bytes);
+            Assert.That(m.GetLength(0), Is.LessThan(SpawnDev.ILGPU.QR.QRCode.EncodeMatrix(hex, SpawnDev.ILGPU.QR.QRTables.ECLevel.M).GetLength(0)), "the raw bytes make a smaller code than the hex text");
+            var svg = HiveInvites.QrSvg(bytes);
             var drawn = System.Text.RegularExpressions.Regex.Matches(svg, @"M(\d+) (\d+)h1v1h-1z").Select(x => (int.Parse(x.Groups[1].Value) - 4, int.Parse(x.Groups[2].Value) - 4)).ToHashSet();
             int dark = 0;
             for (int y = 0; y < m.GetLength(0); y++)
                 for (int x = 0; x < m.GetLength(1); x++)
                     if (m[y, x]) { dark++; Assert.That(drawn, Does.Contain((x, y))); }
             Assert.That(drawn, Has.Count.EqualTo(dark), "exactly the dark modules");
-            TestContext.Out.WriteLine($"invite {hex.Length} hex characters -> {m.GetLength(0)} x {m.GetLength(0)} modules, SVG {svg.Length} characters");
+            TestContext.Out.WriteLine($"invite {bytes.Length} bytes -> {m.GetLength(0)} x {m.GetLength(0)} modules (hex text: {SpawnDev.ILGPU.QR.QRCode.EncodeMatrix(hex, SpawnDev.ILGPU.QR.QRTables.ECLevel.M).GetLength(0)}), SVG {svg.Length} characters");
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }

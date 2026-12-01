@@ -1393,6 +1393,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    NEXT batch (with SpawnDev.ILGPU 5.4.63 / QR scanning): Swarm 0.3.4 (RTC 2.5.11: after a tracker reconnect, e.g. a hub restart, TURN
    credentials are re-requested at once instead of refused ones being held for up to 18 h) and the trackers to RTC.Server 2.5.11. If a
    SwarmLink "data channels did not open" error ever shows up, send Seven the full message (ICE counters; PLAN 2a intermittent).
+   **Scan DONE 2026-12-01 (SpawnDev.ILGPU 5.4.63, Data):** the invite QR holds the raw bytes (191 bytes: 57 x 57, was 77 x 77 as hex);
+   "Scan a QR code" next to Join reads it with the camera (getUserMedia -> <video> -> QRCode.DecodeBytesAsync on the GPU with one
+   ExternalImageCopier; only a real invite counts; the camera stops after), then joins on its own. `SpawnGen.Server hive qr <invite>` prints
+   the invite as a terminal QR (--y4m: one camera frame). drive-hive-scan.js 5 / 5 with Chrome's fake camera showing a real invite (8.3 s to
+   the pairing code; red: decode disabled). Also in this batch: Swarm 0.3.4 (RTC 2.5.11) and the trackers on RTC.Server 2.5.11.
    **Invite QR code DONE 2026-12-01 (TJ: SpawnDev.ILGPU has QR code):** HiveInvites.QrSvg draws the invite's hex as SVG from
    SpawnDev.ILGPU.QR's module matrix (no pixels made or copied); both "Add a device" views show it (240 px, black on white). A real invite
    (382 hex characters) is a 77 x 77 code; its rendered pixels decode back exactly (test, red-checked). Scanning in the browser needs

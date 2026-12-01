@@ -71,6 +71,7 @@ public static class HiveCli
           SpawnGen.Server hive pair   --owner <dir> [--minutes <n>]            (shows an invite; confirm the 6-digit code the new device shows)
           SpawnGen.Server hive join   --folder <dir> --label <name> <invite hex>  (on the new device; shows the code to compare)
           SpawnGen.Server hive enroll --owner <dir> --tracker <ws url> --out <dir> [--seq <n>] <label>=<device.pub hex> ...   (without pairing)
+          SpawnGen.Server hive qr     <invite hex> [--y4m <file>]   (prints the invite as a QR code; --y4m writes one camera frame of it)
           SpawnGen.Server hive probe  --folder <dir> --backend <AcceleratorType/Name> [--seconds <n>]   (sends a small slice; prints who served it)
         then run the server with --SpawnGen:HiveFolder=<that device's hive folder>
         """;
@@ -138,6 +139,17 @@ public static class HiveCli
                     code => Console.WriteLine($"compare this code with the owner device: {code}"));
                 Console.WriteLine(joined.Succeeded ? $"joined; run the server with --SpawnGen:HiveFolder={joinFolder}" : $"not joined: {joined.Outcome} ({joined.Detail})");
                 return joined.Succeeded ? 0 : 1;
+            }
+            case "qr":
+            {
+                var hex = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal) && a != Option(args, "--y4m"));
+                if (hex is null) { Console.Error.WriteLine(Usage); return 2; }
+                var invite = HiveInvites.FromHex(hex);
+                if (!HiveInvites.IsInvite(invite)) { Console.Error.WriteLine("That is not a pairing invite."); return 2; }
+                Console.OutputEncoding = System.Text.Encoding.UTF8;   // the half blocks need UTF-8 (a Windows console defaults to its code page)
+                Console.Write(HiveInvites.QrText(invite));
+                if (Option(args, "--y4m") is { } y4m) { await File.WriteAllBytesAsync(y4m, HiveInvites.QrY4m(invite)); Console.WriteLine($"wrote {y4m}"); }
+                return 0;
             }
             case "probe":
             {

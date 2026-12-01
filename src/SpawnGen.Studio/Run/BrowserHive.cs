@@ -335,6 +335,45 @@ public sealed class BrowserHive : IAsyncDisposable
         await LeaveAsync();
     }
 
+    /// <summary>
+    /// "Scan a QR code": the camera into <paramref name="video"/>, each frame decoded on the GPU (SpawnDev.ILGPU 5.4.63: the frame goes
+    /// video -> texture -> binarize; nothing passes through .NET) until a pairing invite is read; the camera is stopped either way.
+    /// Returns the invite's hex text, or null when cancelled.
+    /// </summary>
+    public async Task<string?> ScanInviteAsync(HTMLVideoElement video, CancellationToken cancellationToken)
+    {
+        using var navigator = _js.Get<Navigator>("navigator");
+        using var devices = navigator.MediaDevices;
+        using var stream = await devices.GetUserMedia(new { video = new { facingMode = "environment" }, audio = false });
+        try
+        {
+            video.Muted = true;
+            video.PlaysInline = true;
+            video.SrcObject = stream;
+            await video.Play();
+            var runtime = await _engine.GetAsync();
+            var accelerator = runtime.Accelerator;
+            using var copier = SpawnDev.ILGPU.Rendering.ExternalImageCopier.Create(accelerator);   // one staging texture for every frame
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                int w = video.VideoWidth, h = video.VideoHeight;
+                if (w > 0 && h > 0
+                    && await SpawnDev.ILGPU.QR.QRCode.DecodeBytesAsync(accelerator, video, w, h, copier) is { Length: > 0 } bytes
+                    && HiveInvites.IsInvite(bytes))
+                    return Convert.ToHexString(bytes).ToLowerInvariant();
+                await Task.Delay(150, cancellationToken);
+            }
+            return null;
+        }
+        catch (OperationCanceledException) { return null; }
+        finally
+        {
+            using (var tracks = stream.GetTracks())
+                foreach (var track in tracks.ToArray()) { track.Stop(); track.Dispose(); }
+            video.SrcObject = null;
+        }
+    }
+
     /// <summary>"Leave the hive": stops and forgets the membership (the device key stays: joining again is the same device).</summary>
     public async Task LeaveAsync()
     {

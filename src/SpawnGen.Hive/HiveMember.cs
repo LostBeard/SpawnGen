@@ -123,6 +123,24 @@ public static class HiveOwner
     }
 }
 
+/// <summary>
+/// A new hive, wherever its owner keeps things (the browser: the root key in IndexedDB, the rest in localStorage): the owner's root key signs
+/// the first registry, which enrols this device as the first member (a coordinator).
+/// </summary>
+public static class HiveCreation
+{
+    /// <summary>The hive's id, its first registry, and the membership this device starts with.</summary>
+    public static async Task<(byte[] HiveId, byte[] Registry, HiveMembership Membership)> CreateAsync(IPortableCrypto crypto, SwarmKey root, SwarmKey device,
+        string label, string trackerUrl)
+    {
+        var hive = await SwarmKey.HiveIdAsync(crypto, root.PublicKey);
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var registry = (await SwarmRegistry.CreateSignedAsync(root, hive, 1, [new SwarmMember(device.PublicKey, SwarmRole.Coordinator, 10, label, now)],
+            [new SwarmOwner(root.PublicKey, "owner", now)], [])).ToWire();
+        return (hive, registry, new HiveMembership(device, root.PublicKey, hive, registry, trackerUrl));
+    }
+}
+
 public static partial class HiveOwnerKeys
 {
     /// <summary>

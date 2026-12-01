@@ -415,18 +415,54 @@
                 {
                     @if (BrowserHive.Member is { } bm)
                     {
-                        <p class="hive-browser-member" data-device="@bm.DeviceId" data-backend="@BrowserHive.Backend">This browser is in a hive (@BrowserHive.Backend), connected to @bm.Sessions device(s).</p>
-                        <button class="hive-leave" title="Stop sharing work and forget this hive (joining again is the same device)" @onclick="BrowserHive.LeaveAsync">Leave the hive</button>
+                        <p class="hive-browser-member" data-device="@bm.DeviceId" data-backend="@BrowserHive.Backend" data-owner="@(BrowserHive.IsOwner ? "true" : "false")">
+                            This browser is in a hive (@BrowserHive.Backend)@(BrowserHive.IsOwner ? ", which it owns" : ""), connected to @bm.Sessions device(s).</p>
+                        @if (_joinResult is not null)
+                        {
+                            <p class="hive-join-result">@_joinResult</p>
+                        }
+                        @if (BrowserHive.IsOwner)
+                        {
+                            @* the owner adds devices: another browser (its Hive panel's Join) or the desktop app (hive join) *@
+                            @if (BrowserHive.CurrentPairing is not { State: "waiting" or "confirm" })
+                            {
+                                <button class="hive-add" @onclick="AddBrowserDeviceAsync">Add a device</button>
+                            }
+                            @if (BrowserHive.CurrentPairing is { } bp)
+                            {
+                                @if (bp.State == "waiting" && bp.Code is null)
+                                {
+                                    <p>On the new device, open SpawnGen's Hive panel and join with this invite (valid 5 minutes):</p>
+                                    <textarea class="hive-invite" readonly rows="3">@bp.Invite</textarea>
+                                }
+                                else if (bp.State == "confirm")
+                                {
+                                    <p class="hive-code">The device "@bp.Label" shows <b>@bp.Code</b>. Does the new device show the same code?</p>
+                                    <button class="hive-yes" @onclick="() => BrowserHive.ConfirmPairing(true)">Yes, it matches</button>
+                                    <button class="hive-no" @onclick="() => BrowserHive.ConfirmPairing(false)">No</button>
+                                }
+                                else if (bp.State is "paired" or "failed")
+                                {
+                                    <p class="hive-result">@(bp.State == "paired" ? "Paired: the device is now in your hive." : $"Not paired: {bp.Detail}")</p>
+                                }
+                            }
+                        }
+                        else
+                        {
+                            <button class="hive-leave" title="Stop sharing work and forget this hive (joining again is the same device)" @onclick="BrowserHive.LeaveAsync">Leave the hive</button>
+                        }
                     }
-                    @if (_joinResult is not null)
+                    else if (_joinResult is not null)
                     {
                         <p class="hive-join-result">@_joinResult</p>
                     }
                     else if (!(_hiveServer?.Owner ?? false))
                     {
-                        <p>Join a hive: paste the invite from your desktop app's Hive panel ("Add a device").</p>
-                        <textarea class="hive-join-invite" rows="3" @bind="_joinInvite" placeholder="invite"></textarea>
                         <input class="hive-join-label" @bind="_joinLabel" placeholder="name for this browser" />
+                        <p>Start a hive: this browser owns it and adds your other devices (browsers, or the desktop app).</p>
+                        <button class="hive-create" disabled="@_joining" @onclick="CreateHiveAsync">Create a hive</button>
+                        <p>Or join one: paste the invite another device shows under "Add a device".</p>
+                        <textarea class="hive-join-invite" rows="3" @bind="_joinInvite" placeholder="invite"></textarea>
                         <button class="hive-join" disabled="@_joining" @onclick="JoinHiveAsync">Join</button>
                         @if (_joinCode is not null)
                         {
@@ -2497,6 +2533,27 @@
     bool _settingsOpen, _hiveOpen, _joining;
     string _joinInvite = "", _joinLabel = "browser";
     string? _joinCode, _joinResult;
+
+    /// <summary>"Create a hive": this browser becomes the owner and the hive's first member.</summary>
+    async Task CreateHiveAsync()
+    {
+        _joining = true; _joinResult = null;
+        StateHasChanged();
+        try
+        {
+            var why = await BrowserHive.CreateAsync(string.IsNullOrWhiteSpace(_joinLabel) ? "browser" : _joinLabel.Trim());
+            if (why is not null) _joinResult = why;
+        }
+        catch (Exception e) { _joinResult = "Could not create the hive: " + e.Message; }
+        finally { _joining = false; StateHasChanged(); }
+    }
+
+    /// <summary>"Add a device" when this browser owns the hive.</summary>
+    async Task AddBrowserDeviceAsync()
+    {
+        if (await BrowserHive.AddDeviceAsync() is { } why) ShowMessage(why, 8000);
+        StateHasChanged();
+    }
 
     /// <summary>"Join": this browser (the leader tab) pairs into the hive the invite is for, then serves its slices on this page's GPU.</summary>
     async Task JoinHiveAsync()

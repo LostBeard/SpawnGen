@@ -1330,6 +1330,15 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    credentials (EphemeralTurnCredentials with the hub's shared secret, minted per session); the minting flow is open for both apps, decide
    it once with Tuvok / SpawnWear. SpawnWear also lists Google STUN as a fallback; SpawnGen does not (no third party sees users' addresses).
    Cross-network still to be shown on two networks.
+   **Steps 2 + 3 DONE 2026-12-01: a hive made of browsers.** HiveCreation.CreateAsync (root key, device key, label, tracker -> hive id, first
+   registry, membership) and HivePairing.HostAsync with the owner's state in memory (the folder version wraps it). BrowserHive: "Create a
+   hive" (the owner key SwarmKey.LoadOrCreateAsync("spawngen-hive-owner"), non-extractable in IndexedDB; the owner's hive id, registry and
+   tracker in localStorage) and "Add a device" (the pairing host runs in the browser; a new registry is kept and handed to its own member).
+   The panel offers Create a hive and Join to a browser in no hive; the owner sees Add a device instead of Leave (leaving would orphan the
+   hive). ?hivetracker= overrides the hub (self-hosting, tests). drive-hive-browser-owner.js 7 / 7 (also through the hub): two browser
+   profiles and the desktop app in a browser-owned hive, the desktop's WebGPU slice served by a browser. Red: owner state not kept.
+   Still open: step 4 (owner recovery) and TURN credentials (the hub enforces tracker-gated TURN but has no endpoint to issue the short-lived
+   credentials; ask Tuvok, shared with SpawnWear).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

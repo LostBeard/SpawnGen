@@ -23,16 +23,29 @@ public static class HivePairing
         var root = await HiveOwner.RootKeyAsync(crypto, ownerFolder);
         var hive = await File.ReadAllBytesAsync(Path.Combine(ownerFolder, "hive.id"), cancellationToken);
         var tracker = (await File.ReadAllTextAsync(Path.Combine(ownerFolder, "tracker.txt"), cancellationToken)).Trim();
-        var verifier = new RegistryVerifier(crypto, hive, root.PublicKey);
-        var decision = await verifier.AcceptAsync(await File.ReadAllBytesAsync(Path.Combine(ownerFolder, "registry.bin"), cancellationToken));
-        if (decision != RegistryDecision.Accepted) throw new InvalidOperationException($"The owner's registry in {ownerFolder} was refused ({decision}).");
+        var registry = await File.ReadAllBytesAsync(Path.Combine(ownerFolder, "registry.bin"), cancellationToken);
+        var (result, newer) = await HostAsync(crypto, root, hive, registry, tracker, validFor, show, confirm, cancellationToken);
+        if (newer is not null) await HiveOwner.KeepAsync(ownerFolder, hive, newer, tracker);
+        return result;
+    }
+
+    /// <summary>
+    /// The owner side with the owner's state in hand (the browser keeps it in IndexedDB and localStorage): the root key, the hive id, the latest
+    /// registry and the tracker. On success, the new registry (the device enrolled) for the owner to keep and to hand its own member.
+    /// </summary>
+    public static async Task<(PairingResult Result, byte[]? Registry)> HostAsync(IPortableCrypto crypto, SpawnDev.Swarm.Identity.SwarmKey root, byte[] hiveId,
+        byte[] registry, string trackerUrl, TimeSpan validFor, Func<PairingInvite, Task> show, Func<PairingPrompt, Task<bool>> confirm,
+        CancellationToken cancellationToken = default)
+    {
+        var verifier = new RegistryVerifier(crypto, hiveId, root.PublicKey);
+        var decision = await verifier.AcceptAsync(registry);
+        if (decision != RegistryDecision.Accepted) throw new InvalidOperationException($"The owner's registry was refused ({decision}).");
         var host = new PairingHost(crypto, root, verifier);
-        var invite = host.CreateInvite(validFor, tracker);
+        var invite = host.CreateInvite(validFor, trackerUrl);
         var listening = host.ListenAsync(invite, confirm, HiveDefaults.RtcConfig(), cancellationToken: cancellationToken);   // listening before the invite is shown
         await show(invite);
         var result = await listening;
-        if (result.Succeeded) await HiveOwner.KeepAsync(ownerFolder, hive, verifier.Current!.ToWire(), tracker);
-        return result;
+        return (result, result.Succeeded ? verifier.Current!.ToWire() : null);
     }
 
     /// <summary>

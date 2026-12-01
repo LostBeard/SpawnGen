@@ -1313,6 +1313,17 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    every plan, and 0.2.6 withheld it from routing; Seven fixed it in 0.2.10 (a Ready-acked Load counts as assigned). All six hive drives
    pass on the swap. Open (Seven): a host serving a model it does not advertise leaves the planner blind to its memory; real models are
    measured, so only toy models are affected.
+   **NEXT, agreed with TJ 2026-12-01: a hive made of browsers only (no desktop app needed).** TJ: the Hive panel could only join a hive the
+   desktop app owns, useless unless someone installs it. The tracker question is settled: hub.spawndev.com:44365 (TJ's model hub, also a
+   WebTorrent signal server, running for months) answers /announce; drive-hive-offload.js with TRACKER_URL=wss://hub.spawndev.com:44365/announce
+   passes 8 / 8 (pairing, browser join, the SD-Turbo sampler offloaded to the desktop, 39 s). Steps:
+   1. Default tracker wss://hub.spawndev.com:44365/announce: the Studio and `hive init` use it unless told otherwise.
+   2. "Create a hive" in the Studio: the browser becomes the owner (root key kept like the device key, in IndexedDB, never exported; the
+      registry signed in the browser), and is its first member.
+   3. "Add a device" in the Studio (pairing host in the browser), so a browser can pair another browser or the desktop app.
+   4. Owner recovery: losing the owner browser's data must not orphan the hive (a second owner device, or a recovery file; decide with Data).
+   5. Across networks: the tracker only introduces devices; the sessions are direct WebRTC, so devices behind different routers need STUN
+      (and some need TURN). Check SpawnGen's RtcConfig and test across networks; until then cross-network hives are unverified.
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

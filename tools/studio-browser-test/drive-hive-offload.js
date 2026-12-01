@@ -13,6 +13,7 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 const DOTNET = process.env.DOTNET || path.join(process.env.LOCALAPPDATA, 'Microsoft', 'dotnet', 'dotnet.exe');
 const SERVER_DLL = process.env.SERVER_DLL || path.join(__dirname, '..', '..', 'src', 'SpawnGen.Server', 'bin', 'Release', 'net10.0', 'SpawnGen.Server.dll');
 const TRACKER_DLL = process.env.TRACKER_DLL || path.join(__dirname, '..', '..', '_scratch', 'rtc-clone', 'SpawnDev.RTC.ServerApp', 'bin', 'Release', 'net10.0', 'SpawnDev.RTC.ServerApp.dll');
+const TRACKER_URL = process.env.TRACKER_URL || '';
 const TRACKER_PORT = 5591, OWNER_PORT = 5292, PLAIN_PORT = 5293;
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'spawngen-hive-offload-'));
 const EXAMPLE = process.env.EXAMPLE || 'Text to image (SD-Turbo, 1 step)';
@@ -62,10 +63,13 @@ async function confirmOnOwner(page, code, label) {
   let context;
   const logB = [], weightsB = [];
   try {
-    const tracker = start([TRACKER_DLL], { ASPNETCORE_URLS: `http://127.0.0.1:${TRACKER_PORT}` });
-    await until(() => tracker.out.includes('Now listening'), 30000, 'the tracker');
+    // TRACKER_URL (e.g. wss://hub.spawndev.com:44365/announce): meet through that tracker instead of one started here
+    if (!TRACKER_URL) {
+      const tracker = start([TRACKER_DLL], { ASPNETCORE_URLS: `http://127.0.0.1:${TRACKER_PORT}` });
+      await until(() => tracker.out.includes('Now listening'), 30000, 'the tracker');
+    }
     const owner = path.join(ROOT, 'owner'), hive = path.join(ROOT, 'server-hive'), probe = path.join(ROOT, 'probe');
-    const init = spawnSync(DOTNET, [SERVER_DLL, 'hive', 'init', '--owner', owner, '--tracker', `ws://127.0.0.1:${TRACKER_PORT}/announce`, '--folder', hive, '--label', 'desktop'], { env, encoding: 'utf8' });
+    const init = spawnSync(DOTNET, [SERVER_DLL, 'hive', 'init', '--owner', owner, '--tracker', TRACKER_URL || `ws://127.0.0.1:${TRACKER_PORT}/announce`, '--folder', hive, '--label', 'desktop'], { env, encoding: 'utf8' });
     check('hive init', init.status === 0, (init.stdout + init.stderr).trim().slice(0, 120));
     const a = server(OWNER_PORT, 'a', [`--SpawnGen:HiveFolder=${hive}`, `--SpawnGen:HiveOwnerFolder=${owner}`]);
     const b = server(PLAIN_PORT, 'b');

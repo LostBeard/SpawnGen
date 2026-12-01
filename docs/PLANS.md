@@ -1361,6 +1361,12 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    straight back); (2) competing takeovers can split the hive silently: Swarm raises a conflict event and the panel shows "conflicting
    takeover" on every owner device and stops trusting changes until an owner resolves it; (3) new devices are always paired against the
    CURRENT root, never a stale one.
+   Takeover design approved (Seven's PLAN-Swarm "Owner takeover"; Swarm, then Hive, then SpawnGen's panel). Conflicts are resolved PER DEVICE
+   by the person (ResolveConflict after they choose; workers asked too), the winner's next registry revokes the loser, re-pairing only as
+   fallback, the loser recorded as refused and "resolved by the owner at T" shown. The contenders' codes must resist grinding (Data): at
+   least ~80 bits (16 base32 characters of SHA-256(NewRoot), shown in groups of 4), never the device name (the signer chooses it); if two
+   contenders ever show the same code, refuse code-based resolution and require the full fingerprint or a re-pair. Handshake v3: show
+   "this device needs an update" on Reject(VersionTooOld).
    **End to end on the GPU, 2026-11-30:** HivePlacementTests.The_hive_places_a_real_Anima_sampler_by_its_weights_and_the_picture_is_the_plain_
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608

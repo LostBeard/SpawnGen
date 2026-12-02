@@ -1405,6 +1405,8 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    ITSELF closes its sessions before the push goes out, so the other devices do not drop the leaver until they reconnect; the drive's check
    for that is written but commented out until the fix. Also: Swarm 0.3.5 / Hive 0.3.3 (RTC 2.5.12: the intermittent 20 s "data channels
    did not open" between desktop peers is fixed) and the trackers on RTC.Server 2.5.12.
+   Swarm 0.3.6 (Seven, the same evening) fixes the open point: a device that adopts a registry removing itself pushes it first, then closes
+   after a 1 s grace; the drive's check is back in: the other browser drops the leaving owner in 0.1 s (it timed out on 0.3.5: the red).
    **Invite QR code DONE 2026-12-01 (TJ: SpawnDev.ILGPU has QR code):** HiveInvites.QrSvg draws the invite's hex as SVG from
    SpawnDev.ILGPU.QR's module matrix (no pixels made or copied); both "Add a device" views show it (240 px, black on white). A real invite
    (382 hex characters) is a 77 x 77 code; its rendered pixels decode back exactly (test, red-checked). Scanning in the browser needs

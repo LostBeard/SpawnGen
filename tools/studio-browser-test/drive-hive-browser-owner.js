@@ -150,9 +150,10 @@ async function until(fn, ms, what) {
     await owner.waitForSelector('button.hive-create', { timeout: 30000 });
     check('after leaving, Create a hive and Join are offered again', (await owner.locator('button.hive-join').count()) === 1 && (await owner.locator('.hive-browser-member').count()) === 0);
     const reopen = async (page) => { const h = page.getByRole('button', { name: 'Hive', exact: true }); await h.click(); await h.click(); };
-    // NOT checked yet: that the other devices drop the owner that left. Swarm closes a device's sessions as soon as it adopts a registry
-    // without itself, before the push goes out (reported to Seven 2026-12-01); re-add this check with that Swarm fix:
-    //   await until(async () => { await reopen(second); return (await second.locator(`.hive-devices li[data-key="${ownerId}"]`).count()) === 0; }, 30000, 'the second browser to drop the owner');
+    // the other devices drop the owner that left (Swarm 0.3.6: a device removing itself pushes the registry before it closes its sessions)
+    const tDrop = Date.now();
+    await until(async () => { await reopen(second); return (await second.locator(`.hive-devices li[data-key="${ownerId}"]`).count()) === 0; }, 30000, 'the second browser to drop the owner');
+    check('the other devices drop the owner that left', true, `${((Date.now() - tDrop) / 1000).toFixed(1)} s`);
     await owner.fill('input.hive-join-label', 'owner-browser');
     await owner.locator('button.hive-create').click();
     await owner.waitForSelector('.hive-browser-member[data-owner="true"]', { timeout: 120000 });

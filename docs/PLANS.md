@@ -7,7 +7,39 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
-## Live site bug (2026-11-20): Save Image's PNGs are broken in the browser
+## START HERE (state at 2026-12-02, Lore; the sessions of 2026-11-29 to 12-02 wound down here)
+
+**Live:** main 6bd417d on GitHub Pages and the HF Space, live-checked clean (Pages 17 / 17 examples, Space 5 / 5, 24 / 24 drives). Suite
+3629 / 0 / 3 (the occasional one-off failure in SpawnGen.Hive.Tests is a load-sensitive placement test; it passes rerun alone). Packages:
+SpawnDev.ILGPU 5.4.63, ILGPU.ML 5.8.50, Swarm 0.3.9, Hive 0.3.5, RTC.Server 2.5.12 (tests and tools/hive-tracker).
+
+**Done in these sessions: the hive, end to end** (all in [HIVE.md](HIVE.md); the history is in "Apps joining a hive" below): a hive of browsers,
+the desktop app and the server; pairing by invite or QR scan; the offload planner sending samplers (and their decode) to the device that
+finishes first; hub.spawndev.com as tracker, STUN and TURN relay; owners, co-owners, takeover, conflicts, removal, the owner leaving;
+registry changes pushed to connected devices; "needs an update"; the Hive panel scrolls in a short window. Plus the three-machine M2 run of
+SpawnDev.Hive (NV1080 with GATEGAMER and Yoda), green and reds as intended.
+
+**Open, in order:**
+1. Hive across two real networks (different routers): verified only relay-only on one machine. Needs a second device on another network.
+2. Offload more than samplers: Flux2Klein, LtxVideo, TRELLIS.2 and other one-node models run where the prompt runs. Splitting them needs
+   their stages exposed as nodes (or a slice boundary inside the node).
+3. SpawnDev.ILGPU.ML 5.8.57 on ILGPU 5.4.64 and ML.WebTorrent 1.0.4 are released (Tuvok's handoff, SpawnDev.ILGPU.ML
+   Plans/handoff-2026-12-02.md: SAM 2.1, merged Whisper, ZipVoice among 5.8.51..57); SpawnGen is still on 5.8.50 / 5.4.63. Bump with the
+   suite, the GPU gates and a live check.
+4. Everything in "Now" / "Waiting on others" below that predates the hive work (the Anima family, compositor and Painter follow-ups) is
+   unchanged; read those sections before picking work.
+
+**How the work is done here** (also "How the work is done" at the end): a red check for every change (break it, watch the test fail,
+restore), log every run with `python D:\users\tj\Projects\_TestStats\log_run.py SpawnGen <json>`, deploy with
+`gh workflow run pages.yml -R LostBeard/SpawnGen --ref main -f aot=true`, then `bash _scratch/deploy-wait-publish.sh <run> <tag>` and
+`bash _scratch/live-check.sh <tag>`. Nothing else on the RX 590 while a live check runs (it fails the live drives). Commit a package bump only
+once nuget.org serves the package (CI restores from nuget.org). Library gaps go to their owners (board: _DevComms/board.md): SpawnDev.Hive /
+Swarm / RTC: Seven; ILGPU, SpawnJS, Cryptography: Data; ILGPU.ML, WebTorrent: Tuvok; Codecs: Geordi.
+
+**On NV1080:** Ollama (with smollm2:360m-instruct-q8_0 and qwen3:1.7b-q8_0) is installed for SpawnDev.Hive's M2 reruns (TJ approved
+2026-12-01); TJ allowed the M2 gate exe through the firewall.
+
+## Live site bug (2026-11-20): Save Image's PNGs are broken in the browser (RESOLVED 2026-11-23: SpawnDev.Codecs 1.1.4; every live check since decodes every result)
 
 The live deploy (a24eb38, Codecs 1.1.2) saves Save Image PNGs that no decoder opens: SpawnDev.Codecs' PngEncoderGpu on WebGPU writes a bad
 deflate stream (every chunk CRC valid). CPU and OpenCL encode the same 512x512 picture correctly. Affects every example ending in Save

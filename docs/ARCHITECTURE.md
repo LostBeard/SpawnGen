@@ -18,6 +18,8 @@ SpawnGen.Editor          UI-independent editor core: document, undo/redo, layout
 SpawnGen.Studio          Blazor WASM UI: C#-drawn canvas (SpawnJS), toolbar, search, widgets, run visuals, engine selector
 SpawnGen.Server          ASP.NET Core host: ComfyUI-shaped HTTP + WebSocket API, native CUDA/OpenCL engine, also serves the Studio
 SpawnGen.Desktop         Photino window opening the Studio from an in-process Server (same UI, native engine)
+SpawnGen.Hive            the hive (SpawnDev.Hive / Swarm): slices over WebRTC sessions (SlicePeer / SliceClient / SliceWire), the skill host,
+                         the offload planner (HiveOffload), memberships from folders, pairing, invites as QR codes. See docs/HIVE.md
 SpawnGen.Scripting       (planned) Roslyn C# scripting / user node assemblies
 ```
 

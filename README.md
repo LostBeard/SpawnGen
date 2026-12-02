@@ -29,6 +29,10 @@ How close to ComfyUI it is, feature by feature, is in [docs/PARITY.md](docs/PARI
   mask editor for Load Image, ComfyUI workflow import/export (PNGs carry their workflow, drop one on the canvas to open it).
 - **Examples menu** with 14 ready workflows to start from.
 - **Custom nodes in C#**: [docs/CUSTOM_NODES.md](docs/CUSTOM_NODES.md), example pack in `samples/SpawnGen.SampleNodes`.
+- **Hive: your devices share the work.** Browsers, the desktop app and the server join one hive (pair with a 6-digit code, or scan a QR
+  code); a prompt's sampler runs on the device that finishes it first, the rest stays local. Devices meet through hub.spawndev.com (STUN, and a
+  TURN relay when there is no direct path). Owners, co-owners and takeover keep the hive manageable if a device is lost.
+  [docs/HIVE.md](docs/HIVE.md).
 
 ## Run it
 

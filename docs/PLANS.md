@@ -25,7 +25,9 @@ SpawnDev.Hive (NV1080 with GATEGAMER and Yoda), green and reds as intended.
    their stages exposed as nodes (or a slice boundary inside the node).
 3. SpawnDev.ILGPU.ML 5.8.57 on ILGPU 5.4.64 and ML.WebTorrent 1.0.4 are released (Tuvok's handoff, SpawnDev.ILGPU.ML
    Plans/handoff-2026-12-02.md: SAM 2.1, merged Whisper, ZipVoice among 5.8.51..57); SpawnGen is still on 5.8.50 / 5.4.63. Bump with the
-   suite, the GPU gates and a live check.
+   suite, the GPU gates and a live check. In the same bump: SpawnDev.Swarm 0.3.10 (Seven's README, 2026-12-02; SpawnGen is on 0.3.9 /
+   Hive 0.3.5). Seven's PLAN-Hive / PLAN-Swarm headers have "Where to pick up"; Data's SpawnDev.AI Docs/hive.md and SpawnDev.ILGPU
+   Docs/qr-codes.md cover the hive gates and the browser QR API.
 4. Everything in "Now" / "Waiting on others" below that predates the hive work (the Anima family, compositor and Painter follow-ups) is
    unchanged; read those sections before picking work.
 

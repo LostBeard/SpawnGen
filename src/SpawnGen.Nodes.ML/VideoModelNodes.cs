@@ -1,3 +1,5 @@
+using ILGPU;
+using ILGPU.Runtime;
 using SpawnDev.ILGPU.ML.Ltx;
 using SpawnDev.ILGPU.ML.Wan;
 using SpawnGen.Engine.Nodes;
@@ -69,6 +71,12 @@ public sealed class Wan22Video
 }
 
 /// <summary>Between the library's video results and SpawnGen's IMAGE batches.</summary>
+/// <summary>Disposes a list of buffers (a node's temporaries that must outlive an awaited pipeline run).</summary>
+sealed class DisposeAll(List<IDisposable> items) : IDisposable
+{
+    public void Dispose() { foreach (var i in items) i.Dispose(); items.Clear(); }
+}
+
 static class VideoFrames
 {
     /// <summary>A picture of a batch as packed 8-bit RGB (how the library's pipelines take a start picture).</summary>
@@ -88,8 +96,33 @@ static class VideoFrames
     public static ImageBatch Images(WanVideo video)
     {
         using (video)
+        {
+            // a clip larger than one GPU buffer comes in parts of whole frames (ML 5.8.59: DeviceFrameParts; 2026-12-07, TJ's 1344x960 x 185)
+            if (video.DeviceFrameParts is { Count: > 1 })
+                return ImageBatch.FromDeviceParts(video.Height, video.Width, 3, video.TakeDeviceFrameParts()!);
             return ImageBatch.FromDevice(video.Frames, video.Height, video.Width, 3,
                 video.TakeDeviceFrames() ?? throw new InvalidOperationException("The pipeline returned no device frames (DeviceFrames was not set)."));
+        }
+    }
+
+    /// <summary>
+    /// The first picture of <paramref name="image"/> on the device as the library's LTX condition input, [1, H, W, 3] floats in 0..1 (ML 5.8.59:
+    /// LtxCondition.Device; nothing crosses to the host). An RGBA or grey picture becomes RGB in a kernel into a buffer the caller disposes after
+    /// the pipeline has run (<paramref name="owned"/>).
+    /// </summary>
+    public static async Task<LtxCondition> LtxConditionAsync(ImageBatch image, Accelerator accelerator, int frameIndex, float strength, List<IDisposable> owned)
+    {
+        var parts = await image.DevicePartsAsync(accelerator);
+        long pixels = (long)image.Width * image.Height;
+        var first = parts[0].View.SubView(0, pixels * image.Channels);
+        if (image.Channels != 3)
+        {
+            var rgb = accelerator.Allocate1D<float>(pixels * 3);
+            owned.Add(rgb);
+            ImageKernels.ToRgb(accelerator, first, image.Channels, rgb.View);
+            first = rgb.View;
+        }
+        return LtxCondition.Device(first, image.Width, image.Height, 1, frameIndex, strength);
     }
 }
 
@@ -133,11 +166,14 @@ public sealed class LtxVideo
         var loaded = await runtime.GetOrLoadPipelineAsync($"ltx:{LtxPipeline.DefaultRepo}:{paths.Dit}", () => Task.FromResult(new Loaded(
             new LtxPipeline(runtime.Accelerator, runtime.ModelSource, LtxPipeline.DefaultRepo, paths))));
 
+        // the start / end pictures stay on the device (ML 5.8.59 resizes and crops them there); RGB copies made for them live until the run ends
         var conditions = new List<LtxCondition>();
+        var owned = new List<IDisposable>();
+        using var release = new DisposeAll(owned);
         if (startImage is not null)
-            conditions.Add(LtxCondition.Image(VideoFrames.Rgb(startImage), startImage.Width, startImage.Height, 0, (float)startStrength));
+            conditions.Add(await VideoFrames.LtxConditionAsync(startImage, runtime.Accelerator, 0, (float)startStrength, owned));
         if (endImage is not null)
-            conditions.Add(LtxCondition.Image(VideoFrames.Rgb(endImage), endImage.Width, endImage.Height, length - 1, (float)endStrength));
+            conditions.Add(await VideoFrames.LtxConditionAsync(endImage, runtime.Accelerator, length - 1, (float)endStrength, owned));
         var request = new LtxRequest
         {
             Prompt = prompt, Width = width, Height = height, Frames = length, FrameRate = (float)frameRate, Seed = seed, Upscale = upscale, DeviceFrames = true,
@@ -146,6 +182,7 @@ public sealed class LtxVideo
         var progress = new Progress<WanProgress>(p =>
             context.Progress(p.Fraction, 1, $"LTX-Video: {p.Stage}{(string.IsNullOrEmpty(p.Message) ? "" : " " + p.Message)}"));
         var video = await loaded.Pipeline.GenerateAsync(request, progress, context.CancellationToken);
+        await runtime.Accelerator.SynchronizeAsync();   // the condition copies are disposed on return: nothing queued may still read them
         return (VideoFrames.Images(video), frameRate);
     }
 }

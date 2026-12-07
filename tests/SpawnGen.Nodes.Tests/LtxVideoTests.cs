@@ -42,6 +42,45 @@ public class LtxVideoTests
         Assert.That(error!.Message, Does.Contain(reason));
     }
 
+    sealed class Messages : IExecutionObserver
+    {
+        public readonly List<string> Lines = [];
+        public void OnNodeProgress(string nodeId, double value, double max, string? message) { if (message is not null) lock (Lines) Lines.Add(message); }
+    }
+
+    /// <summary>
+    /// TJ's 2026-12-07 settings, which failed in the browser with a 7.6 GB buffer: 1024x768, 185 frames, upscale (second pass 1344x960), bf16,
+    /// into Save Animated WEBP. The library plans the decode from the device's limits (ML 5.8.59: one pass or exact tiles) and returns the clip in
+    /// parts when it passes the largest single buffer. Writes ltx_tj_run.txt (the decode plan, the parts, the time) and the WebP under ltx_tj_out.
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT, a GPU with ~12 GB and the LTX-Video bf16 files (~7 GB, downloaded on first use); about 10 minutes.")]
+    public async Task TJs_settings_1024x768_185_frames_upscale_bf16_make_a_clip()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        if (string.IsNullOrEmpty(root)) Assert.Ignore("SPAWNGEN_MODELS_ROOT is not set.");
+        var outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "ltx_tj_out");
+        if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
+        Directory.CreateDirectory(outDir);
+        using var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders));
+        var executor = new PromptExecutor(Registry(), new Services(runtime, new OutputOptions { Directory = outDir, TempDirectory = outDir }));
+        var g = new PromptGraph();
+        g.Add("1", "LtxVideo", ("prompt", "an adult zombie and 3 tired zombies sitting at a kitchen table in a 1950s themed kitchen eating cereal out of cereal bowls"),
+            ("width", 1024L), ("height", 768L), ("length", 185L), ("frame_rate", 24.0), ("seed", 42L), ("upscale", true), ("precision", "bf16"));
+        g.Add("2", "SaveAnimatedWEBP", ("images", PromptInput.Link("1")), ("fps", 24.0), ("filename_prefix", "ltx_tj"), ("lossless", false),
+            ("quality", 90L), ("method", "default"));
+        var messages = new Messages();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var run = await executor.ExecuteAsync(g, new ExecutionOptions { OutputNodeIds = ["2"] }, messages);
+        var images = (SpawnGen.Engine.Types.ImageBatch)run.Outputs["2"].Values[0]!;
+        var plan = messages.Lines.LastOrDefault(l => l.Contains("decode")) ?? "(no decode line)";
+        var report = $"{runtime.Accelerator.Name} ({runtime.Accelerator.AcceleratorType}), largest buffer {runtime.Accelerator.MaxBufferLengthInBytes / (1 << 20)} MiB: "
+            + $"{images.Batch} frames {images.Width}x{images.Height}, {(images.IsSplit ? "split" : "one buffer")}, {clock.Elapsed.TotalSeconds:F0} s" + Environment.NewLine + plan;
+        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ltx_tj_run.txt"), report);
+        TestContext.Out.WriteLine(report + Environment.NewLine + outDir);
+        Assert.That((images.Batch, images.Width, images.Height), Is.EqualTo((185, 1344, 960)), "185 frames at the upscaled size");
+        Assert.That(Directory.GetFiles(outDir, "ltx_tj_*.webp"), Has.Length.EqualTo(1));
+    }
+
     /// <summary>A short clip through a real prompt (LTX-Video -> Save Animated WEBP); look at the saved file. Writes ltx_run.txt (timings).</summary>
     [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT (the models folder), a GPU and the LTX-Video files (~8 GB, downloaded on first use).")]
     public async Task A_clip_is_made_on_the_GPU()

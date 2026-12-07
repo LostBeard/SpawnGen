@@ -291,8 +291,15 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
     string Why(HiveRoute route, bool here)
     {
         static string S(double s) => s < 10 ? $"{s:0.#} s" : $"{s:0} s";
-        static string Detail(HiveRouteEstimate e) =>
-            S(e.EstimatedSeconds) + (e.TransferSeconds >= 0.5 ? $" ({S(e.TransferSeconds)} of it moving data)" : "") + (e.Outstanding > 0 ? $", {e.Outstanding} ahead in its queue" : "");
+        static string Detail(HiveRouteEstimate e)
+        {
+            // what the estimate holds besides the work itself (Hive 0.3.6: ReadySeconds = loading or downloading the models first)
+            var parts = new List<string>();
+            if (e.ReadySeconds >= 0.5) parts.Add($"{S(e.ReadySeconds)} to get its models ready");
+            if (e.TransferSeconds >= 0.5) parts.Add($"{S(e.TransferSeconds)} moving data");
+            if (e.Outstanding > 0) parts.Add($"{e.Outstanding} ahead in its queue");
+            return S(e.EstimatedSeconds) + (parts.Count > 0 ? " (" + string.Join(", ", parts) + ")" : "");
+        }
         var all = route.Candidates;
         var self = all.FirstOrDefault(c => c.IsSelf);
         var best = all.Where(c => !c.IsSelf).OrderBy(c => c.EstimatedSeconds).FirstOrDefault();

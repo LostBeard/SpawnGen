@@ -59,21 +59,25 @@ public class SaveAnimatedWebpTests
     [TestCase("anim_lossless", 3, true)]
     [TestCase("one_lossy", 1, false)]
     [TestCase("one_lossless", 1, true)]
-    public async Task Save_animated_webp_matches_ComfyUI_on_the_CPU_accelerator(string name, int frames, bool lossless)
+    [TestCase("anim_lossy_fastest", 3, false, "fastest")]   // libwebp method 0 (2026-12-07: offered, and failed, until Codecs 1.1.7)
+    [TestCase("anim_lossy_slowest", 3, false, "slowest")]   // method 6
+    public async Task Save_animated_webp_matches_ComfyUI_on_the_CPU_accelerator(string name, int frames, bool lossless, string method = "default")
     {
         using var ilgpu = ILGPU.Context.Create(b => b.CPU());
         using var accelerator = ilgpu.CreateCPUAccelerator(0);
-        await Check(accelerator, name, frames, lossless);
+        await Check(accelerator, name, frames, lossless, method: method);
     }
 
     [TestCase("anim_lossy", 3, false)]
     [TestCase("anim_lossless", 3, true)]
+    [TestCase("anim_lossy_fastest", 3, false, "fastest")]
+    [TestCase("anim_lossy_slowest", 3, false, "slowest")]
     [Explicit("Needs a GPU (OpenCL / CUDA).")]
-    public async Task Save_animated_webp_matches_ComfyUI_on_the_GPU(string name, int frames, bool lossless)
+    public async Task Save_animated_webp_matches_ComfyUI_on_the_GPU(string name, int frames, bool lossless, string method = "default")
     {
         using var runtime = new MlRuntime(new FolderModelSource(Path.GetTempPath()));
         TestContext.Out.WriteLine(runtime.Accelerator.Name);
-        await Check(runtime.Accelerator, name, frames, lossless);
+        await Check(runtime.Accelerator, name, frames, lossless, method: method);
     }
 
     /// <summary>Each ANMF chunk's 16-byte header (x / 2, y / 2, width - 1, height - 1, duration, flags) as hex.</summary>
@@ -117,7 +121,7 @@ public class SaveAnimatedWebpTests
         return ImageBatch.FromDeviceParts(whole.Height, whole.Width, whole.Channels, parts);
     }
 
-    static async Task Check(Accelerator accelerator, string name, int count, bool lossless, bool split = false)
+    static async Task Check(Accelerator accelerator, string name, int count, bool lossless, bool split = false, string method = "default")
     {
         using var runtime = new MlRuntime(new FolderModelSource(Path.GetTempPath()), accelerator);
         var store = new MemoryResultStore();
@@ -135,14 +139,14 @@ public class SaveAnimatedWebpTests
             await copy.ToHostAsync();
             Assert.That(copy.Data, Is.EqualTo(whole.Data), "a split clip comes to the host whole, in order");
         }
-        var (passed, ui) = await new SaveAnimatedWEBP().ExecuteAsync(images, Context(services), services, "anim", 6.0, lossless, 80, "default");
+        var (passed, ui) = await new SaveAnimatedWEBP().ExecuteAsync(images, Context(services), services, "anim", 6.0, lossless, 80, method);
         Assert.That(passed, Is.SameAs(images));
         var file = (ResultFile)((object[])ui["images"]!)[0];
         Assert.That(file.Filename, Is.EqualTo("anim_00001_.webp"));
         Assert.That(ui.ContainsKey("animated"), Is.EqualTo(count > 1));
         var ours = store.Get("output", file.Filename)!;
         var pillow = File.ReadAllBytes(Path.Combine(Dir, name + ".webp"));
-        if (name is "anim_lossy" or "one_lossy")
+        if (name is "anim_lossy" or "one_lossy" or "anim_lossy_fastest" or "anim_lossy_slowest")
         {
             Assert.That(ours, Is.EqualTo(pillow), "byte for byte with Pillow / libwebp");
             return;

@@ -24,7 +24,8 @@ public sealed class SaveAnimatedWEBP
     /// <summary>
     /// The whole batch as one animated WebP (<c>prefix_00001_.webp</c>), each frame <c>int(1000 / fps)</c> ms, looping, with ComfyUI's EXIF (the prompt in Model,
     /// the workflow in Make). Encoded on the GPU by SpawnDev.Codecs, which ports libwebp's WebPAnimEncoder for both modes (change rectangles, disposal,
-    /// blending, key frames): lossy matches Pillow's file byte for byte (quality, method default = 4); lossless makes the same frame decisions with its own
+    /// blending, key frames): lossy matches Pillow's file byte for byte (quality, and every method: default = 4, fastest = 0, slowest = 6, Codecs
+    /// 1.1.7); lossless makes the same frame decisions with its own
     /// VP8L coder (the pictures decode exactly; the bytes differ). A single picture is saved as a still WebP, as Pillow does.
     /// The pictures are passed on. Everything runs on the device (AGENTS.md rule 4): the pictures (uploaded once if a host node made them) become
     /// RGBA8 in a kernel, the encoder writes the file into a device buffer, and the result store takes it from there (in the browser straight into JS).
@@ -37,8 +38,6 @@ public sealed class SaveAnimatedWEBP
         [Input(OptionsProvider = nameof(Methods))] string method = "default")
     {
         int m = method switch { "default" => 4, "fastest" => 0, "slowest" => 6, _ => throw new ArgumentException($"Unknown method '{method}'.", nameof(method)) };
-        if (!lossless && m != 4)
-            throw new NotSupportedException($"Lossy WebP is encoded with libwebp's method 4 (\"default\") on the GPU; method \"{method}\" is not available yet.");
         if (images.Channels is not (3 or 4)) throw new ArgumentException($"WebP needs 3 or 4 channels, got {images.Channels}.", nameof(images));
         var accelerator = (await GpuHelpers.RuntimeAsync(services)).Accelerator;
         int w = images.Width, h = images.Height;

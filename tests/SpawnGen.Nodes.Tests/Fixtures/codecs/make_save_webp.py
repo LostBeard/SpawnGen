@@ -47,11 +47,13 @@ if __name__ == "__main__":
     folder_paths.set_output_directory(HERE)
     Cls.hidden = Hidden(PROMPT, EXTRA)
     cases = []
-    for name, n, lossless in [("anim_lossy", 3, False), ("anim_lossless", 3, True), ("one_lossy", 1, False), ("one_lossless", 1, True)]:
+    # method: libwebp's 0 (ComfyUI's "fastest"), 4 ("default"), 6 ("slowest")
+    for name, n, lossless, method in [("anim_lossy", 3, False, 4), ("anim_lossless", 3, True, 4), ("one_lossy", 1, False, 4), ("one_lossless", 1, True, 4),
+                                      ("anim_lossy_fastest", 3, False, 0), ("anim_lossy_slowest", 3, False, 6)]:
         imgs = frames(n)
-        r = ImageSaveHelper.save_animated_webp(imgs, name, FolderType.output, Cls, fps=6.0, lossless=lossless, quality=80, method=4)
+        r = ImageSaveHelper.save_animated_webp(imgs, name, FolderType.output, Cls, fps=6.0, lossless=lossless, quality=80, method=method)
         os.replace(os.path.join(HERE, r.filename), os.path.join(HERE, name + ".webp"))
-        cases.append({"name": name, "frames": n, "lossless": lossless})
+        cases.append({"name": name, "frames": n, "lossless": lossless, "method": method})
     frames(3).numpy().astype("<f4").tofile(os.path.join(HERE, "frames.f32"))  # 3 x H x W x 3, little-endian float32
     exif = []
     for prompt, extra in [(PROMPT, EXTRA), (PROMPT, None), ({"1": {}}, {"a": 1}), ({"1": {"inputs": {"t": "odd"}}}, {"k1": "v", "k2": [1], "k3": {}})]:

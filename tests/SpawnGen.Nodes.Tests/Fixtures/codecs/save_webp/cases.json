@@ -17,22 +17,38 @@
   {
    "name": "anim_lossy",
    "frames": 3,
-   "lossless": false
+   "lossless": false,
+   "method": 4
   },
   {
    "name": "anim_lossless",
    "frames": 3,
-   "lossless": true
+   "lossless": true,
+   "method": 4
   },
   {
    "name": "one_lossy",
    "frames": 1,
-   "lossless": false
+   "lossless": false,
+   "method": 4
   },
   {
    "name": "one_lossless",
    "frames": 1,
-   "lossless": true
+   "lossless": true,
+   "method": 4
+  },
+  {
+   "name": "anim_lossy_fastest",
+   "frames": 3,
+   "lossless": false,
+   "method": 0
+  },
+  {
+   "name": "anim_lossy_slowest",
+   "frames": 3,
+   "lossless": false,
+   "method": 6
   }
  ],
  "exif": [

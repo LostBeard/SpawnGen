@@ -6,7 +6,8 @@ namespace SpawnGen.Nodes.Core;
 // ComfyUI's video nodes, from its /object_info entries (schemas and tooltips): a VIDEO is frames + frame rate (+ sound); saving encodes it.
 
 /// <summary>Create Video: the images as the frames of a video at <c>fps</c>, with the sound if given. The frames stay as they are; a save node encodes them.</summary>
-[Node("CreateVideo", Category = "video", DisplayName = "Create Video", Description = "Create a video from images.", OutputNames = ["VIDEO"])]
+// both only wrap / unwrap: the frames stay where they are (device nodes: nothing is read back into managed memory for them)
+[Node("CreateVideo", Category = "video", DisplayName = "Create Video", Description = "Create a video from images.", OutputNames = ["VIDEO"]), DeviceTensors]
 public sealed class CreateVideo
 {
     public VideoClip Execute(
@@ -21,7 +22,7 @@ public sealed class CreateVideo
 
 /// <summary>Get Video Components: a video's frames, sound (none when it has none), frame rate, bit depth and colour space.</summary>
 [Node("GetVideoComponents", Category = "video", DisplayName = "Get Video Components", Description = "Extracts video frames, audio, frame rate, bit depth, and color space.",
-    OutputNames = ["images", "audio", "fps", "bit_depth", "color_space"], OutputTypes = [null, null, null, "COMBO", "COMBO"])]
+    OutputNames = ["images", "audio", "fps", "bit_depth", "color_space"], OutputTypes = [null, null, null, "COMBO", "COMBO"]), DeviceTensors]
 public sealed class GetVideoComponents
 {
     public (ImageBatch Images, AudioClip? Audio, double Fps, string BitDepth, string ColorSpace) Execute(

@@ -17,6 +17,26 @@ public static class ImageKernels
     }
 
     static readonly ConditionalWeakTable<Accelerator, Loaded> Kernels = new();
+    static readonly ConditionalWeakTable<Accelerator, Action<Index1D, ArrayView1D<float, Stride1D.Dense>, ArrayView1D<float, Stride1D.Dense>, int>> ToRgbKernels = new();
+
+    /// <summary>
+    /// IMAGE with <paramref name="channels"/> per pixel (1, 2 or 4) to 3 channels on the device: RGB(A) keeps R, G, B; one channel is grey (copied
+    /// to all three); two channels (grey + alpha) the grey. <paramref name="rgb"/> holds 3 values per pixel.
+    /// </summary>
+    public static void ToRgb(Accelerator accelerator, ArrayView1D<float, Stride1D.Dense> image, int channels, ArrayView1D<float, Stride1D.Dense> rgb)
+    {
+        if (channels < 1 || channels > 4) throw new ArgumentOutOfRangeException(nameof(channels), "1 to 4 channels.");
+        if (image.Length / channels * 3 != rgb.Length || image.Length % channels != 0) throw new ArgumentException($"{image.Length} values at {channels} channels do not fill {rgb.Length / 3} RGB pixels.");
+        if (rgb.Length > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(rgb), "Too many values for one launch.");
+        ToRgbKernels.GetValue(accelerator, a => a.LoadAutoGroupedStreamKernel<Index1D, ArrayView1D<float, Stride1D.Dense>, ArrayView1D<float, Stride1D.Dense>, int>(ToRgbKernel))
+            ((int)rgb.Length, image, rgb, channels);
+    }
+
+    static void ToRgbKernel(Index1D i, ArrayView1D<float, Stride1D.Dense> image, ArrayView1D<float, Stride1D.Dense> rgb, int channels)
+    {
+        long p = i.X / 3, k = i.X % 3;
+        rgb[i] = image[p * channels + (channels >= 3 ? k : 0)];
+    }
     static readonly ConditionalWeakTable<Accelerator, Action<Index1D, ArrayView1D<float, Stride1D.Dense>, ArrayView1D<float, Stride1D.Dense>, long>> FromVaeKernels = new();
 
     /// <summary>

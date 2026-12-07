@@ -7,7 +7,7 @@ namespace SpawnGen.Engine.Types;
 /// space ComfyUI's Create Video records (auto / 8 / 10; sRGB, HDR, HDR PQ). Kept as frames: a save node encodes it.
 /// </summary>
 [Socket("VIDEO")]
-public sealed class VideoClip
+public sealed class VideoClip : ICarriesTensors
 {
     public VideoClip(ImageBatch frames, double fps, AudioClip? audio = null, string bitDepth = "auto", string colorSpace = "sRGB")
     {
@@ -20,6 +20,9 @@ public sealed class VideoClip
     }
 
     public ImageBatch Frames { get; }
+
+    /// <summary>The frames: the executor brings them to the host for a host node, and leaves them on the device for a device node.</summary>
+    IEnumerable<HostTensor> ICarriesTensors.Tensors => [Frames];
     public double Fps { get; }
     public AudioClip? Audio { get; }
     public string BitDepth { get; }

@@ -21,6 +21,9 @@ public static class Tensors
                 case IReadOnlyList<object?> list:
                     foreach (var item in list) stack.Push(item);
                     break;
+                case ICarriesTensors carrier: // a VIDEO's frames
+                    foreach (var item in carrier.Tensors) stack.Push(item);
+                    break;
                 case IEnumerable<HostTensor> tensors: // ImageBatch[] and the like (never a float[] or a byte[]: those are walked by no one)
                     foreach (var item in tensors) stack.Push(item);
                     break;

@@ -65,24 +65,25 @@ internal static class VideoFiles
         return (file, ui);
     }
 
-    /// <summary>The frames (and sound) as a video file's bytes.</summary>
+    /// <summary>
+    /// The frames (and sound) as a video file's bytes, encoded from the frames on the device (Codecs' device overload: nothing of the picture
+    /// crosses to the host; 2026-12-07, it had been a .NET pixel loop into float[]s, the .NET heap in the browser). RGBA frames lose their
+    /// alpha on the device first. A clip held in several buffers cannot be encoded yet: Codecs' encoder takes one buffer of frames.
+    /// </summary>
     public static async Task<byte[]> EncodeAsync(ImageBatch frames, double fps, AudioClip? audio, VideoContainer container, VideoCodec codec, int? qindex,
         ILGPU.Runtime.Accelerator accelerator)
     {
         if (frames.Batch == 0) throw new ArgumentException("There are no frames to save.");
-        int w = frames.Width, h = frames.Height, per = w * h * frames.Channels;
-        var list = new List<float[]>(frames.Batch);
-        for (int f = 0; f < frames.Batch; f++)
-        {
-            var rgb = new float[w * h * 3];
-            int o = f * per, ch = frames.Channels;
-            for (int p = 0; p < w * h; p++)
-                for (int k = 0; k < 3; k++) rgb[p * 3 + k] = frames.Data[o + p * ch + Math.Min(k, ch - 1)];
-            list.Add(rgb);
-        }
+        int w = frames.Width, h = frames.Height;
+        var parts = await frames.DevicePartsAsync(accelerator);
+        if (parts.Count > 1)
+            throw new NotSupportedException($"This clip ({frames.Batch} frames of {w}x{h}) is larger than one GPU buffer, and the video encoder takes one buffer of frames for now.");
+        var view = parts[0].View;
+        using var rgb = frames.Channels == 3 ? null : accelerator.Allocate1D<float>((long)frames.Batch * w * h * 3);
+        if (rgb is not null) { ImageKernels.ToRgb(accelerator, view, frames.Channels, rgb.View); view = rgb.View; }
         var (num, den) = Rational(fps);
         using var encoder = new VideoFileEncoderGpu(accelerator);
-        return await encoder.EncodeAsync(list, w, h, num, den, Audio(audio), new VideoFileEncodeOptions { Container = container, Codec = codec, QIndex = qindex });
+        return await encoder.EncodeAsync(view, frames.Batch, w, h, num, den, Audio(audio), new VideoFileEncodeOptions { Container = container, Codec = codec, QIndex = qindex });
     }
 }
 
@@ -92,7 +93,7 @@ internal static class VideoFiles
 /// does not: SpawnDev.Codecs is patent-free). Format auto is MP4, WebM for AV1; MKV is Matroska for every codec. The prompt and workflow are
 /// not embedded in the file yet.
 /// </summary>
-[Node("SaveVideo", Category = "video", DisplayName = "Save Video", IsOutput = true, Description = "Saves the input videos to your ComfyUI output directory.")]
+[Node("SaveVideo", Category = "video", DisplayName = "Save Video", IsOutput = true, Description = "Saves the input videos to your ComfyUI output directory."), DeviceTensors]
 public sealed class SaveVideo
 {
     const string CodecTip = "The output video codec. Auto preserves a compatible source stream. H.264 and AV1 re-encoding support SDR, HDR (HLG), and HDR PQ.";
@@ -141,7 +142,7 @@ public sealed class SaveVideo
 /// Save WEBM: the pictures as a WebM video (VP9 or AV1, no sound) in the output folder, prefix_00001_.webm. crf as ComfyUI's (lower is better and
 /// larger). An alpha channel is not kept yet (ComfyUI keeps it with VP9).
 /// </summary>
-[Node("SaveWEBM", Category = "video", DisplayName = "Save WEBM", IsOutput = true, OutputNames = ["images"])]
+[Node("SaveWEBM", Category = "video", DisplayName = "Save WEBM", IsOutput = true, OutputNames = ["images"]), DeviceTensors]
 public sealed class SaveWEBM
 {
     public async Task<(ImageBatch Images, UiOutput Ui)> ExecuteAsync(

@@ -215,6 +215,15 @@ public class HostTensor : IDisposable
     public override string ToString() => $"{GetType().Name} [{string.Join(", ", Shape)}]";
 }
 
+/// <summary>
+/// A value that holds tensors without being one (a VIDEO holds its frames): <see cref="Execution.Tensors.In"/> walks into it, so the executor
+/// brings them to the host for a host node like any other input.
+/// </summary>
+public interface ICarriesTensors
+{
+    IEnumerable<HostTensor> Tensors { get; }
+}
+
 /// <summary>A batch of images, NHWC, RGB(A), values in 0..1 (same layout as ComfyUI's IMAGE).</summary>
 [Socket("IMAGE")]
 public sealed class ImageBatch : HostTensor

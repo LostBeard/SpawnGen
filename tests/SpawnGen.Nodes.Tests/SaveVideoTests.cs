@@ -1,4 +1,5 @@
 using ILGPU;
+using ILGPU.Runtime;
 using ILGPU.Runtime.CPU;
 using SpawnDev.Codecs.Video;
 using SpawnGen.Engine.Nodes;
@@ -55,6 +56,51 @@ public class SaveVideoTests
         Assert.That(err / frames.Data.Length, Is.LessThan(0.03), "the frames come back");
         Assert.That((video.Audio!.SampleRate, video.Audio.Channels), Is.EqualTo((48000, 2)), "44.1 kHz sound is resampled to an Opus rate");
         Assert.That(video.Audio.Samples.Length / 2, Is.EqualTo(24000).Within(960), "half a second of sound");
+    }
+
+    /// <summary>
+    /// The encode reads the frames on the device (2026-12-07: it had been a .NET pixel loop); RGBA frames lose their alpha there and give the same
+    /// file as the same pictures without it.
+    /// </summary>
+    [Test]
+    public async Task RGBA_frames_save_the_same_file_as_their_RGB()
+    {
+        using var context = Context.Create(b => b.CPU());
+        using var accelerator = context.CreateCPUAccelerator(0);
+        var rgb = Frames(4, 64, 48);
+        var rgba = new ImageBatch(4, 48, 64, 4);
+        for (int p = 0; p < 4 * 48 * 64; p++) { for (int k = 0; k < 3; k++) rgba.Data[p * 4 + k] = rgb.Data[p * 3 + k]; rgba.Data[p * 4 + 3] = 0.25f; }
+        var a = await VideoFilesAccess.EncodeAsync(rgb, 12.0, null, VideoContainer.WebM, VideoCodec.Vp9, VideoFilesAccess.QIndexFromCrf(20), accelerator);
+        var b = await VideoFilesAccess.EncodeAsync(rgba, 12.0, null, VideoContainer.WebM, VideoCodec.Vp9, VideoFilesAccess.QIndexFromCrf(20), accelerator);
+        Assert.That(b, Is.EqualTo(a));
+    }
+
+    /// <summary>
+    /// A clip on the device goes through Create Video (a device node: nothing read back) to Trim Video (a host node): the executor finds the
+    /// frames inside the VIDEO and brings them over for it (ICarriesTensors), so the trimmed frames are right.
+    /// </summary>
+    [Test]
+    public async Task A_device_clip_reaches_a_host_video_node_through_create_video()
+    {
+        using var context = Context.Create(b => b.CPU());
+        using var accelerator = context.CreateCPUAccelerator(0);
+        var host = Frames(6, 64, 48);
+        var device = ImageBatch.FromDevice(6, 48, 64, 3, accelerator.Allocate1D(host.Data));
+        var registry = new SpawnGen.Engine.Nodes.NodeRegistry().AddAssembly(typeof(SaveImage).Assembly);
+        var g = new SpawnGen.Engine.Graph.PromptGraph();
+        g.Add("clip", "EmptyImage", ("width", 64L), ("height", 48L), ("batch_size", 6L), ("color", 0L));
+        g.Add("video", "CreateVideo", ("images", SpawnGen.Engine.Graph.PromptInput.Link("clip")), ("fps", 6.0));
+        g.Add("cut", "Video Slice", ("video", SpawnGen.Engine.Graph.PromptInput.Link("video")), ("start_time", 0.5), ("duration", 0.5), ("strict_duration", false));
+        g.Add("parts", "GetVideoComponents", ("video", SpawnGen.Engine.Graph.PromptInput.Link("cut")));
+        var run = await new SpawnGen.Engine.Execution.PromptExecutor(registry).ExecuteAsync(g, new SpawnGen.Engine.Execution.ExecutionOptions
+        {
+            OutputNodeIds = ["parts"],
+            ProvidedOutputs = new Dictionary<string, NodeOutputs> { ["clip"] = new([device], null) },
+        });
+        Assert.That(device.OnHost, Is.True, "the host node's input was brought over from inside the VIDEO");
+        var cut = (ImageBatch)run.Outputs["parts"].Values[0]!;
+        Assert.That(cut.Batch, Is.EqualTo(3), "frames 3, 4, 5 (0.5 s to 1 s at 6 fps)");
+        Assert.That(cut.Data, Is.EqualTo(host.Data[(3 * 64 * 48 * 3)..]));
     }
 
     [Test]

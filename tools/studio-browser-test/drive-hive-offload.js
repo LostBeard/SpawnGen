@@ -150,8 +150,16 @@ async function confirmOnOwner(page, code, label) {
       if (/fail|error/i.test(toast)) { logB.push('TOAST ' + toast); break; }
     }
     const status = (await pageB.textContent('.status')).trim();
-    const goes = logB.find(l => /\[hive\] \S+ goes to/.test(l)) || '';
-    check('the planner sends the sampler (and its decode) to the desktop', ownerId && goes.includes(ownerId), `${goes.replace(/^log: /, '')}; desktop ${ownerId?.slice(0, 16)}`);
+    // the planner names the device by its label (2026-12-07: placements for the UI); the page shows it in the Hive panel and on the canvas
+    const goes = logB.find(l => /\[hive\] \S+ -> desktop: sent to desktop/.test(l)) || '';
+    check('the planner sends the sampler (and its decode) to the desktop', !!goes, goes.replace(/^log: /, '') || logB.filter(l => /\[hive\]/.test(l)).slice(-3).join(' | '));
+    const hivePanel = pageB.getByRole('button', { name: 'Hive', exact: true });
+    if (!(await pageB.locator('.hive-panel').count())) await hivePanel.click();
+    await pageB.waitForSelector('.hive-activity-item', { timeout: 30000 }).catch(() => null);
+    const activity = (await pageB.locator('.hive-activity-item').first().textContent().catch(() => '')) || '';
+    check('the Hive panel says what the hive did: the sampler went to the desktop', /run on other devices/.test(activity) && /sent to desktop/.test(activity), activity.trim().replace(/\s+/g, ' ').slice(0, 200));
+    fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
+    await pageB.screenshot({ path: path.join(__dirname, 'out', 'hive-offload-badges.png') });
     // the models mirror answers 404 for a repo it does not mirror, and the library then asks Hugging Face: expected, not a failure
     const missing = logB.filter(l => l.startsWith('404: '));
     const mirrorOnly = missing.every(l => l.includes('models.spawndev.com/'));

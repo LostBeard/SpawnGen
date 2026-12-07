@@ -21,7 +21,7 @@ public sealed class GpuPictureEncoder(IServiceProvider services) : IPictureEncod
         var accelerator = (await GpuHelpers.RuntimeAsync(services)).Accelerator;
         int w = images.Width, h = images.Height, ch = images.Channels;
         long pixels = (long)w * h;
-        var picture = (await images.ToDeviceAsync(accelerator)).SubView(index * pixels * ch, pixels * ch);
+        var picture = await images.ItemViewAsync(accelerator, index);   // one picture, also of a batch held in parts
         using var rgba = accelerator.Allocate1D<int>(pixels);
         ImageKernels.ToRgba8(accelerator, picture, ch, rgba.View);
         ArrayView1D<byte, Stride1D.Dense> bytes = rgba.View.BaseView.Cast<byte>();

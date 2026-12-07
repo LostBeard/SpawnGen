@@ -10,11 +10,15 @@ const fs = require('fs');
 const path = require('path');
 const OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
-const URL = process.env.STUDIO_URL || 'http://localhost:5300/';
+const BASE = process.env.STUDIO_URL || 'http://localhost:5300/';
+// NODETIMES=1: the page opens with ?nodetimes=1 and the last stage lines are printed for a failed variant (which stage a lost device hit)
+const URL = process.env.NODETIMES === '1' ? BASE + (BASE.includes('?') ? '&' : '?') + 'nodetimes=1' : BASE;
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
 const EXAMPLES = path.join(__dirname, '..', '..', 'src', 'SpawnGen.Studio', 'wwwroot', 'examples');
 const all = JSON.parse(fs.readFileSync(path.join(__dirname, 'example-variants.json'), 'utf8')).variants;
+// EXAMPLE + SET (JSON: node id -> input -> value): one ad-hoc variant instead of the file (to find where a setting starts to fail)
+if (process.env.SET) all.splice(0, all.length, { example: process.env.EXAMPLE, example_name: JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'SpawnGen.Studio', 'wwwroot', 'examples', 'index.json'), 'utf8')).find(e => e.file === process.env.EXAMPLE).name, name: 'ad hoc ' + process.env.SET, set: JSON.parse(process.env.SET) });
 const variants = all.filter(v => {
   const large = v.name.startsWith('large: ');
   if (process.env.LARGE === '0' && large) return false;
@@ -35,7 +39,10 @@ const variants = all.filter(v => {
     URL.createObjectURL = function (b) { if (b instanceof Blob) window.__resultBlobs.push(b); return orig.apply(this, arguments); };
   });
   let problems = [];
-  page.on('console', m => { if (m.type() === 'error') problems.push(m.text().slice(0, 300)); });
+  let trace = [];
+  // NODETIMES=1: every console line goes to out/variants-console.log too (a failure's whole stack)
+  if (process.env.NODETIMES === '1') { fs.writeFileSync(path.join(OUT, 'variants-console.log'), ''); page.on('console', m => fs.appendFileSync(path.join(OUT, 'variants-console.log'), new Date().toISOString().slice(11, 23) + ' ' + m.type() + ' ' + m.text() + String.fromCharCode(10))); }
+  page.on('console', m => { const t = m.text(); if (m.type() === 'error') problems.push(t.slice(0, 300)); if (/^\[(stage|gpu|models|nodetimes)\]|LTX-Video:/.test(t)) trace.push(new Date().toISOString().slice(11, 19) + ' ' + t.slice(0, 220)); });
   page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
   await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
   const adapter = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a ? `${a.info.vendor} ${a.info.description} ${a.info.backend || ''}` : 'none'; });
@@ -62,7 +69,7 @@ const variants = all.filter(v => {
   }, from);
   const results = [];
   for (const [n, v] of variants.entries()) {
-    problems = [];
+    problems = []; trace = [];
     // the Example from the menu: its pictures go into the input store as a visitor's do
     await page.click('button:has-text("Examples")'); await page.waitForSelector('.menu');
     await page.locator('.menu li', { hasText: v.example_name }).first().click(); await page.waitForTimeout(1500);
@@ -75,12 +82,13 @@ const variants = all.filter(v => {
     await page.waitForTimeout(1500);
     const before = await runs(), t0 = Date.now(), blobsBefore = await page.evaluate(() => window.__resultBlobs.length);
     await page.click('button:has-text("Queue")');
-    let outcome = 'timed out', detail = '';
+    let outcome = 'timed out', detail = '', lastStatus = '';
     while (Date.now() - t0 < MAX) {
       await page.waitForTimeout(2000);
       const toast = await read('.toast', 300);
       const status = await read('.status');
-      if (/fail|error|could not|not supported|needs|cannot|exceeds/i.test(toast) && !/Running/.test(status)) { outcome = 'ERROR'; detail = toast.slice(0, 300); break; }
+      if (status && status !== lastStatus) { trace.push(new Date().toISOString().slice(11, 19) + ' status: ' + status.slice(0, 200)); lastStatus = status; }
+      if (/fail|error|could not|not supported|needs|cannot|exceeds/i.test(toast) && !/Running/.test(status)) { outcome = 'ERROR'; detail = toast.slice(0, process.env.NODETIMES === '1' ? 3000 : 300); break; }
       if ((await runs()) > before && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
     }
     const secs = Math.round((Date.now() - t0) / 1000);
@@ -90,6 +98,7 @@ const variants = all.filter(v => {
     const shot = `variant-${n + 1}.png`;
     if (!ok) await page.screenshot({ path: path.join(OUT, shot) }).catch(() => {});
     results.push({ example: v.example_name, variant: v.name, outcome, secs, detail, errors: errs.slice(0, 4), shot: ok ? null : shot });
+    if (!ok) for (const l of trace.slice(-30)) console.log('    ' + l);
     console.log(`${ok ? 'PASS' : 'FAIL'} ${v.example_name} | ${v.name}: ${outcome} in ${secs} s${detail ? ' | ' + detail : ''}${errs.length ? ' | ' + errs.slice(0, 2).join(' || ') : ''}`);
     fs.writeFileSync(path.join(OUT, 'example-variants-result.json'), JSON.stringify({ url: URL, adapter, results }, null, 1));
     // each variant on its own: close the tabs it opened (2026-12-07: with every variant's tab kept open, the 51st prompt never finished,

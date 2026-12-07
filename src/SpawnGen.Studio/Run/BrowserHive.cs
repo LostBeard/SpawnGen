@@ -286,7 +286,7 @@ public sealed class BrowserHive : IAsyncDisposable
             // a browser cannot tell its GPU memory (SpawnDev.ILGPU's MemorySize on WebGPU is the 2 GB buffer limit): the user's setting, else 4 GB
             long budget = runtime.ModelMemoryBytes ?? runtime.DeviceMemoryBytes ?? 4L << 30;
             var peer = new SlicePeer((graph, options, observer, ct) => _engine.Queue.RunAsync(graph, options, observer, ct), Backend, runtime) { QueueAhead = () => _engine.Queue.Remaining };
-            var host = new SpawnGenSkillHost(peer, budget, () => Task.FromResult<IReadOnlyList<string>>([]), runtime);
+            var host = new SpawnGenSkillHost(peer, budget, _engine.CachedContentIdsAsync, runtime);
             Console.WriteLine($"[hive] joining the hive as {Backend}");
             // a newer registry (the owner paired another device) is kept for the next start
             _devicePub = membership.DeviceKey.PublicKey;

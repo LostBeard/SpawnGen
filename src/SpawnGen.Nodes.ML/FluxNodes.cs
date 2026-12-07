@@ -1,3 +1,5 @@
+using ILGPU;
+using ILGPU.Runtime;
 using SpawnDev.ILGPU.ML.Flux2;
 using SpawnGen.Engine.Nodes;
 using SpawnGen.Engine.Types;
@@ -44,20 +46,11 @@ public sealed class Flux2Klein
             return p;
         });
 
-        IReadOnlyList<Flux2ReferenceImage>? references = null;
-        if (referenceImages is not null)
-        {
-            if (referenceImages.Batch > Flux2Pipeline.MaxReferences) throw new ArgumentException($"At most {Flux2Pipeline.MaxReferences} reference pictures, got {referenceImages.Batch}.");
-            var list = new List<Flux2ReferenceImage>();
-            for (int b = 0; b < referenceImages.Batch; b++)
-            {
-                var packed = Rgba.Pack(referenceImages, b);
-                var bytes = new byte[packed.Length * 4];
-                Buffer.BlockCopy(packed, 0, bytes, 0, bytes.Length);
-                list.Add(new Flux2ReferenceImage(referenceImages.Width, referenceImages.Height, bytes));
-            }
-            references = list;
-        }
+        if (referenceImages is not null && referenceImages.Batch > Flux2Pipeline.MaxReferences)
+            throw new ArgumentException($"At most {Flux2Pipeline.MaxReferences} reference pictures, got {referenceImages.Batch}.");
+        var owned = new List<IDisposable>();
+        using var release = new DisposeAll(owned);
+        var references = await FluxPictures.ReferencesAsync(referenceImages, runtime.Accelerator, owned);
 
         var request = new Flux2Request
         {
@@ -66,6 +59,7 @@ public sealed class Flux2Klein
             Height = references is null ? height : 0,
             Steps = steps,
             References = references,
+            DeviceImage = true,
             Progress = (stage, step, total) =>
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -76,18 +70,8 @@ public sealed class Flux2Klein
         int done = 0;
         context.Progress(0, batchSize);
         var images = await pipeline.RunManyAsync(request, seeds, (_, _) => { context.Progress(++done, batchSize); return Task.CompletedTask; });
-
-        var first = images[0];
-        var result = new ImageBatch(images.Count, first.Height, first.Width, 3);
-        for (int f = 0; f < images.Count; f++)
-            for (int i = 0; i < first.Width * first.Height; i++)
-            {
-                int o = (f * first.Width * first.Height + i) * 3;
-                result.Data[o] = images[f].Rgba[i * 4] / 255f;
-                result.Data[o + 1] = images[f].Rgba[i * 4 + 1] / 255f;
-                result.Data[o + 2] = images[f].Rgba[i * 4 + 2] / 255f;
-            }
-        return result;
+        await runtime.Accelerator.SynchronizeAsync();   // the reference copies are disposed on return
+        return await FluxPictures.ImagesAsync(images, runtime.Accelerator);
     }
 }
 
@@ -127,20 +111,11 @@ public sealed class Flux3Klein
             return p;
         });
 
-        IReadOnlyList<Flux2ReferenceImage>? references = null;
-        if (referenceImages is not null)
-        {
-            if (referenceImages.Batch > SpawnDev.ILGPU.ML.Flux3.Flux3Pipeline.MaxReferences) throw new ArgumentException($"At most {SpawnDev.ILGPU.ML.Flux3.Flux3Pipeline.MaxReferences} reference pictures, got {referenceImages.Batch}.");
-            var list = new List<Flux2ReferenceImage>();
-            for (int b = 0; b < referenceImages.Batch; b++)
-            {
-                var packed = Rgba.Pack(referenceImages, b);
-                var bytes = new byte[packed.Length * 4];
-                Buffer.BlockCopy(packed, 0, bytes, 0, bytes.Length);
-                list.Add(new Flux2ReferenceImage(referenceImages.Width, referenceImages.Height, bytes));
-            }
-            references = list;
-        }
+        if (referenceImages is not null && referenceImages.Batch > SpawnDev.ILGPU.ML.Flux3.Flux3Pipeline.MaxReferences)
+            throw new ArgumentException($"At most {SpawnDev.ILGPU.ML.Flux3.Flux3Pipeline.MaxReferences} reference pictures, got {referenceImages.Batch}.");
+        var owned = new List<IDisposable>();
+        using var release = new DisposeAll(owned);
+        var references = await FluxPictures.ReferencesAsync(referenceImages, runtime.Accelerator, owned);
 
         var images = new List<Flux2Image>();
         context.Progress(0, batchSize);
@@ -151,7 +126,7 @@ public sealed class Flux3Klein
             images.Add(await pipeline.RunAsync(new SpawnDev.ILGPU.ML.Flux3.Flux3Request
             {
                 Caption = caption, Seed = (int)((seed + i) & 0x7fffffff), Width = references is null ? width : 0, Height = references is null ? height : 0,
-                Steps = steps, References = references,
+                Steps = steps, References = references, DeviceImage = true,
                 Progress = (stage, step, total) =>
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
@@ -161,16 +136,59 @@ public sealed class Flux3Klein
             context.Progress(i + 1, batchSize);
         }
 
-        var first = images[0];
-        var result = new ImageBatch(images.Count, first.Height, first.Width, 3);
-        for (int f = 0; f < images.Count; f++)
-            for (int p = 0; p < first.Width * first.Height; p++)
+        await runtime.Accelerator.SynchronizeAsync();   // the reference copies are disposed on return
+        return await FluxPictures.ImagesAsync(images, runtime.Accelerator);
+    }
+}
+
+/// <summary>
+/// FLUX.2 / FLUX 3 pictures on the device (ML 5.8.59; TJ 2026-12-07: no bulk data through the .NET heap): the references go in as device views
+/// (Flux2ReferenceImage.FromDevice: ComfyUI's IMAGE [H, W, 3] 0..1; an RGBA or grey picture made RGB in a kernel first), and the pictures come
+/// out as device buffers (DeviceImage), one buffer per picture as the parts of the IMAGE batch. Before, both went through 8-bit bytes and a
+/// .NET pixel loop.
+/// </summary>
+static class FluxPictures
+{
+    public static async Task<IReadOnlyList<Flux2ReferenceImage>?> ReferencesAsync(ImageBatch? pictures, ILGPU.Runtime.Accelerator accelerator, List<IDisposable> owned)
+    {
+        if (pictures is null) return null;
+        long pixels = (long)pictures.Width * pictures.Height;
+        var list = new List<Flux2ReferenceImage>();
+        foreach (var (_, items, view) in await pictures.DevicePartsAsync(accelerator))
+            for (int i = 0; i < items; i++)
             {
-                int o = (f * first.Width * first.Height + p) * 3;
-                result.Data[o] = images[f].Rgba[p * 4] / 255f;
-                result.Data[o + 1] = images[f].Rgba[p * 4 + 1] / 255f;
-                result.Data[o + 2] = images[f].Rgba[p * 4 + 2] / 255f;
+                var one = view.SubView(i * pixels * pictures.Channels, pixels * pictures.Channels);
+                if (pictures.Channels != 3)
+                {
+                    var rgb = accelerator.Allocate1D<float>(pixels * 3);
+                    owned.Add(rgb);
+                    ImageKernels.ToRgb(accelerator, one, pictures.Channels, rgb.View);
+                    one = rgb.View;
+                }
+                list.Add(Flux2ReferenceImage.FromDevice(one, pictures.Width, pictures.Height));
             }
-        return result;
+        return list;
+    }
+
+    /// <summary>
+    /// The pictures as one IMAGE batch: copied on the device into one buffer when the batch fits one (what most device nodes read), else each
+    /// picture's buffer taken over as one part.
+    /// </summary>
+    public static async Task<ImageBatch> ImagesAsync(IReadOnlyList<Flux2Image> images, ILGPU.Runtime.Accelerator accelerator)
+    {
+        try
+        {
+            var parts = images.Select(i => i.TakeDeviceImage() ?? throw new InvalidOperationException("The pipeline returned no device picture (DeviceImage was not set).")).ToList();
+            int h = images[0].Height, w = images[0].Width;
+            long item = (long)h * w * 3;
+            if (parts.Count == 1 || item * parts.Count * sizeof(float) > accelerator.MaxBufferLengthInBytes)
+                return ImageBatch.FromDeviceParts(h, w, 3, parts);
+            var one = accelerator.Allocate1D<float>(item * parts.Count);
+            for (int i = 0; i < parts.Count; i++) one.View.SubView(i * item, item).CopyFrom(parts[i].View.SubView(0, item));
+            await accelerator.SynchronizeAsync();   // the copies must finish before the parts are freed (WebGPU batches, Wasm queues)
+            foreach (var p in parts) p.Dispose();
+            return ImageBatch.FromDevice(parts.Count, h, w, 3, one);
+        }
+        finally { foreach (var i in images) i.Dispose(); }
     }
 }

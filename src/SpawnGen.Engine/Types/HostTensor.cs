@@ -101,6 +101,15 @@ public class HostTensor : IDisposable
         return await DevicePartsAsync(accelerator).ConfigureAwait(false);
     }
 
+    /// <summary>One item's values on the device (one picture of a batch, one frame of a clip), whether the tensor is in one buffer or in parts.</summary>
+    public async Task<ArrayView1D<float, Stride1D.Dense>> ItemViewAsync(Accelerator accelerator, int index)
+    {
+        if ((uint)index >= (uint)Shape[0]) throw new ArgumentOutOfRangeException(nameof(index), $"{this} has {Shape[0]} items.");
+        foreach (var (first, items, view) in await DevicePartsAsync(accelerator).ConfigureAwait(false))
+            if (index < first + items) return view.SubView((index - first) * ItemLength, ItemLength);
+        throw new InvalidOperationException($"{this}: item {index} is in no part.");
+    }
+
     void DisposeDevice()
     {
         _device?.Dispose();

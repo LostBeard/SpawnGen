@@ -495,6 +495,17 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     /// <summary>The browser's model source, shared by the runtime and the model manager (it can list and delete the cache without opening the GPU).</summary>
     HubModelSource Hub => _hub ??= new HubModelSource(_js, _http);
 
+    /// <summary>
+    /// The content ids ("sha256:...") of the model files fully downloaded in this browser's cache (ML 5.8.59: HubModelSource.ListCachedFilesAsync,
+    /// read from the cache alone), for the hive: a device advertises what it holds, so the router counts a download only where one is needed
+    /// (before, a browser said it held nothing and a fresh device looked as ready as one with the weights).
+    /// </summary>
+    public async Task<IReadOnlyList<string>> CachedContentIdsAsync()
+    {
+        try { return [.. (await Hub.ListCachedFilesAsync()).Select(f => f.ContentId).OfType<string>().Distinct()]; }
+        catch (Exception e) { Console.WriteLine("[hive] listing the cached models: " + e.Message); return []; }
+    }
+
     public async Task<SpawnGen.Runtime.ModelCacheInfo> GetModelCacheAsync()
     {
         try

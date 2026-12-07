@@ -57,6 +57,19 @@ Plan, in order:
   CUDA and the browser; (b) drive-example-variants.js: every Examples entry with each option of every combo once and one "large corner"
   (largest sizes and lengths the node offers), decoding every result, real GPU; part of the live check. A node's widget range is a promise:
   every value it offers runs.
+- **Status 2026-12-07 evening (branch big-clips: ILGPU 5.4.66-local.3, ML 5.8.59-local.1, Swarm 0.3.11-local.1, Hive 0.3.6-local.2;
+  merge to main when those are on nuget.org):**
+  - TJ's LTX settings run on CUDA (185 frames 1344x960, decode tiled by ML, 1048 s; frames looked at: clean); WebGPU run in progress.
+  - Main deployed + live-checked (hive1207, Pages run 47867537731): counts, badges, activity, whole model nodes, Load Image computed here.
+  - First two-machine run (Seven's RTX 4070 + NV1080, live Space): pairing, counts, SD-Turbo sent to the 4070 and back, badges right.
+    Follow-ups done on big-clips: the serving device reports what it serves (spawngen.served), a slice waiting in a queue tells the
+    requester, join shows "Connecting... N s" + Cancel, a failed join keeps the form, device speed factor (GEMM), reasons with the
+    router's estimates, device memory from where it is known (not WebGPU's buffer limit). Open: Seven's ReadySeconds (download/load
+    term) in the router; the browser host advertises no cached models (asked Tuvok for HubModelSource.ListCachedFilesAsync).
+  - Variants: 50/50 SD-Turbo sampler/scheduler variants pass; a page that ran 50 prompts with 50+ tabs open hung on the 51st (alone it
+    runs in 31 s): reproduce with KEEP_TABS=1 and fix. The rest of the variants (speech, FLUX, LTX, large) still to run.
+  - Asked: Tuvok (FLUX.2 Rgba out / references in / LtxPreview.X0 through the heap; size audit of the other pipelines), Geordi (offline:
+    Codecs video encode from parts and a device / JS file out).
 - S4 status: ExampleVariantsTests + drive-example-variants.js (120 variants; every result must decode and not be one flat colour). First
   run on the RTX 2060 against a local publish of big-clips: see _TestStats.
 - S5 measuring: PromptExecutor.ReportHostTensors / ?heap=1 / drive-site-examples HEAP=1 list each node that brings tensors into the heap.

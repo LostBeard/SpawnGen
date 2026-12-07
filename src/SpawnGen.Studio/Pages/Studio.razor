@@ -556,12 +556,14 @@
                             </ul>
                         }
                     }
-                    else if (_joinResult is not null && !BrowserHive.WasRemoved)
-                    {
-                        <p class="hive-join-result">@_joinResult</p>
-                    }
                     else if (!(_hiveServer?.Owner ?? false))
                     {
+                        @* a join that did not happen (cancelled, an expired invite, codes that differ) says why above the form, which stays to try again
+                           (2026-12-07: the message replaced the form, so Create and Join were gone) *@
+                        @if (_joinResult is not null && !BrowserHive.WasRemoved)
+                        {
+                            <p class="hive-join-result">@_joinResult</p>
+                        }
                         @if (BrowserHive.WasRemoved)
                         {
                             <p class="hive-removed"><b>This device was removed from the hive</b> by its owner. It no longer shares work; join again with a new

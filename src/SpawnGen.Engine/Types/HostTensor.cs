@@ -17,6 +17,9 @@ public class HostTensor : IDisposable
 {
     float[]? _data;
     MemoryBuffer1D<float, Stride1D.Dense>? _device;
+    // a tensor too big for one device buffer: consecutive buffers of whole items (axis 0), in order (then _device is null)
+    MemoryBuffer1D<float, Stride1D.Dense>[]? _parts;
+    int[]? _partItems;
     Task? _toHost;
     bool _disposed;
 
@@ -37,6 +40,73 @@ public class HostTensor : IDisposable
         if (device.Length < Length)
             throw new ArgumentException($"The device buffer holds {device.Length} values; shape [{string.Join(",", shape)}] needs {Length}.", nameof(device));
         _device = device;
+    }
+
+    /// <summary>
+    /// A tensor whose values are in several device buffers (owned from now on), each holding whole items along the first axis (a video's frames),
+    /// in order: a clip larger than the device's largest single buffer (TJ, 2026-12-07: LTX-Video at 1344x960 x 185 frames is 2.86 GB of frames,
+    /// past WebGPU's 2 GB). <paramref name="itemsPerPart"/> gives each buffer's item count.
+    /// </summary>
+    protected HostTensor(int[] shape, IReadOnlyList<MemoryBuffer1D<float, Stride1D.Dense>> parts, IReadOnlyList<int> itemsPerPart)
+    {
+        Shape = shape;
+        Length = CheckedLength(shape);
+        if (parts.Count == 0 || parts.Count != itemsPerPart.Count) throw new ArgumentException("Give one item count per part, and at least one part.", nameof(itemsPerPart));
+        if (itemsPerPart.Sum() != shape[0]) throw new ArgumentException($"The parts hold {itemsPerPart.Sum()} items; shape [{string.Join(",", shape)}] has {shape[0]}.", nameof(itemsPerPart));
+        long item = ItemLength;
+        for (int i = 0; i < parts.Count; i++)
+            if (parts[i].Length < item * itemsPerPart[i])
+                throw new ArgumentException($"Part {i} holds {parts[i].Length} values; its {itemsPerPart[i]} item(s) need {item * itemsPerPart[i]}.", nameof(parts));
+        if (parts.Count == 1) _device = parts[0];
+        else { _parts = [.. parts]; _partItems = [.. itemsPerPart]; }
+    }
+
+    /// <summary>The values of one item (one picture of a batch, one frame of a clip).</summary>
+    public long ItemLength => Shape[0] == 0 ? 0 : Length / Shape[0];
+
+    /// <summary>Whether the device values are split over several buffers (see <see cref="DevicePartsAsync"/>); <see cref="View"/> then throws.</summary>
+    public bool IsSplit => _parts is not null;
+
+    /// <summary>
+    /// The device values as consecutive whole-item views (first item, item count, view), for a node that works item by item: one view for a tensor
+    /// in one buffer, one per buffer for a split one. A host tensor is uploaded first, split by the device's largest single buffer when it must be.
+    /// </summary>
+    public async Task<IReadOnlyList<(int FirstItem, int Items, ArrayView1D<float, Stride1D.Dense> View)>> DevicePartsAsync(Accelerator accelerator)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_parts is { } parts && parts[0].Accelerator == accelerator)
+        {
+            var list = new List<(int, int, ArrayView1D<float, Stride1D.Dense>)>();
+            int first = 0;
+            for (int i = 0; i < parts.Length; i++) { list.Add((first, _partItems![i], parts[i].View.SubView(0, ItemLength * _partItems[i]))); first += _partItems[i]; }
+            return list;
+        }
+        if (_device is { } d && d.Accelerator == accelerator) return [(0, Shape[0], View)];
+        if (_data is null) await ToHostAsync().ConfigureAwait(false);
+        long limit = accelerator.MaxBufferLengthInBytes / sizeof(float);
+        if (Length <= limit) return [(0, Shape[0], await ToDeviceAsync(accelerator).ConfigureAwait(false))];
+        // too big for one buffer: upload in whole-item parts
+        int perPart = (int)Math.Max(1, limit / Math.Max(1, ItemLength));
+        var uploaded = new List<MemoryBuffer1D<float, Stride1D.Dense>>();
+        var items = new List<int>();
+        for (int first = 0; first < Shape[0]; first += perPart)
+        {
+            int n = Math.Min(perPart, Shape[0] - first);
+            var buffer = accelerator.Allocate1D<float>(ItemLength * n);
+            buffer.View.BaseView.CopyFromCPU(new ReadOnlySpan<float>(_data!, (int)(first * ItemLength), (int)(n * ItemLength)));
+            uploaded.Add(buffer); items.Add(n);
+        }
+        DisposeDevice();
+        _parts = [.. uploaded]; _partItems = [.. items];
+        return await DevicePartsAsync(accelerator).ConfigureAwait(false);
+    }
+
+    void DisposeDevice()
+    {
+        _device?.Dispose();
+        _device = null;
+        if (_parts is { } parts) foreach (var p in parts) p.Dispose();
+        _parts = null; _partItems = null;
     }
 
     static int CheckedLength(int[] shape)
@@ -64,14 +134,23 @@ public class HostTensor : IDisposable
     public bool OnHost => _data is not null;
 
     /// <summary>Whether the values are on an accelerator.</summary>
-    public bool OnDevice => _device is not null;
+    public bool OnDevice => _device is not null || _parts is not null;
 
     /// <summary>The accelerator holding the values, or null.</summary>
-    public Accelerator? DeviceAccelerator => _device?.Accelerator;
+    public Accelerator? DeviceAccelerator => _device?.Accelerator ?? _parts?[0].Accelerator;
 
-    /// <summary>The values on the device (exactly <see cref="Length"/> long); throws when the tensor is not on a device (see <see cref="ToDeviceAsync"/>).</summary>
+    /// <summary>
+    /// The values on the device (exactly <see cref="Length"/> long); throws when the tensor is not on a device (see <see cref="ToDeviceAsync"/>), or when
+    /// it is split over several buffers (a node that takes such a tensor works on <see cref="DevicePartsAsync"/>).
+    /// </summary>
     public ArrayView1D<float, Stride1D.Dense> View =>
-        _device is { } d ? d.View.SubView(0, Length) : throw new InvalidOperationException($"{this} is not on a device: await ToDeviceAsync(accelerator) first.");
+        _device is { } d ? d.View.SubView(0, Length)
+        : _parts is { } parts ? throw SplitError(parts.Length)
+        : throw new InvalidOperationException($"{this} is not on a device: await ToDeviceAsync(accelerator) first.");
+
+    InvalidOperationException SplitError(int count) => new(
+        $"{this} is {(long)Length * sizeof(float) / (1 << 20)} MB, more than the GPU's largest single buffer, so it is held in {count} parts of whole frames. "
+        + "This node reads it as one buffer and cannot take it yet (a node that takes such a clip works part by part).");
 
     /// <summary>Brings the values to the host (one copy; the device buffer stays). Does nothing when they are there already.</summary>
     public Task ToHostAsync()
@@ -83,6 +162,20 @@ public class HostTensor : IDisposable
 
     async Task CopyDownAsync()
     {
+        if (_parts is { } parts)
+        {
+            var data = new float[Length];
+            long offset = 0;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                long n = ItemLength * _partItems![i];
+                var piece = await parts[i].View.SubView(0, n).CopyToHostAsync().ConfigureAwait(false);
+                Array.Copy(piece, 0, data, offset, n);
+                offset += n;
+            }
+            _data = data;
+            return;
+        }
         var device = _device ?? throw new InvalidOperationException($"{this} has no values.");
         _data = await device.View.SubView(0, Length).CopyToHostAsync().ConfigureAwait(false);
     }
@@ -95,10 +188,11 @@ public class HostTensor : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_device is { } d && d.Accelerator == accelerator) return View;
+        if (_parts is { } parts && parts[0].Accelerator == accelerator) throw SplitError(parts.Length);
         if (_data is null) await ToHostAsync().ConfigureAwait(false);
-        var old = _device;
-        _device = accelerator.Allocate1D(_data!);
-        old?.Dispose();
+        var fresh = accelerator.Allocate1D(_data!);   // past the largest single buffer this throws (SpawnDev.ILGPU's BufferTooLargeException)
+        DisposeDevice();
+        _device = fresh;
         return View;
     }
 
@@ -111,9 +205,8 @@ public class HostTensor : IDisposable
     /// <summary>Frees the device buffer. The host values, when there are any, stay readable; a device-only tensor is gone.</summary>
     public void Dispose()
     {
-        if (_device is null) return;
-        _device.Dispose();
-        _device = null;
+        if (_device is null && _parts is null) return;
+        DisposeDevice();
         if (_data is null) _disposed = true;
         GC.SuppressFinalize(this);
     }
@@ -132,9 +225,23 @@ public sealed class ImageBatch : HostTensor
     ImageBatch(int batch, int height, int width, int channels, MemoryBuffer1D<float, Stride1D.Dense> device)
         : base([batch, height, width, channels], device) { }
 
+    ImageBatch(int batch, int height, int width, int channels, IReadOnlyList<MemoryBuffer1D<float, Stride1D.Dense>> parts, IReadOnlyList<int> items)
+        : base([batch, height, width, channels], parts, items) { }
+
     /// <summary>Pictures whose values are in <paramref name="device"/> (NHWC, 0..1; owned from now on).</summary>
     public static ImageBatch FromDevice(int batch, int height, int width, int channels, MemoryBuffer1D<float, Stride1D.Dense> device) =>
         new(batch, height, width, channels, device);
+
+    /// <summary>
+    /// Pictures (a clip's frames) in consecutive device buffers of whole pictures (owned from now on), as a library returns a clip larger than one
+    /// buffer (SpawnDev.ILGPU.ML's DeviceFrameParts); each buffer's picture count is its length / (height x width x channels).
+    /// </summary>
+    public static ImageBatch FromDeviceParts(int height, int width, int channels, IReadOnlyList<MemoryBuffer1D<float, Stride1D.Dense>> parts)
+    {
+        long item = (long)height * width * channels;
+        var items = parts.Select(p => (int)(p.Length / item)).ToList();
+        return new(items.Sum(), height, width, channels, parts, items);
+    }
 
     public int Batch => Shape[0];
     public int Height => Shape[1];

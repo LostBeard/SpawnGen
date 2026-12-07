@@ -90,12 +90,51 @@ public class SaveAnimatedWebpTests
         return list;
     }
 
-    static async Task Check(Accelerator accelerator, string name, int count, bool lossless)
+    /// <summary>
+    /// TJ (2026-12-07): a clip larger than one GPU buffer comes in parts of whole frames (LTX-Video at 1344x960 x 185 frames is 2.86 GB). The same
+    /// three frames held as two parts (1 + 2 frames) give Pillow's file byte for byte (lossy) or its frame decisions and pictures (lossless); the
+    /// split tensor refuses to be read as one buffer, and comes to the host whole.
+    /// </summary>
+    [TestCase("anim_lossy", false)]
+    [TestCase("anim_lossless", true)]
+    public async Task A_clip_held_in_parts_saves_the_same_file(string name, bool lossless)
+    {
+        using var ilgpu = ILGPU.Context.Create(b => b.CPU());
+        using var accelerator = ilgpu.CreateCPUAccelerator(0);
+        await Check(accelerator, name, 3, lossless, split: true);
+    }
+
+    static ImageBatch Split(Accelerator accelerator, ImageBatch whole, params int[] items)
+    {
+        long item = (long)whole.Height * whole.Width * whole.Channels;
+        var parts = new List<MemoryBuffer1D<float, Stride1D.Dense>>();
+        int first = 0;
+        foreach (var n in items)
+        {
+            parts.Add(accelerator.Allocate1D(whole.Data.AsSpan((int)(first * item), (int)(n * item)).ToArray()));
+            first += n;
+        }
+        return ImageBatch.FromDeviceParts(whole.Height, whole.Width, whole.Channels, parts);
+    }
+
+    static async Task Check(Accelerator accelerator, string name, int count, bool lossless, bool split = false)
     {
         using var runtime = new MlRuntime(new FolderModelSource(Path.GetTempPath()), accelerator);
         var store = new MemoryResultStore();
         var services = new Services(store, runtime);
         var images = Frames(count);
+        if (split)
+        {
+            var whole = images;
+            images = Split(accelerator, whole, 1, 2);
+            Assert.That(images.IsSplit && images.Batch == 3 && !images.OnHost, Is.True, "three frames in two device parts, nothing on the host");
+            Assert.That(() => images.View, Throws.InvalidOperationException.With.Message.Contains("2 parts"), "a split clip is not one buffer");
+            var parts = await images.DevicePartsAsync(accelerator);
+            Assert.That(parts.Select(p => (p.FirstItem, p.Items)), Is.EqualTo(new[] { (0, 1), (1, 2) }));
+            using var copy = Split(accelerator, whole, 2, 1);
+            await copy.ToHostAsync();
+            Assert.That(copy.Data, Is.EqualTo(whole.Data), "a split clip comes to the host whole, in order");
+        }
         var (passed, ui) = await new SaveAnimatedWEBP().ExecuteAsync(images, Context(services), services, "anim", 6.0, lossless, 80, "default");
         Assert.That(passed, Is.SameAs(images));
         var file = (ResultFile)((object[])ui["images"]!)[0];

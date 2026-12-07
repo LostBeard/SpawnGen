@@ -13,6 +13,12 @@ namespace SpawnGen.Nodes.ML;
 [Node(Category = "image", DisplayName = "Save Animated WEBP", IsOutput = true), DeviceTensors]
 public sealed class SaveAnimatedWEBP
 {
+    /// <summary>Disposes the per-part RGBA buffers when the encode is done (after the consumer has the file).</summary>
+    sealed class Releaser(List<MemoryBuffer1D<int, Stride1D.Dense>> buffers) : IDisposable
+    {
+        public void Dispose() { foreach (var b in buffers) b.Dispose(); }
+    }
+
     public static string[] Methods() => ["default", "fastest", "slowest"];
 
     /// <summary>
@@ -63,10 +69,19 @@ public sealed class SaveAnimatedWEBP
         exif ??= ExifWriter.ComfyMetadata(new Dictionary<string, string>());
         int w = images.Width, h = images.Height, n = images.Batch, duration = (int)(1000.0 / fps), m = method;
         long pixels = (long)w * h;
-        using var rgba = accelerator.Allocate1D<int>(pixels * n);
-        ImageKernels.ToRgba8(accelerator, await images.ToDeviceAsync(accelerator), images.Channels, rgba.View);
-        ArrayView1D<byte, Stride1D.Dense> bytes = rgba.View.BaseView.Cast<byte>();
-        var frames = Enumerable.Range(0, n).Select(i => bytes.SubView(i * pixels * 4, pixels * 4)).ToList();
+        // one RGBA8 buffer per part of the clip (a clip larger than one GPU buffer comes in parts of whole frames); the encoder takes a list
+        // of frame views, wherever they live
+        var rgbaParts = new List<MemoryBuffer1D<int, Stride1D.Dense>>();
+        using var release = new Releaser(rgbaParts);
+        var frames = new List<ArrayView1D<byte, Stride1D.Dense>>(n);
+        foreach (var (_, items, view) in await images.DevicePartsAsync(accelerator))
+        {
+            var rgba = accelerator.Allocate1D<int>(pixels * items);
+            rgbaParts.Add(rgba);
+            ImageKernels.ToRgba8(accelerator, view, images.Channels, rgba.View);
+            ArrayView1D<byte, Stride1D.Dense> bytes = rgba.View.BaseView.Cast<byte>();
+            for (int i = 0; i < items; i++) frames.Add(bytes.SubView(i * pixels * 4, pixels * 4));
+        }
         int[] durations = [.. Enumerable.Repeat(duration, n)];
         if (lossless)
         {

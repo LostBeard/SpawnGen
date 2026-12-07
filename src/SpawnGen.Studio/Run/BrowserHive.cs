@@ -242,7 +242,7 @@ public sealed class BrowserHive : IAsyncDisposable
     /// Joins the hive the invite (hex, as the owner shows it) is for: shows the 6-digit code to compare with the owner device, then keeps the
     /// membership and starts serving. Only the leader tab joins. Returns null on success, else why not.
     /// </summary>
-    public async Task<string?> JoinAsync(string inviteHex, string label, Action<string> showCode)
+    public async Task<string?> JoinAsync(string inviteHex, string label, Action<string> showCode, CancellationToken cancellationToken = default)
     {
         if (!_leadership.IsLeader) return "Another tab of SpawnGen holds this browser's hive membership; join there.";
         if (_member is not null) return "This browser is already in a hive.";
@@ -253,7 +253,7 @@ public sealed class BrowserHive : IAsyncDisposable
         var key = await SwarmKey.LoadOrCreateAsync(crypto, DeviceKeyName);
         WasRemoved = false;
         Console.WriteLine("[hive] pairing with the owner device");
-        var (result, membership) = await HivePairing.JoinAsync(crypto, key, invite, label, showCode);
+        var (result, membership) = await HivePairing.JoinAsync(crypto, key, invite, label, showCode, cancellationToken);
         Console.WriteLine($"[hive] pairing: {result.Outcome}");
         if (membership is null) return $"Not joined: {result.Outcome} ({result.Detail})";
         Keep(membership.RootPublicKey, membership.HiveId, membership.Registry, membership.TrackerUrl);

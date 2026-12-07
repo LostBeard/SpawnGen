@@ -586,6 +586,18 @@
                         {
                             <p class="hive-join-code">Check that the owner device shows <b>@_joinCode</b>, and confirm it there.</p>
                         }
+                        else if (_joining && _joinStarted is { } started)
+                        {
+                            @* 2026-12-07: a join across two machines waited minutes with nothing on screen *@
+                            var waited = (int)(DateTime.UtcNow - started).TotalSeconds;
+                            <p class="hive-join-waiting">Connecting to the owner device... @waited s</p>
+                            @if (waited >= 45)
+                            {
+                                <p class="hive-join-slow">Still connecting. Check that the owner device still shows this invite (Hive, "Add a device") and that
+                                    both devices are online. When a direct connection cannot be made, the hub's relay is tried, which can take a while.</p>
+                            }
+                            <button class="hive-join-cancel" @onclick="() => _joinStop?.Cancel()">Cancel</button>
+                        }
                     }
                 }
             </div>
@@ -2726,17 +2738,27 @@
     /// <summary>"Join": this browser (the leader tab) pairs into the hive the invite is for, then serves its slices on this page's GPU.</summary>
     async Task JoinHiveAsync()
     {
-        _joining = true; _joinCode = null; _joinResult = null;
+        _joining = true; _joinCode = null; _joinResult = null; _joinStarted = DateTime.UtcNow;
+        using var stop = _joinStop = new CancellationTokenSource();
         StateHasChanged();
+        // the waiting line counts up while nothing has come back from the owner device
+        _ = Task.Run(async () =>
+        {
+            while (_joining && _joinCode is null && !stop.IsCancellationRequested) { await Task.Delay(1000); await InvokeAsync(StateHasChanged); }
+        });
         try
         {
             var why = await BrowserHive.JoinAsync(_joinInvite, string.IsNullOrWhiteSpace(_joinLabel) ? "browser" : _joinLabel.Trim(),
-                code => { _joinCode = code; _ = InvokeAsync(StateHasChanged); });
+                code => { _joinCode = code; _ = InvokeAsync(StateHasChanged); }, stop.Token);
             _joinResult = why ?? "Joined: this browser now serves your hive.";
         }
+        catch (OperationCanceledException) { _joinResult = "Not joined: cancelled."; }
         catch (Exception e) { _joinResult = "Not joined: " + e.Message; }
-        finally { _joining = false; StateHasChanged(); }
+        finally { _joining = false; _joinStarted = null; _joinStop = null; StateHasChanged(); }
     }
+
+    DateTime? _joinStarted;
+    CancellationTokenSource? _joinStop;
     /// <summary>The Hive panel's activity list: where the last prompts' nodes ran and why (the canvas shows the same as badges).</summary>
     RenderFragment HiveActivity => __builder =>
     {

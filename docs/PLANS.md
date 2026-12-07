@@ -7,6 +7,51 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
+## NOW (2026-12-07, TJ's two reports; NV1080 now has an RTX 2060 12 GB in place of the RX 590)
+
+**Report 1, the hive does nothing visible.** TJ, on the HF Space with two devices: nothing used the hive that he could see, and one device
+said "connected to 0 device(s)" while the other said 1. He expects to see what the hive is doing: each node labelled with the device it
+will run / is running on, and progress. Facts found 2026-12-07:
+- The offload plan is only printed (`HiveOffload.PlanForQueueAsync`: `Console.WriteLine("[hive] {id} goes to ...")`); the Studio shows
+  nothing of it. Remote progress already crosses the wire (`SliceWire.ProgressType`, `SlicePeer` sends it) but is not shown as remote.
+- Only samplers are candidates (`HiveOffload.Candidates`). One-node models (LTX-Video, Wan 2.2, FLUX.2 Klein, TRELLIS.2, Kokoro, ...)
+  never leave the device, and those are most of the Examples. Sending such a node WHOLE is not "splitting" it: it is a slice of one node.
+- The session count asymmetry is not reproduced yet.
+Plan, in order:
+- H1. Reproduce the 0-vs-1 count with two real-GPU Chrome profiles against the live Space and hub.spawndev.com; find whose code (SpawnGen's
+  panel or Swarm's session table); Swarm/Hive fixes go to Seven with the repro.
+- H2. Make the plan visible: before a prompt runs, each node gets a badge "here" / "<device label>" (and why: "no other device holds this
+  model", "X finishes first: ~12 s vs ~40 s here"); while it runs, the remote node shows the remote progress and the device; the Hive panel
+  gets an activity list (last plans, transfers, failovers). A workflow with nothing the hive can take says so in the panel.
+- H3. One-node model nodes become candidates as whole-node slices (their model files are known by content id like samplers' are).
+- H4. Drives: a two-profile drive that asserts the badges, the remote progress and the session counts on both devices (live Space too).
+
+**Report 2, settings other than the defaults break.** TJ queued Examples' "Text to video (LTX-Video 2B)" at 1024x768, 185 frames,
+upscale on, bf16 in the browser: 55 WebGPU errors, "Buffer size (7679508480) exceeds the max buffer size limit (2147483648)". He: options
+that break when changed are pointless; library features go in the libraries; the test harness clearly does not test non-defaults.
+Facts found 2026-12-07 (the screenshot is in the repo root, untracked):
+- upscale makes the second pass 1344x960 (first pass 672x480). SpawnDev.ILGPU.ML `LtxVae.DecodeToDeviceAsync` decodes the whole clip in
+  one pass: the stage-3 upsampler conv output is 93 x 128 x 168 x 1024 floats = 7.68 GB, and each 128-channel activation at
+  185 x 240 x 336 = 7.64 GB. WebGPU's single-buffer limit here is 2 GB; OpenCL's single allocation is limited too; CUDA on 12 GB cannot
+  hold three of them either. Wan 2.2 has a tiled decode, but as an OPT-IN toggle ("leave it off unless the decode runs out of memory").
+- Even decoded in tiles, the clip itself (185 x 960 x 1344 x 3 floats = 2.86 GB) does not fit one WebGPU buffer, and SpawnGen's IMAGE
+  (`HostTensor`) holds one device buffer. So a long or large video cannot be an IMAGE on the GPU in the browser today.
+- `Allocate1D` past the limit does not throw: the errors surface later as dispatch validation errors (55 of them).
+Plan, in order:
+- S1 (Tuvok, ML): every pipeline plans its working set from the device's real limits (largest single buffer, free memory) and tiles
+  automatically (LTX VAE: temporal + spatial tiles with overlap blending, diffusers' Apache-2.0 approach); Wan's tiled decode becomes
+  automatic the same way; frames out in pieces that each fit one buffer. The LTX upscaler round trip through the host (AdaIN on host
+  doubles) goes on the device (rule 4).
+- S2 (Data, ILGPU): one uniform "largest single buffer" limit on every accelerator (WebGPU maxBufferSize / maxStorageBufferBindingSize,
+  OpenCL CL_DEVICE_MAX_MEM_ALLOC_SIZE, CUDA, WebGL, Wasm), and an allocation over it throws at once with the sizes, instead of a buffer
+  that fails later.
+- S3 (me): IMAGE / LATENT / MASK may span several device buffers split along the batch (frame) axis, each within that limit; device-aware
+  nodes work per piece; one buffer when it fits (desktop CUDA: unchanged).
+- S4 (me): non-default settings are tested. (a) a GPU test per model node at large settings (LTX 1024x768x185 upscale bf16 is the first),
+  CUDA and the browser; (b) drive-example-variants.js: every Examples entry with each option of every combo once and one "large corner"
+  (largest sizes and lengths the node offers), decoding every result, real GPU; part of the live check. A node's widget range is a promise:
+  every value it offers runs.
+
 ## START HERE (state at 2026-12-02, Lore; the sessions of 2026-11-29 to 12-02 wound down here)
 
 **Live:** main 6bd417d on GitHub Pages and the HF Space, live-checked clean (Pages 17 / 17 examples, Space 5 / 5, 24 / 24 drives). Suite

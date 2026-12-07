@@ -51,6 +51,18 @@ Plan, in order:
   CUDA and the browser; (b) drive-example-variants.js: every Examples entry with each option of every combo once and one "large corner"
   (largest sizes and lengths the node offers), decoding every result, real GPU; part of the live check. A node's widget range is a promise:
   every value it offers runs.
+- S5 (me; TJ 2026-12-07: "that data should not be entering the .NET heap in the browser"): it still does. Only 6 of 366 node types are
+  [DeviceTensors] (Save Image, Preview Image, Save Animated WEBP, VAE Decode, the two Depth Anything 3 nodes); for every other node taking
+  IMAGE / MASK / LATENT the executor's ToHostAsync copies the values into a managed float[] (the WASM heap in the browser). That is step (f)
+  of "Tensors stay on the GPU" below, never finished. Fix: convert the nodes to device work, ordered by bytes moved on the Examples and
+  templates (the video path first: Create Video, Save Video / WEBM, Save Animated PNG, image ops on frames), and in the browser the
+  executor must not fall back to a .NET copy at all (a node not yet converted gets a clear error, not a heap copy). A test asserts that an
+  Examples prompt in the browser moves no tensor into .NET.
+- Status 2026-12-07: Data's SpawnDev.ILGPU 5.4.66-local.1 has Accelerator.MaxBufferLengthInBytes + BufferTooLargeException (local feed).
+  Tuvok has LTX exact halo tiling + DeviceFrameParts + device upscaler in code (ML -local pending GPU tests). Branch big-clips: HostTensor
+  held in parts of whole frames (DevicePartsAsync; View / ToDeviceAsync refuse a split tensor with a clear message). Clips past the card's
+  total memory (LTX at its widget maximums, upscaled: about 23 GB of frames) need frames streamed out of the GPU to their consumer: next
+  after S3 / S5.
 
 ## START HERE (state at 2026-12-02, Lore; the sessions of 2026-11-29 to 12-02 wound down here)
 

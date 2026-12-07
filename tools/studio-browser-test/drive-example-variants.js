@@ -76,11 +76,13 @@ const variants = all.filter(v => {
     // then the varied prompt over it
     const prompt = JSON.parse(fs.readFileSync(path.join(EXAMPLES, v.example), 'utf8'));
     for (const [id, inputs] of Object.entries(v.set)) Object.assign(prompt[id].inputs, inputs);
-    const file = path.join(OUT, 'variant-prompt.json');
+    // a new file name each time: a file input given the same file again may fire no change, and the page then queues what it had (2026-12-07)
+    const file = path.join(OUT, 'variant-prompt-' + (n + 1) + '.json');
     fs.writeFileSync(file, JSON.stringify(prompt));
     await page.setInputFiles('input[accept=".json,.png"]', file);
     await page.waitForTimeout(1500);
     const before = await runs(), t0 = Date.now(), blobsBefore = await page.evaluate(() => window.__resultBlobs.length);
+    if (process.env.SHOT_BEFORE === '1') await page.screenshot({ path: path.join(OUT, 'variant-before-' + (n + 1) + '.png') });
     await page.click('button:has-text("Queue")');
     let outcome = 'timed out', detail = '', lastStatus = '';
     while (Date.now() - t0 < MAX) {
@@ -96,7 +98,8 @@ const variants = all.filter(v => {
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }
     // a flat picture that is ComfyUI's own result is not a failure (each entry says where that is recorded)
-    const FLAT_IS_COMFYUI = { 'KSampler.scheduler = "ddim_uniform"': 'one ddim_uniform step starts at the lowest noise level, as in ComfyUI (SamplingSetupTests)' };
+    const FLAT_IS_COMFYUI = { 'KSampler.scheduler = "ddim_uniform"': 'one ddim_uniform step starts at the lowest noise level, as in ComfyUI (SamplingSetupTests)',
+      'KSampler.scheduler = "kl_optimal"': 'one kl_optimal step divides by zero (NaN, a black picture), as ComfyUI does (Schedulers.KlOptimal, measured)' };
     if (FLAT_IS_COMFYUI[v.name] && v.example.includes('sd-turbo')) problems = problems.filter(p => !/one flat colour/.test(p));
     const errs = problems.filter(p => !/powerPreference|status of 404/.test(p));
     const ok = outcome === 'ran' && errs.length === 0;
@@ -113,6 +116,7 @@ const variants = all.filter(v => {
   }
   const failed = results.filter(r => !(r.outcome === 'ran' && r.errors.length === 0));
   console.log(`${results.length - failed.length} of ${results.length} variants ran clean${failed.length ? '; FAILED: ' + failed.map(f => f.variant).join(' | ') : ''}`);
+  for (const f of fs.readdirSync(OUT).filter(f => /^variant-prompt-\d+\.json$/.test(f))) fs.rmSync(path.join(OUT, f), { force: true });
   await context.close();
   process.exit(failed.length ? 1 : 0);
 })().catch(e => { console.error('SCRIPT ERROR', e); process.exit(2); });

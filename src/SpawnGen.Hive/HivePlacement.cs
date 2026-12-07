@@ -41,6 +41,8 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
         _runtime = runtime;
         peer.QueueChanged += () => Changed?.Invoke();
         peer.SliceRan += (skill, keys, files) => { if (skill is not null && keys.Count > 0 && files is not null) _skillRuns[skill] = (keys, files); Changed?.Invoke(); };
+        // the device's speed for first placements, measured once; the next advert carries it
+        if (runtime is not null) _ = DeviceSpeed.FactorAsync(runtime.Accelerator).ContinueWith(_ => Changed?.Invoke(), TaskScheduler.Default);
     }
 
     /// <summary>
@@ -87,7 +89,8 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
         var cached = await _cached().ConfigureAwait(false);
         _lastCached = cached;
         IReadOnlyList<HiveResidentModel> resident = _runtime is null ? [.. _resident.Values] : MeasuredResident();
-        return new(_peer.Backend, BudgetBytes, resident, cached, _peer.InFlight, _peer.MeasuredSeconds, 1.0, true, []);
+        double speed = _runtime is null ? 1.0 : await DeviceSpeed.FactorAsync(_runtime.Accelerator).ConfigureAwait(false);
+        return new(_peer.Backend, BudgetBytes, resident, cached, _peer.InFlight, _peer.MeasuredSeconds, speed, true, []);
     }
 
     /// <summary>
@@ -249,7 +252,13 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
         new(member.Node, member.ClientFor, registry, runtime.ModelSource,
             new PromptExecutor(registry, services) { ReacquireModels = () => runtime.KeepsModelsByBudget }, backend: null,
             key => peer.MeasuredSeconds.TryGetValue(key, out var s) ? s : null)
-        { DeviceLabel = member.LabelOf };
+        { DeviceLabel = member.LabelOf, SelfSpeedFactor = () => DeviceSpeed.Known(runtime.Accelerator) ?? 1.0 };
+
+    /// <summary>
+    /// This device's speed factor (<see cref="DeviceSpeed"/>): the hive takes expected seconds in REFERENCE-device seconds (Seven, 2026-12-07), so
+    /// this device's own measured time is multiplied by it before it is passed on. Null: 1.0.
+    /// </summary>
+    public Func<double>? SelfSpeedFactor { get; init; }
 
     /// <summary>A device's label for the UI from its id (hex public key), or null when the registry does not name it.</summary>
     public Func<string, string?>? DeviceLabel { get; init; }
@@ -441,7 +450,8 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
             }
             var skill = SliceSkills.Of(models, backend);
             double? measured = expectedSeconds?.Invoke(skill.Key);
-            double seconds = measured ?? defaultSeconds;
+            // this device's seconds to reference-device seconds (what every device's planner and router work in); the default is one already
+            double seconds = measured is { } own ? own * (SelfSpeedFactor?.Invoke() ?? 1.0) : defaultSeconds;
             var runner = new HiveSliceRunner(node, skill, seconds, clientFor, local);
             var requestId = Guid.NewGuid();
             var route = await node.PickAsync(skill, seconds, requestId, runner.TransferBytes(slice, null), [], cancellationToken).ConfigureAwait(false);

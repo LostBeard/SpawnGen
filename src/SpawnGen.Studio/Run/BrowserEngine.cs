@@ -125,6 +125,8 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { _nodeTimes = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
         // With ?nodetimes=1 each warm-up release prints the .NET heap before and after; ?warmup=off turns SpawnDev.ILGPU.ML's releases off (to compare).
         MlRuntime.ReportWarmUps = _nodeTimes;
+        // ?heap=1: each node that brings tensors into the .NET heap prints a [heap] line (PLANS S5: none should)
+        try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }
         try { if (_js.Get<string>("location.search")?.Contains("warmup=off") == true) SpawnDev.ILGPU.ML.CompilerCachePolicy.ReleaseAfterWarmup = false; } catch (Exception) { }
         // Test switch: ?testhooks=1 adds window.spawngenLoseGpu(), which destroys the engine's WebGPU device (a real device loss, as a GPU reset
         // gives), and window.spawngenRefuseDevices(n), which makes the next n attempts to open a device fail (as the browser does for some

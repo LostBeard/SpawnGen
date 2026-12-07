@@ -17,6 +17,15 @@ namespace SpawnGen.Engine.Execution;
 /// </remarks>
 public sealed class PromptExecutor
 {
+    /// <summary>
+    /// When set, each node that brings tensors into managed memory says how much (a "[heap]" console line: read back from the device for a host
+    /// node, or made on the host). In the browser that is the .NET heap, which bulk data must not enter (AGENTS.md rule 4; TJ 2026-12-07); the
+    /// Studio sets it with ?heap=1, and drives count the lines.
+    /// </summary>
+    public static bool ReportHostTensors { get; set; }
+
+    static string Size(long bytes) => bytes >= 1 << 20 ? $"{bytes / 1048576.0:0.#} MB" : bytes >= 1 << 10 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes} B";
+
     sealed class NoServices : IServiceProvider
     {
         public static readonly NoServices Instance = new();
@@ -324,8 +333,16 @@ public sealed class PromptExecutor
                 try
                 {
                     // A host node reads its tensors on the host: device tensors come down once here (awaited: WebGPU reads back asynchronously).
+                    long readBack = ReportHostTensors && !registered.TakesDeviceTensors ? Tensors.DeviceOnlyBytes(slice.Values) : 0;
                     if (!registered.TakesDeviceTensors) await Tensors.ToHostAsync(slice.Values).ConfigureAwait(false);
                     one = await registered.InvokeAsync(slice, Context(id, node, i)).ConfigureAwait(false);
+                    if (ReportHostTensors)
+                    {
+                        // an output that is one of the inputs (Save Image passes its pictures on) was not made here
+                        long made = Tensors.HostOnlyBytes(one.Values.Where(o => !slice.Values.Any(v => ReferenceEquals(v, o))));
+                        if (readBack > 0 || made > 0)
+                            Console.WriteLine($"[heap] {node.ClassType} #{id}: read back {Size(readBack)}, made {Size(made)} in managed memory");
+                    }
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { throw new NodeExecutionException(id, node.ClassType, ex); }

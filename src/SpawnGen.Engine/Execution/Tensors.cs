@@ -34,4 +34,10 @@ public static class Tensors
         foreach (var t in In(values))
             if (!t.OnHost) await t.ToHostAsync().ConfigureAwait(false);
     }
+
+    /// <summary>The bytes of the tensors in <paramref name="values"/> that are on the device and not on the host (what <see cref="ToHostAsync"/> would read back).</summary>
+    public static long DeviceOnlyBytes(IEnumerable<object?> values) => In(values).Where(t => !t.OnHost && t.OnDevice).Sum(t => (long)t.Length * sizeof(float));
+
+    /// <summary>The bytes of the tensors in <paramref name="values"/> held only on the host (made in managed memory).</summary>
+    public static long HostOnlyBytes(IEnumerable<object?> values) => In(values).Where(t => t.OnHost && !t.OnDevice).Sum(t => (long)t.Length * sizeof(float));
 }

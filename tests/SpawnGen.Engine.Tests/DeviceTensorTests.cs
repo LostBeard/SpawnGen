@@ -76,6 +76,13 @@ public sealed class DevicePassOn
     public (ImageBatch Image, UiOutput Ui) Execute(ImageBatch image) => (image, new UiOutput("where", new[] { image.OnHost ? "host" : "device" }));
 }
 
+/// <summary>A host node that makes a 1 x 2 x 2 x 3 picture in managed memory.</summary>
+[Node(Category = "test")]
+public sealed class HostFill
+{
+    public ImageBatch Execute(double value) => new(1, 2, 2, 3, Enumerable.Repeat((float)value, 12).ToArray());
+}
+
 public class DeviceTensorTests
 {
     Context _context = null!;
@@ -99,6 +106,33 @@ public class DeviceTensorTests
         _executor.Cache.Clear();
         TestDevice.Accelerator.Dispose();
         _context.Dispose();
+    }
+
+    /// <summary>
+    /// PLANS S5 (TJ 2026-12-07: bulk data must not enter the .NET heap in the browser): with PromptExecutor.ReportHostTensors each node that
+    /// brings tensors into managed memory says how much: a host node reading a device tensor, a host node making one. A device chain says nothing.
+    /// </summary>
+    [Test, NonParallelizable]
+    public async Task The_heap_report_names_each_node_that_brings_tensors_into_managed_memory()
+    {
+        var g = new PromptGraph();
+        g.Add("1", "DeviceFill", ("value", 2.0));
+        g.Add("2", "HostSum", ("image", PromptInput.Link("1")));
+        g.Add("3", "HostFill", ("value", 1.0));
+        g.Add("4", "DeviceAddOne", ("image", PromptInput.Link("3")));
+        g.Add("5", "DevicePassOn", ("image", PromptInput.Link("4")));
+        var console = Console.Out;
+        var captured = new StringWriter();
+        Console.SetOut(captured);
+        PromptExecutor.ReportHostTensors = true;
+        try { await _executor.ExecuteAsync(g); }
+        finally { PromptExecutor.ReportHostTensors = false; Console.SetOut(console); }
+        var lines = captured.ToString().Split(Environment.NewLine.ToCharArray(), StringSplitOptions.RemoveEmptyEntries)
+            .Where(l => l.StartsWith("[heap]")).Select(l => l.Trim()).ToList();
+        TestContext.Out.WriteLine(string.Join(Environment.NewLine, lines));
+        Assert.That(lines, Has.Some.StartsWith("[heap] HostSum #2: read back 48 B"), "the host node read the device picture back");
+        Assert.That(lines, Has.Some.StartsWith("[heap] HostFill #3: read back 0 B, made 48 B"), "the host node made a picture in managed memory");
+        Assert.That(lines, Has.Count.EqualTo(2), "the device nodes bring nothing into managed memory");
     }
 
     [Test]

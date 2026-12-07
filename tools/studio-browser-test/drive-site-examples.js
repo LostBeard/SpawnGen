@@ -5,14 +5,14 @@
 // and prints the engine's [models] lines about kept, dropped and given-way models after each example. PASSES (default 1): run the list again in
 // the same page (the page opens with ?testhooks=1 and each later run first forgets the cached node results, keeping the models), which shows
 // what a second visit to each workflow still finds loaded.
-// STUDIO_URL (default https://lostbeard.github.io/SpawnGen/), ONLY (substrings separated by |: run only matching examples), MAX_MINUTES per example (30).
+// HEAP=1: list each node that brings tensors into the .NET heap (PLANS S5). STUDIO_URL (default https://lostbeard.github.io/SpawnGen/), ONLY (substrings separated by |: run only matching examples), MAX_MINUTES per example (30).
 const { chromium } = require('playwright-core');
 const fs = require('fs');
 const path = require('path');
 const OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.STUDIO_URL || 'https://lostbeard.github.io/SpawnGen/';
-const QUERY = [process.env.NODETIMES === '1' ? 'nodetimes=1' : '', parseInt(process.env.PASSES || '1', 10) > 1 ? 'testhooks=1' : ''].filter(Boolean).join('&');
+const QUERY = [process.env.NODETIMES === '1' ? 'nodetimes=1' : '', parseInt(process.env.PASSES || '1', 10) > 1 ? 'testhooks=1' : '', process.env.HEAP === '1' ? 'heap=1' : ''].filter(Boolean).join('&');
 const URL = QUERY ? BASE + (BASE.includes('?') ? '&' : '?') + QUERY : BASE;
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
@@ -45,7 +45,9 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
   // With NODETIMES=1 the page opens with ?nodetimes=1 and prints each stage a node reports: the last ones are shown after a failed example
   // (which stage a lost device or a missing file hit), with the engine's [gpu] and [models] lines.
   let trace = [];
-  page.on('console', m => { const t = m.text(); if (m.type() === 'error') problems.push(t.slice(0, 300)); if (/^\[(stage|gpu|models)\]/.test(t)) trace.push(t.slice(0, 220)); });
+  // HEAP=1: the page opens with ?heap=1 and prints a [heap] line for each node that brings tensors into the .NET heap (PLANS S5: none should)
+  let heap = [];
+  page.on('console', m => { const t = m.text(); if (m.type() === 'error') problems.push(t.slice(0, 300)); if (/^\[(stage|gpu|models)\]/.test(t)) trace.push(t.slice(0, 220)); if (/^\[heap\]/.test(t)) heap.push(t.slice(0, 220)); });
   page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
   await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
   const adapter = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a ? `${a.info.vendor} ${a.info.description} ${a.info.backend || ''}` : 'none'; });
@@ -60,7 +62,7 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
   for (let pass = 1; pass <= passes; pass++)
   for (const [i, label] of labels.entries()) {
     if (process.env.ONLY && !process.env.ONLY.split('|').some(o => label.includes(o))) continue;
-    problems = []; trace = [];
+    problems = []; trace = []; heap = [];
     await page.click('button:has-text("Examples")'); await page.waitForSelector('.menu');
     await page.locator('.menu li', { hasText: label }).first().click(); await page.waitForTimeout(2000);
     // a later pass: the cached node results go (the loaded models stay), so the workflow really runs again and shows what was still loaded
@@ -86,6 +88,8 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
     for (const l of trace.filter(t => t.startsWith('[gpu] backend'))) console.log('    ' + l);
     if (process.env.MODEL_MEMORY_GB !== undefined) for (const l of trace.filter(t => t.startsWith('[models] ') && !/^\[models\] (cache limit|no cache limit|streaming|fetch|download)/.test(t))) console.log('    ' + l);
     console.log(`${outcome === 'ran' && errs.length === 0 ? 'PASS' : 'FAIL'} ${passes > 1 ? 'pass ' + pass + ' ' : ''}${label}: ${outcome} in ${secs} s${detail ? ' | ' + detail : ''}${errs.length ? ' | browser errors: ' + errs.join(' || ') : ''} (${path.basename(shot)})`);
+    for (const l of heap) console.log('    ' + l);
+    results[results.length - 1].heap = heap.slice();
     if (outcome !== 'ran' || errs.length) for (const l of trace.slice(-14)) console.log('    ' + l);
     else if (process.env.TRACE === '1') for (const l of trace) console.log('    ' + l);   // every stage and node time of a good run
   }

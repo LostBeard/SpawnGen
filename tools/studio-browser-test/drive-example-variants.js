@@ -89,7 +89,9 @@ const variants = all.filter(v => {
       const status = await read('.status');
       if (status && status !== lastStatus) { trace.push(new Date().toISOString().slice(11, 19) + ' status: ' + status.slice(0, 200)); lastStatus = status; }
       if (/fail|error|could not|not supported|needs|cannot|exceeds/i.test(toast) && !/Running/.test(status)) { outcome = 'ERROR'; detail = toast.slice(0, process.env.NODETIMES === '1' ? 3000 : 300); break; }
-      if ((await runs()) > before && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
+      // finished: History grew, or (History keeps only the last 50 runs) new result files came and the status left Running
+      const newResults = (await page.evaluate(() => window.__resultBlobs.length)) > blobsBefore;
+      if (((await runs()) > before || newResults) && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }

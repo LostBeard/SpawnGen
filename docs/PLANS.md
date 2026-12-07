@@ -66,8 +66,11 @@ Plan, in order:
     requester, join shows "Connecting... N s" + Cancel, a failed join keeps the form, device speed factor (GEMM), reasons with the
     router's estimates, device memory from where it is known (not WebGPU's buffer limit). Open: Seven's ReadySeconds (download/load
     term) in the router; the browser host advertises no cached models (asked Tuvok for HubModelSource.ListCachedFilesAsync).
-  - Variants: 50/50 SD-Turbo sampler/scheduler variants pass; a page that ran 50 prompts with 50+ tabs open hung on the 51st (alone it
-    runs in 31 s): reproduce with KEEP_TABS=1 and fix. The rest of the variants (speech, FLUX, LTX, large) still to run.
+  - Variants: every SD-Turbo sampler / scheduler variant runs; FLUX 8-bit + 1024 (batch 2) pass in the browser. The "hang on the 51st
+    prompt" was the drive's: the Studio keeps the last 50 runs in History, so the count stopped growing (the runs succeeded; the drive
+    now also counts new result files). Open: KSampler scheduler ddim_uniform at 1 step on SD-Turbo gives one flat grey picture
+    (mean 114, sd 1.25): compare with ComfyUI before calling it a bug. LTX on WebGPU (RTX 2060): ML 5.8.59-local.3 submits per block
+    third (Windows watchdog); rerunning the probes. Speech / LLM / large SD variants still to run.
   - Asked: Tuvok (FLUX.2 Rgba out / references in / LtxPreview.X0 through the heap; size audit of the other pipelines), Geordi (offline:
     Codecs video encode from parts and a device / JS file out).
 - S4 status: ExampleVariantsTests + drive-example-variants.js (120 variants; every result must decode and not be one flat colour). First

@@ -208,13 +208,13 @@ public sealed class HiveSliceMember : IAsyncDisposable
     /// <summary>This device's id in the hive (its public key, hex).</summary>
     public string DeviceId => _member.DeviceId;
 
-    /// <summary>How many members this device has an open session with now (the sessions slices can go over).</summary>
-    public int Sessions => _clients.Count;
+    /// <summary>How many members this device has an open session with now.</summary>
+    public int Sessions => _member.Sessions;
 
     /// <summary>
-    /// A session opened or closed (<see cref="Sessions"/> already counts it). A UI showing the count redraws on it: TJ (2026-12-07) saw an open Hive
-    /// panel say "connected to 0 device(s)" on one device and 1 on the other, because nothing told the panel the count changed. Raised on the
-    /// session's thread.
+    /// A session opened or closed (<see cref="Sessions"/> already counts it): SpawnDev.Hive 0.3.6's HiveMember.SessionsChanged (Seven, asked
+    /// 2026-12-07). A UI showing the count redraws on it: TJ saw an open Hive panel say "connected to 0 device(s)" on one device and 1 on the
+    /// other, because nothing told the panel the count changed. Raised on the session's thread.
     /// </summary>
     public event Action? SessionsChanged;
 
@@ -257,11 +257,11 @@ public sealed class HiveSliceMember : IAsyncDisposable
             {
                 peer?.Attach(session);
                 self._clients[session] = new SliceClient(session);
-                self.SessionsChanged?.Invoke();
-                _ = session.Closed.ContinueWith(_ => { if (self._clients.TryRemove(session, out var _)) self.SessionsChanged?.Invoke(); }, TaskScheduler.Default);
+                _ = session.Closed.ContinueWith(_ => self._clients.TryRemove(session, out var _), TaskScheduler.Default);
             },
         };
         self._member = await HiveMember.StartAsync(crypto, membership, host, options);
+        self._member.SessionsChanged += _ => self.SessionsChanged?.Invoke();
         self._member.KeepRegistryFailed += e => Console.WriteLine($"[hive] keeping a newer registry: {e}");
         self._member.HandshakeFailed += r =>
         {

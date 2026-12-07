@@ -263,6 +263,27 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
         return plan;
     }
 
+    /// <summary>
+    /// Why the router picked what it picked, from its own estimates (SpawnDev.Hive 0.3.6 HiveRoute.Candidates: seconds per request, the queue
+    /// ahead, transfer): "about 8 s there (2 s of it moving data) vs about 30 s here".
+    /// </summary>
+    string Why(HiveRoute route, bool here)
+    {
+        static string S(double s) => s < 10 ? $"{s:0.#} s" : $"{s:0} s";
+        static string Detail(HiveRouteEstimate e) =>
+            S(e.EstimatedSeconds) + (e.TransferSeconds >= 0.5 ? $" ({S(e.TransferSeconds)} of it moving data)" : "") + (e.Outstanding > 0 ? $", {e.Outstanding} ahead in its queue" : "");
+        var all = route.Candidates;
+        var self = all.FirstOrDefault(c => c.IsSelf);
+        var best = all.Where(c => !c.IsSelf).OrderBy(c => c.EstimatedSeconds).FirstOrDefault();
+        if (here)
+            return best is null ? "no other device can take it"
+                : self is null ? "it finishes first here"
+                : $"about {Detail(self)} here vs {Detail(best)} on {Name(best.PeerId)}";
+        var chosen = all.FirstOrDefault(c => c.PeerId == route.PeerId);
+        string there = chosen is null ? "it finishes first there" : $"about {Detail(chosen)} there";
+        return self is null ? there + " (this device is not a candidate: the model is not on its disk, not for its backend, or too big for it)" : $"{there} vs {Detail(self)} here";
+    }
+
     /// <summary>A peer's name for the UI: its label in the registry, else the start of its key.</summary>
     string Name(string peerId) => DeviceLabel?.Invoke(peerId) is { Length: > 0 } label ? label : "device " + peerId[..Math.Min(12, peerId.Length)];
 
@@ -426,8 +447,8 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
             var route = await node.PickAsync(skill, seconds, requestId, runner.TransferBytes(slice, null), [], cancellationToken).ConfigureAwait(false);
             if (route.Session is null)
             {
+                reasons?.Add(id, ("this device", true, "kept here: " + Why(route, here: true)));
                 route.Dispose();
-                reasons?.Add(id, ("this device", true, "kept here: this device finishes it first" + (measured is { } m ? $" (about {m:0} s here)" : "")));
                 continue;   // this device finishes first: an ordinary local node
             }
             runner.Picked = route;
@@ -435,7 +456,7 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
             runner.DeviceName = Name(route.PeerId);
             if (ComputeHereFor(slice, id, n => IsSampler(n) || IsModelNode(n)) is { Count: > 0 } mine) computeHere?.Add(id, mine);
             remote[id] = last[id] = runner;
-            reasons?.Add(id, (runner.DeviceName, false, $"sent to {runner.DeviceName}: it finishes first" + (measured is { } m2 ? $" (about {m2:0} s here)" : "")));
+            reasons?.Add(id, (runner.DeviceName, false, $"sent to {runner.DeviceName}: " + Why(route, here: false)));
         }
         Last = last;
         return remote;

@@ -42,11 +42,21 @@ const variants = all.filter(v => {
   console.log(`ADAPTER ${adapter} | ${URL} | ${variants.length} of ${all.length} variants`);
   const read = async (sel, t = 120000) => (await page.locator(sel).first().textContent({ timeout: t }).catch(() => null)) ?? '';
   const runs = async () => parseInt(((await read('.toolbar')).match(/History \((\d+)\)/) || [])[1] || '0', 10);
+  // every result picture must decode, and must not be one flat colour (a NaN or an all-zero latent decodes to a black picture that opens fine)
   const undecodable = async from => page.evaluate(async from => {
     const bad = [];
     for (const b of window.__resultBlobs.slice(from)) {
       if (!/^image\/(png|webp|jpeg|gif)$/.test(b.type)) continue;
-      try { (await createImageBitmap(b)).close(); } catch (e) { bad.push(`${b.type} ${b.size} B: ${e.message}`); }
+      try {
+        const bmp = await createImageBitmap(b);
+        const c = new OffscreenCanvas(Math.min(bmp.width, 256), Math.min(bmp.height, 256));
+        const g = c.getContext('2d'); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let sum = 0, sq = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; sq += v * v; n++; }
+        const sd = Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2));
+        if (sd < 2 && !/mask/.test(b.type)) bad.push(`${b.type} ${b.size} B: one flat colour (mean ${(sum / n).toFixed(1)}, sd ${sd.toFixed(2)})`);
+      } catch (e) { bad.push(`${b.type} ${b.size} B: ${e.message}`); }
     }
     return bad;
   }, from);

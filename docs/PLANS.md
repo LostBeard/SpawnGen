@@ -18,6 +18,12 @@ will run / is running on, and progress. Facts found 2026-12-07:
   never leave the device, and those are most of the Examples. Sending such a node WHOLE is not "splitting" it: it is a slice of one node.
 - The session count asymmetry is not reproduced yet.
 Plan, in order:
+- **Done 2026-12-07** (main 007c696, 800ab27, e1f3d68; deployed with Pages run 47867537731): H1 the count (the open panel never redrew:
+  HiveSliceMember.SessionsChanged), H2 badges + remote progress + the panel's "What the hive did", H3 whole LTX-Video / FLUX.2 Klein nodes
+  (BuiltInModels, proved against the files the library opens) and Load Image computed here (RemoteComputeHere: before, an img2img slice
+  asked the peer for a file it did not have). Seven (Hive) found why a faster device never won: the router scored every peer with the
+  requester's own expected seconds; he is putting per-peer seconds into the placement and HiveRoute.EstimatedSeconds / Candidates, and a
+  library HiveMember.SessionsChanged. When that is on nuget.org: show the estimates in the reasons, take the library event.
 - H1. Reproduce the 0-vs-1 count with two real-GPU Chrome profiles against the live Space and hub.spawndev.com; find whose code (SpawnGen's
   panel or Swarm's session table); Swarm/Hive fixes go to Seven with the repro.
 - H2. Make the plan visible: before a prompt runs, each node gets a badge "here" / "<device label>" (and why: "no other device holds this
@@ -51,6 +57,9 @@ Plan, in order:
   CUDA and the browser; (b) drive-example-variants.js: every Examples entry with each option of every combo once and one "large corner"
   (largest sizes and lengths the node offers), decoding every result, real GPU; part of the live check. A node's widget range is a promise:
   every value it offers runs.
+- S4 status: ExampleVariantsTests + drive-example-variants.js (120 variants; every result must decode and not be one flat colour). First
+  run on the RTX 2060 against a local publish of big-clips: see _TestStats.
+- S5 measuring: PromptExecutor.ReportHostTensors / ?heap=1 / drive-site-examples HEAP=1 list each node that brings tensors into the heap.
 - S5 (me; TJ 2026-12-07: "that data should not be entering the .NET heap in the browser"): it still does. Only 6 of 366 node types are
   [DeviceTensors] (Save Image, Preview Image, Save Animated WEBP, VAE Decode, the two Depth Anything 3 nodes); for every other node taking
   IMAGE / MASK / LATENT the executor's ToHostAsync copies the values into a managed float[] (the WASM heap in the browser). That is step (f)

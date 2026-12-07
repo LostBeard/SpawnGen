@@ -319,6 +319,70 @@ public class HivePlacementTests
     }
 
     /// <summary>
+    /// TJ (2026-12-07): the hive did nothing on the Examples, most of which are one-node models. A one-node model (BuiltInModels) is a candidate
+    /// as a whole node, and a Load Image in a slice is computed HERE and sent (the other device has no such file in its input folder), for a
+    /// model node and for an img2img sampler alike.
+    /// </summary>
+    [Test]
+    public void Model_nodes_are_candidates_and_a_load_image_is_computed_here()
+    {
+        var reg = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(SpawnGen.Nodes.ML.KSampler).Assembly);
+        var offload = new HiveOffload(null!, _ => null, reg, null!, new PromptExecutor(reg), null);
+        bool Modelish(PromptNode n) => n.ClassType is "LtxVideo" or "KSampler";
+
+        var video = new PromptGraph();
+        video.Add("img", "LoadImage", ("image", "example.png"));
+        video.Add("ltx", "LtxVideo", ("prompt", "waves"), ("start_image", PromptInput.Link("img")), ("precision", "q8"));
+        video.Add("save", "SaveAnimatedWEBP", ("images", PromptInput.Link("ltx")), ("filename_prefix", "v"));
+        Assert.That(offload.Candidates(video), Is.EqualTo(new[] { "ltx" }), "the whole LTX-Video node may go");
+        Assert.That(HiveOffload.ComputeHereFor(PromptSlicer.Upstream(video, "ltx"), "ltx", Modelish), Is.EqualTo(new[] { "img" }));
+        Assert.That(SpawnGen.Nodes.ML.BuiltInModels.FilesOf(video.Nodes["ltx"]).Select(f => f.File),
+            Does.Contain("ltx_vae_encoder_f16.safetensors"), "a start picture adds the VAE encoder to the slice's weights");
+
+        var i2i = new PromptGraph();
+        i2i.Add("ckpt", "CheckpointLoaderSimple", ("ckpt_name", "sd_turbo.safetensors"));
+        i2i.Add("pos", "CLIPTextEncode", ("clip", PromptInput.Link("ckpt", 1)), ("text", "a cat"));
+        i2i.Add("neg", "CLIPTextEncode", ("clip", PromptInput.Link("ckpt", 1)), ("text", ""));
+        i2i.Add("img", "LoadImage", ("image", "example.png"));
+        i2i.Add("scaled", "ImageScale", ("image", PromptInput.Link("img")), ("upscale_method", "nearest-exact"), ("width", 512L), ("height", 512L), ("crop", "disabled"));
+        i2i.Add("enc", "VAEEncode", ("pixels", PromptInput.Link("scaled")), ("vae", PromptInput.Link("ckpt", 2)));
+        i2i.Add("ks", "KSampler", ("model", PromptInput.Link("ckpt")), ("positive", PromptInput.Link("pos")), ("negative", PromptInput.Link("neg")),
+            ("latent_image", PromptInput.Link("enc")), ("seed", 1L), ("steps", 1L), ("cfg", 1.0), ("sampler_name", "euler"), ("scheduler", "simple"), ("denoise", 0.6));
+        Assert.That(HiveOffload.ComputeHereFor(PromptSlicer.Upstream(i2i, "ks"), "ks", Modelish), Is.EqualTo(new[] { "scaled" }),
+            "the last model-free node before the VAE encode is computed here (it brings the Load Image with it); the encode needs the checkpoint");
+        i2i.Add("keep", "SaveLatent", ("samples", PromptInput.Link("ks")), ("filename_prefix", "latents/x"));
+        Assert.That(offload.Candidates(i2i), Is.EqualTo(new[] { "ks" }), "a sampler's only consumer that is an output node (Save Latent) stays here");
+    }
+
+    /// <summary>With a node computed here for a remote node: it runs here only, the other device takes its output, and the labels say so (real run).</summary>
+    [Test]
+    public async Task Placements_with_inputs_computed_here_match_a_real_run()
+    {
+        var reg = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly);
+        var g = new PromptGraph();
+        g.Add("pic", "EmptyImage", ("width", 32L), ("height", 24L), ("batch_size", 1L), ("color", 0x3366CCL));
+        g.Add("blur", "ImageBlur", ("image", PromptInput.Link("pic")), ("blur_radius", 3L), ("sigma", 1.4));
+        g.Add("out", "PreviewAny", ("source", PromptInput.Link("blur")));
+        var there = new PromptExecutor(reg);
+        var remote = new Dictionary<string, IRemoteSliceRunner> { ["blur"] = new NamedRunner(there, "GATEGAMER") };
+        var computeHere = new Dictionary<string, IReadOnlyList<string>> { ["blur"] = ["pic"] };
+        var placements = HiveOffload.Placements(g, remote, new Dictionary<string, (string, bool, string)>(), computeHere).ToDictionary(p => p.NodeId);
+        Assert.That((placements["pic"].Device, placements["pic"].Here), Is.EqualTo(("this device", true)));
+        Assert.That((placements["blur"].Device, placements["blur"].Here), Is.EqualTo(("GATEGAMER", false)));
+        var run = await new PromptExecutor(reg).ExecuteAsync(g, new ExecutionOptions { OutputNodeIds = ["out"], Remote = remote, RemoteComputeHere = computeHere });
+        foreach (var p in placements.Values)
+            Assert.That(run.Executed.Contains(p.NodeId), Is.EqualTo(p.Here), $"{p.NodeId} is labelled {p.Device}; executed here: {string.Join(",", run.Executed)}");
+
+        // a second remote node that takes the same picture without it being computed here: the picture runs here (for blur) AND there (for blur2)
+        g.Add("blur2", "ImageBlur", ("image", PromptInput.Link("pic")), ("blur_radius", 2L), ("sigma", 1.0));
+        g.Add("out2", "PreviewAny", ("source", PromptInput.Link("blur2")));
+        remote["blur2"] = new NamedRunner(there, "YODA");
+        placements = HiveOffload.Placements(g, remote, new Dictionary<string, (string, bool, string)>(), computeHere).ToDictionary(p => p.NodeId);
+        Assert.That((placements["pic"].Device, placements["pic"].Here), Is.EqualTo(("this device, YODA", true)));
+        Assert.That((placements["blur2"].Device, placements["blur2"].Here), Is.EqualTo(("YODA", false)));
+    }
+
+    /// <summary>
     /// The offload planner end to end with real weights: the requester (no GPU host) queues nothing by hand; HiveOffload picks the Anima sampler,
     /// the hive places it on the device holding its weights, any backend (interactive); the picture is the plain run's.
     /// </summary>

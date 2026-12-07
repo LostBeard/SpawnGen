@@ -14,6 +14,8 @@ public static class ModelIdentity
     /// <summary>The model files a node's text inputs name: (input, kind, repo, file) for every listing that knows the name.</summary>
     static IEnumerable<(string Input, string Kind, string Repo, string File)> Files(PromptNode node)
     {
+        // a one-node model (LTX-Video, FLUX.2 Klein): the files its widget values make it load
+        foreach (var (repo, file) in BuiltInModels.FilesOf(node)) yield return ("(built-in)", "built-in", repo, file);
         foreach (var (input, value) in node.Inputs.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             if (value.IsLink || value.Literal is not string name || name.Length == 0) continue;

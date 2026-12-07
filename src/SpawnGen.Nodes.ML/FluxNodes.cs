@@ -11,7 +11,7 @@ namespace SpawnGen.Nodes.ML;
 [Node(Category = "sampling", DisplayName = "FLUX.2 Klein")]
 public sealed class Flux2Klein
 {
-    const string Repo = "LostBeard/FLUX.2-klein-4B-q4-ILGPU";
+    internal const string Repo = "LostBeard/FLUX.2-klein-4B-q4-ILGPU";
 
     public static string[] Weights() => ["4-bit", "8-bit"];
 

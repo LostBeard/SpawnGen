@@ -325,6 +325,7 @@ public sealed class PromptQueue : IDisposable
         try
         {
             IReadOnlyDictionary<string, IRemoteSliceRunner>? remote = null;
+            IReadOnlyDictionary<string, IReadOnlyList<string>>? computeHere = null;
             if (PlanRemote is { } plan)
             {
                 RemotePlan? planned;
@@ -335,10 +336,12 @@ public sealed class PromptQueue : IDisposable
                     Console.WriteLine($"[hive] offload plan failed, running here: {e.Message}");
                 }
                 remote = planned?.Runners;
+                computeHere = planned?.ComputeHere;
                 if (planned is not null) _events.Publish(new RunEvent(PlacementEvent, PlacementData(item.Id, planned)));
             }
             result = await _executor.ExecuteAsync(item.Graph, new ExecutionOptions { PromptId = item.Id, ExtraPngInfo = item.ExtraPngInfo, PreviewMethod = item.PreviewMethod, OutputNodeIds = item.Outputs,
-                Settings = RunSettings.FromJson(item.ExtraData["spawngen_settings"]), Remote = remote is { Count: > 0 } ? remote : null }, observer, ct);
+                Settings = RunSettings.FromJson(item.ExtraData["spawngen_settings"]), Remote = remote is { Count: > 0 } ? remote : null,
+                RemoteComputeHere = remote is { Count: > 0 } ? computeHere : null }, observer, ct);
         }
         catch (OperationCanceledException)
         {

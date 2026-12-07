@@ -90,7 +90,10 @@ public sealed record NodePlacement(string NodeId, string Device, bool Here, stri
 /// A hive planner's decision for one prompt: the nodes to run elsewhere with their runners, where every node of the prompt runs
 /// (<see cref="Placements"/>, for the UI), and a sentence for the person when nothing could go anywhere else (<see cref="Note"/>).
 /// </summary>
-public sealed record RemotePlan(IReadOnlyDictionary<string, IRemoteSliceRunner> Runners, IReadOnlyList<NodePlacement> Placements, string? Note = null);
+/// <see cref="ComputeHere"/> is <see cref="ExecutionOptions.RemoteComputeHere"/>: per remote node, nodes of its slice to run on this device and send
+/// as provided outputs (a Load Image reads this device's input folder, which the other device does not have).
+public sealed record RemotePlan(IReadOnlyDictionary<string, IRemoteSliceRunner> Runners, IReadOnlyList<NodePlacement> Placements, string? Note = null,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? ComputeHere = null);
 
 /// <summary>Runs a slice of a prompt somewhere else (another executor, another device) and returns the outputs of the nodes asked for.</summary>
 public interface IRemoteSliceRunner

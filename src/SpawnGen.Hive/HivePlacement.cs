@@ -274,12 +274,14 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
     public async Task<RemotePlan> PlanWithPlacementsAsync(PromptGraph graph, CancellationToken cancellationToken = default)
     {
         var reasons = new Dictionary<string, (string Device, bool Here, string Reason)>(StringComparer.Ordinal);
-        var remote = await PlanAsync(graph, cancellationToken, reasons).ConfigureAwait(false);
-        var placements = Placements(graph, remote, reasons);
+        var computeHere = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var remote = await PlanAsync(graph, cancellationToken, reasons, computeHere).ConfigureAwait(false);
+        var placements = Placements(graph, remote, reasons, computeHere);
         string? note = reasons.Count == 0
-            ? "Nothing in this workflow can run on another device of the hive yet: samplers can (a node that takes a MODEL and gives a LATENT)."
+            ? "Nothing in this workflow can run on another device of the hive yet: samplers can (a node that takes a MODEL and gives a LATENT), and "
+              + "whole model nodes such as LTX-Video and FLUX.2 Klein."
             : null;
-        return new RemotePlan(remote, placements, note);
+        return new RemotePlan(remote, placements, note, computeHere.Count > 0 ? computeHere : null);
     }
 
     /// <summary>The runners of the last plan, by node id (tests and logs read where each slice went).</summary>
@@ -291,12 +293,14 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
     /// device when it is in that node's slice (both, when both). <paramref name="reasons"/> gives the planner's words for its candidates.
     /// </summary>
     public static List<NodePlacement> Placements(PromptGraph graph, IReadOnlyDictionary<string, IRemoteSliceRunner> remote,
-        IReadOnlyDictionary<string, (string Device, bool Here, string Reason)> reasons)
+        IReadOnlyDictionary<string, (string Device, bool Here, string Reason)> reasons, IReadOnlyDictionary<string, IReadOnlyList<string>>? computeHere = null)
     {
         var remoteIds = remote.Keys.ToHashSet(StringComparer.Ordinal);
         var here = new HashSet<string>(StringComparer.Ordinal);
         var sinks = graph.Nodes.Keys.Where(k => !graph.Nodes.Values.Any(n => n.Inputs.Values.Any(i => i.IsLink && i.NodeId == k))).ToList();
-        var stack = new Stack<string>(sinks.Where(k => !remoteIds.Contains(k)));
+        // nodes computed here for a remote node (and what they need) run here; the other device takes their outputs and does not run them
+        var provided = computeHere?.Where(kv => remoteIds.Contains(kv.Key)).SelectMany(kv => kv.Value).ToHashSet(StringComparer.Ordinal) ?? [];
+        var stack = new Stack<string>(sinks.Where(k => !remoteIds.Contains(k)).Concat(provided));
         while (stack.Count > 0)
         {
             var id = stack.Pop();
@@ -308,7 +312,18 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
         foreach (var (rid, runner) in remote)
         {
             var name = runner is HiveSliceRunner h && h.DeviceName is { } n ? n : runner is INamedRunner named ? named.DeviceName : "another device";
-            foreach (var id in PromptSlicer.Upstream(graph, rid).Nodes.Keys)
+            var given = computeHere?.GetValueOrDefault(rid) ?? [];
+            // the remote run pulls from its node and stops at the provided outputs: their upstream does not run there
+            var there = new HashSet<string>(StringComparer.Ordinal);
+            var walk = new Stack<string>([rid]);
+            while (walk.Count > 0)
+            {
+                var id = walk.Pop();
+                if (given.Contains(id) || !there.Add(id)) continue;
+                foreach (var input in graph.Nodes[id].Inputs.Values)
+                    if (input.IsLink && input.NodeId is { } up && graph.Nodes.ContainsKey(up)) walk.Push(up);
+            }
+            foreach (var id in there)
                 (elsewhere.TryGetValue(id, out var list) ? list : elsewhere[id] = []).Add(name);
         }
         var placements = new List<NodePlacement>();
@@ -329,28 +344,57 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
     /// <summary>The prompt's nodes that may go to another device (rules 1, 8, 11).</summary>
     public IReadOnlyList<string> Candidates(PromptGraph graph)
     {
-        var samplers = graph.Nodes.Where(kv => IsSampler(kv.Value)).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
+        var samplers = graph.Nodes.Where(kv => IsSampler(kv.Value) || IsModelNode(kv.Value)).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
         // a sampler upstream of another goes with it
         var inner = new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in samplers)
             foreach (var up in PromptSlicer.Upstream(graph, s).Nodes.Keys)
                 if (up != s && samplers.Contains(up)) inner.Add(up);
-        return [.. samplers.Where(s => !inner.Contains(s)).Select(s => Extend(graph, s)).Distinct().OrderBy(s => s, StringComparer.Ordinal)];
+        // a model node is sent alone: its consumers (Save Animated WEBP, ...) stay here, where the person sees and keeps the result
+        return [.. samplers.Where(s => !inner.Contains(s)).Select(s => IsModelNode(graph.Nodes[s]) ? s : Extend(graph, s)).Distinct().OrderBy(s => s, StringComparer.Ordinal)];
     }
 
     /// <summary>
     /// Rule 1 (no ping-pong of loads): the sampler's one consumer that adds no model of its own goes with it, e.g. a VAE decode whose VAE comes
     /// from the sampler's own checkpoint loader. Sent alone, the sampler would leave this device loading that checkpoint just to decode.
     /// </summary>
-    static string Extend(PromptGraph graph, string sampler)
+    string Extend(PromptGraph graph, string sampler)
     {
         var mine = PromptSlicer.Upstream(graph, sampler).Nodes.Keys.ToHashSet(StringComparer.Ordinal);
         var takers = graph.Nodes.Where(kv => kv.Value.Inputs.Values.Any(i => i.IsLink && i.NodeId == sampler)).Select(kv => kv.Key).ToList();
         if (takers.Count != 1) return sampler;
         var taker = takers[0];
+        // an output node (Save Image, Preview) stays here: its files and its result in the UI belong to this device
+        if (registry.GetSchema(graph.Nodes[taker].ClassType) is { IsOutputNode: true }) return sampler;
         var adds = PromptSlicer.Upstream(graph, taker).Nodes.Where(kv => !mine.Contains(kv.Key) && kv.Key != taker).ToList();
         bool addsModels = adds.Any(kv => SpawnGen.Nodes.ML.ModelIdentity.Of(kv.Value) is not null) || SpawnGen.Nodes.ML.ModelIdentity.Of(graph.Nodes[taker]) is not null;
         return addsModels || adds.Count > 0 ? sampler : taker;
+    }
+
+    /// <summary>A one-node model (LTX-Video, FLUX.2 Klein, ...): the whole node can go, named by the files it loads (BuiltInModels).</summary>
+    static bool IsModelNode(PromptNode n) => SpawnGen.Nodes.ML.BuiltInModels.Has(n.ClassType);
+
+    /// <summary>
+    /// The nodes of <paramref name="slice"/> (the remote node <paramref name="remoteId"/>'s upstream) to run HERE and send as provided outputs:
+    /// those that need no model (no model files, no sampler or model node upstream) and feed a node that does. A Load Image reads this device's
+    /// input folder, which the other device does not have (found 2026-12-07: nothing carried it, so img2img in a hive asked a peer for a file
+    /// it did not hold).
+    /// </summary>
+    public static IReadOnlyList<string> ComputeHereFor(PromptGraph slice, string remoteId, Func<PromptNode, bool> isModelish)
+    {
+        var tainted = new Dictionary<string, bool>(StringComparer.Ordinal);
+        bool Tainted(string id)
+        {
+            if (tainted.TryGetValue(id, out var t)) return t;
+            tainted[id] = true;   // a cycle is not a pure input
+            var n = slice.Nodes[id];
+            t = id == remoteId || isModelish(n) || SpawnGen.Nodes.ML.ModelIdentity.Of(n) is not null
+                || n.Inputs.Values.Any(i => i.IsLink && i.NodeId is { } up && slice.Nodes.ContainsKey(up) && Tainted(up));
+            return tainted[id] = t;
+        }
+        return [.. slice.Nodes.Keys.Where(id => !Tainted(id)
+            && slice.Nodes.Any(kv => Tainted(kv.Key) && kv.Value.Inputs.Values.Any(i => i.IsLink && i.NodeId == id)))
+            .OrderBy(id => id, StringComparer.Ordinal)];
     }
 
     bool IsSampler(PromptNode n) =>
@@ -360,8 +404,9 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
 
     /// <summary>The remote nodes of <paramref name="graph"/> with their runners (empty: everything runs here).</summary>
     /// <param name="reasons">When given, gets each candidate's placement: (device, here, why).</param>
+    /// <param name="computeHere">When given, gets each remote node's <see cref="ComputeHereFor"/> list (non-empty ones only).</param>
     public async Task<IReadOnlyDictionary<string, IRemoteSliceRunner>> PlanAsync(PromptGraph graph, CancellationToken cancellationToken = default,
-        IDictionary<string, (string Device, bool Here, string Reason)>? reasons = null)
+        IDictionary<string, (string Device, bool Here, string Reason)>? reasons = null, IDictionary<string, IReadOnlyList<string>>? computeHere = null)
     {
         var remote = new Dictionary<string, IRemoteSliceRunner>(StringComparer.Ordinal);
         var last = new Dictionary<string, HiveSliceRunner>(StringComparer.Ordinal);
@@ -388,6 +433,7 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
             runner.Picked = route;
             runner.PickedRequestId = requestId;
             runner.DeviceName = Name(route.PeerId);
+            if (ComputeHereFor(slice, id, n => IsSampler(n) || IsModelNode(n)) is { Count: > 0 } mine) computeHere?.Add(id, mine);
             remote[id] = last[id] = runner;
             reasons?.Add(id, (runner.DeviceName, false, $"sent to {runner.DeviceName}: it finishes first" + (measured is { } m2 ? $" (about {m2:0} s here)" : "")));
         }

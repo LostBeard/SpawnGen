@@ -29,6 +29,25 @@ public class ApiPromptImportTests
         return doc;
     }
 
+    /// <summary>
+    /// 2026-12-07 (the settings harness): Save Audio (Advanced) opened as opus with no quality took the shared quality input's default, mp3's
+    /// "V0", which opus does not offer, so the node was left out of the run. A dynamic combo's chosen option now gives its own inputs their
+    /// own default; a value the prompt gives is kept; and the prompt built back from the workflow validates.
+    /// </summary>
+    [TestCase("opus", null, "128k")]
+    [TestCase("mp3", null, "V0")]
+    [TestCase("opus", "320k", "320k")]
+    public void A_dynamic_combo_option_without_its_inputs_takes_that_options_defaults(string format, string? quality, string expected)
+    {
+        var quality_ = quality is null ? "" : $", \"format.quality\": \"{quality}\"";
+        var json = "{ \"1\": { \"class_type\": \"EmptyAudio\", \"inputs\": { \"duration\": 1.0 } },"
+            + " \"2\": { \"class_type\": \"SaveAudioAdvanced\", \"inputs\": { \"audio\": [\"1\", 0], \"filename_prefix\": \"x\", \"format\": \"" + format + "\"" + quality_ + " } } }";
+        var doc = Imported(out var warnings, json);
+        Assert.That(warnings, Is.Empty);
+        Assert.That(doc.Graph.GetNode(2).Widgets["format"], Is.EqualTo(format));
+        Assert.That(doc.Graph.GetNode(2).Widgets["format.quality"], Is.EqualTo(expected));
+    }
+
     [Test]
     public void Opens_an_API_prompt_as_a_workflow_with_ids_widgets_and_links()
     {

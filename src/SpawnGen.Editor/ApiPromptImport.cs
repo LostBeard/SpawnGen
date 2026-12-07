@@ -46,7 +46,11 @@ public static class ApiPromptImport
                 var editor = new EditorNode { Id = ids[key], ClassType = classType, Title = node.Title };
                 if (doc.Registry.GetSchema(classType) is { } schema)
                 {
-                    foreach (var input in schema.Inputs)
+                    // in ComfyUI's order, so a dynamic combo's chosen option gives its own inputs next, with that option's choices and default
+                    // (2026-12-07: Save Audio (Advanced) opened as opus with no quality took mp3's 'V0', which opus does not offer, so the
+                    // node was left out of the run)
+                    // (lazily: each value is set before the walk reaches the inputs that depend on it)
+                    foreach (var input in NodeLayout.OrderedInputs(schema, editor.Widgets))
                     {
                         if (input.Widget is null) continue;
                         // The value under the input's name, or under an earlier name of it.

@@ -90,6 +90,8 @@ const variants = all.filter(v => {
       const toast = await read('.toast', 300);
       const status = await read('.status');
       if (status && status !== lastStatus) { trace.push(new Date().toISOString().slice(11, 19) + ' status: ' + status.slice(0, 200)); lastStatus = status; }
+      // an output left out of the run (its inputs do not validate) is a failure too, though the rest runs
+      if (/Queued without the outputs/.test(toast)) { outcome = 'ERROR'; detail = toast.slice(0, 300); break; }
       if (/fail|error|could not|not supported|needs|cannot|exceeds/i.test(toast) && !/Running/.test(status)) { outcome = 'ERROR'; detail = toast.slice(0, process.env.NODETIMES === '1' ? 3000 : 300); break; }
       // finished: History grew, or (History keeps only the last 50 runs) new result files came and the status left Running
       const newResults = (await page.evaluate(() => window.__resultBlobs.length)) > blobsBefore;

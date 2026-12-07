@@ -226,6 +226,18 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
     }
 }
 
+/// <summary>What a device serves for others, as SpawnGen.Runtime's run event (both the browser and the desktop host publish it).</summary>
+public static class ServedEvents
+{
+    /// <summary>The event data for <paramref name="s"/>, the requester named by its registry label when it has one.</summary>
+    public static System.Text.Json.Nodes.JsonObject Data(SlicePeer.ServedSlice s, Func<string, string?> label) => new()
+    {
+        ["request"] = s.RequestId.ToString(), ["requester"] = label(s.RequesterId) ?? "device " + s.RequesterId[..Math.Min(12, s.RequesterId.Length)],
+        ["nodes"] = new System.Text.Json.Nodes.JsonArray([.. s.NodeTypes.Select(t => (System.Text.Json.Nodes.JsonNode)t)]),
+        ["seconds"] = s.Seconds, ["error"] = s.Error,
+    };
+}
+
 /// <summary>
 /// Which nodes of a prompt run on other devices of the hive (the offload policy, docs/PLANS.md M4 (f)), decided before the prompt starts:
 /// <list type="bullet">

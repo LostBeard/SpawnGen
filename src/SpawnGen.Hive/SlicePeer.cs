@@ -55,6 +55,21 @@ public sealed class SlicePeer
     /// </summary>
     public event Action<string?, IReadOnlyList<string>, IReadOnlyList<(string Repo, string File, string ContentId, long Bytes)>?>? SliceRan;
 
+    /// <summary>
+    /// What this device serves for others, for its own UI (Seven, 2026-12-07: "the serving page logs nothing about serving"): the requester's
+    /// device id (hex), the slice's node types, then (on the same call when it ended) the seconds and the error, or null while it starts.
+    /// </summary>
+    public event Action<ServedSlice>? Serving;
+
+    /// <summary>One slice served for another device: <see cref="Seconds"/> is null while it runs; <see cref="Error"/> null when it ended well.</summary>
+    public sealed record ServedSlice(Guid RequestId, string RequesterId, IReadOnlyList<string> NodeTypes, double? Seconds, string? Error);
+
+    /// <summary>
+    /// How many of this device's own prompts are ahead of a slice that arrives now (the engine's queue), or null when slices do not queue. A slice
+    /// that must wait tells its requester so (2026-12-07: a slice waited minutes behind the serving device's own prompt with nothing shown).
+    /// </summary>
+    public Func<int>? QueueAhead { get; init; }
+
     public string Backend { get; }
 
     /// <summary>How many slices this peer has finished (answered with a result).</summary>
@@ -113,6 +128,16 @@ public sealed class SlicePeer
         using var cts = new CancellationTokenSource();
         if (!_running.TryAdd(request.RequestId, cts)) { await ErrorAsync(session, request.RequestId, SliceWire.Codes.BadRequest, "That request id is already running."); return; }
         QueueChanged?.Invoke();
+        string requester = Convert.ToHexString(session.PeerDevicePublicKey).ToLowerInvariant();
+        IReadOnlyList<string> types = [];
+        try { types = [.. PromptJson.Parse(request.SliceJson).Nodes.Values.Select(n => n.ClassType).Distinct()]; } catch (Exception) { }
+        Console.WriteLine($"[hive] serving {string.Join(", ", types)} for device {requester[..12]}");
+        Serving?.Invoke(new ServedSlice(request.RequestId, requester, types, null, null));
+        string? failure = null;
+        // the requester learns that its slice waits here (shown on its node as a status line until the slice's own progress replaces it)
+        if (QueueAhead?.Invoke() is > 0 and var ahead && request.OutputNodeIds.Count > 0)
+            new Reporter(session, request.RequestId).OnNodeProgress(request.OutputNodeIds[0], 0, 0,
+                $"waiting on the other device: {ahead} prompt{(ahead == 1 ? "" : "s")} of its own ahead");
         // the requester gone: stop
         _ = session.Closed.ContinueWith(_ => { try { cts.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
         var provided = new List<HostTensor>();
@@ -165,11 +190,13 @@ public sealed class SlicePeer
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
+            failure = "cancelled";
             if (!session.Closed.IsCompleted) await ErrorAsync(session, request.RequestId, SliceWire.Codes.Cancelled, "Cancelled.");
         }
         catch (Exception e)
         {
             var inner = e is NodeExecutionException { InnerException: { } i } ? i : e;
+            failure = inner.Message;
             if (!session.Closed.IsCompleted) await ErrorAsync(session, request.RequestId, SliceWire.Codes.Failed, inner.Message);
         }
         finally
@@ -177,6 +204,8 @@ public sealed class SlicePeer
             _running.TryRemove(request.RequestId, out _);
             foreach (var t in provided) t.Dispose();
             QueueChanged?.Invoke();
+            Console.WriteLine($"[hive] served {string.Join(", ", types)} for device {requester[..12]} in {received.Elapsed.TotalSeconds:0.#} s{(failure is null ? "" : ": " + failure)}");
+            Serving?.Invoke(new ServedSlice(request.RequestId, requester, types, received.Elapsed.TotalSeconds, failure));
         }
     }
 

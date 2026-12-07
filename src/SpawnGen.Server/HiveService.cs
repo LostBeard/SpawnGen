@@ -29,9 +29,11 @@ public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRunt
         catch (InvalidOperationException e) { log.LogWarning("[hive] {Message}", e.Message); return; }
         string backend = SliceBackend.Of(runtime.Accelerator);
         long budget = runtime.ModelMemoryBytes ?? runtime.DeviceMemoryBytes ?? 4L << 30;
-        var peer = new SlicePeer((graph, opts, observer, ct) => queue.RunAsync(graph, opts, observer, ct), backend, runtime);
+        var peer = new SlicePeer((graph, opts, observer, ct) => queue.RunAsync(graph, opts, observer, ct), backend, runtime) { QueueAhead = () => queue.Remaining };
         var host = new SpawnGenSkillHost(peer, budget, () => source.KnownContentIdsAsync(_stop.Token), runtime);
         _member = await HiveSliceMember.StartAsync(crypto, identity, peer, host);
+        var member = _member;
+        peer.Serving += s => queue.Announce(PromptQueue.ServedEvent, ServedEvents.Data(s, member.LabelOf));
         // this server's own prompts: a sampler another member finishes sooner goes there (the offload policy)
         queue.PlanRemote = HiveOffload.For(_member, peer, registry, services, runtime).PlanForQueueAsync;
         log.LogInformation("[hive] member {Device} on {Backend} ({Budget:0.#} GB), tracker {Tracker}",

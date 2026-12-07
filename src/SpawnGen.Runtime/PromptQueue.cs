@@ -246,6 +246,15 @@ public sealed class PromptQueue : IDisposable
     public const string PlacementEvent = "spawngen.placement";
 
     /// <summary>
+    /// The event for a slice this device served for another member of the hive (SpawnGen's own): data { request, requester, nodes, seconds, error };
+    /// seconds is null while it runs. Published by the host's hive member (<see cref="Announce"/>), so the Studio of the device doing the work shows it.
+    /// </summary>
+    public const string ServedEvent = "spawngen.served";
+
+    /// <summary>Publishes an event of the host's own (the hive's) on this queue's event stream, where the Studio listens.</summary>
+    public void Announce(string type, JsonObject data) => _events.Publish(new RunEvent(type, data));
+
+    /// <summary>
     /// Runs at the start of a prompt that reuses no cached model (<see cref="PromptExecutor.UnrelatedPromptStarting"/>): an engine frees the
     /// models of earlier workflows here, before this one loads its own.
     /// </summary>

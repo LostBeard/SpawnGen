@@ -54,7 +54,7 @@ public class RemoteSliceTests
         new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(KSampler).Assembly).AddAssembly(typeof(HiveTestWait).Assembly);
 
     /// <summary>Two enrolled devices linked over real RTC: A gets a <see cref="SliceClient"/>, B a <see cref="SlicePeer"/>; both sessions started.</summary>
-    static async Task<(SwarmLink Link, SliceClient Client, SlicePeer Peer)> LinkAsync(PromptExecutor peerExecutor, string peerBackend)
+    static async Task<(SwarmLink Link, SliceClient Client, SlicePeer Peer)> LinkAsync(PromptExecutor peerExecutor, string peerBackend, Func<int>? queueAhead = null)
     {
         var crypto = new DotNetCrypto();
         var root = await SwarmKey.GenerateAsync(crypto);
@@ -72,7 +72,7 @@ public class RemoteSliceTests
         }
         var link = await SwarmLink.ConnectAsync(crypto, a, await Verifier(), b, await Verifier());
         var client = new SliceClient(link.A);
-        var peer = new SlicePeer(peerExecutor, peerBackend);
+        var peer = new SlicePeer(peerExecutor, peerBackend) { QueueAhead = queueAhead };
         peer.Attach(link.B);
         link.A.Start();
         link.B.Start();
@@ -166,6 +166,42 @@ public class RemoteSliceTests
         public void OnNodeProgress(string nodeId, double value, double max, string? message) => Add($"progress {nodeId} {value}/{max} {message}");
         public void OnNodePreview(string nodeId, byte[] png) => Add($"preview {nodeId} {png.Length}");
         public void OnNodeExecuted(string nodeId, NodeOutputs outputs) => Add($"executed {nodeId}");
+    }
+
+    /// <summary>
+    /// Seven and Lore's two-machine run (2026-12-07): the slice waited behind the serving device's own prompt with nothing on the requester's
+    /// screen, and the serving device said nothing about serving. Now the requester's node gets "waiting on the other device: N prompts of its
+    /// own ahead" first, and the peer reports the slice (requester, node types) when it starts and when it ends (seconds, no error).
+    /// </summary>
+    [Test, CancelAfter(120_000)]
+    public async Task The_requester_hears_that_its_slice_waits_and_the_peer_reports_what_it_serves()
+    {
+        var registry = Registry();
+        var (link, client, peer) = await LinkAsync(new PromptExecutor(registry), "cpu", queueAhead: () => 2);
+        using (link)
+        {
+            var served = new List<SlicePeer.ServedSlice>();
+            peer.Serving += s => { lock (served) served.Add(s); };
+            var g = new PromptGraph();
+            g.Add("pic", "EmptyImage", ("width", 8L), ("height", 8L), ("batch_size", 1L), ("color", 0L));
+            g.Add("steps", "HiveTestSteps", ("image", PromptInput.Link("pic")));
+            g.Add("out", "PreviewAny", ("source", PromptInput.Link("steps")));
+            var seen = new Recorder();
+            await new PromptExecutor(registry).ExecuteAsync(g, new ExecutionOptions
+            {
+                OutputNodeIds = ["out"],
+                Remote = new Dictionary<string, IRemoteSliceRunner> { ["steps"] = new SwarmSliceRunner(client, "cpu") },
+            }, seen);
+            var progress = seen.Events.Where(e => e.StartsWith("progress steps")).ToList();
+            TestContext.Out.WriteLine(string.Join(" | ", progress));
+            Assert.That(progress[0], Does.Contain("waiting on the other device: 2 prompts of its own ahead"), "the wait comes first");
+            Assert.That(served, Has.Count.EqualTo(2), "start and end");
+            Assert.That(served[0].Seconds, Is.Null);
+            Assert.That(served[1].Seconds, Is.GreaterThan(0));
+            Assert.That(served[1].Error, Is.Null);
+            Assert.That(served[1].NodeTypes, Does.Contain("HiveTestSteps"));
+            Assert.That(served[1].RequesterId, Has.Length.EqualTo(64), "the requester's device id");
+        }
     }
 
     [Test, CancelAfter(120_000)]

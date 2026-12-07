@@ -3428,6 +3428,16 @@
             case SpawnGen.Runtime.PromptQueue.PlacementEvent:
                 OnPlacement(data);
                 break;
+            case SpawnGen.Runtime.PromptQueue.ServedEvent when data["seconds"] is not null:
+            {
+                // a slice this device ran for another member of the hive (its end; the start is in the console)
+                var nodes = string.Join(", ", (data["nodes"] as JsonArray ?? []).Select(n => (string?)n));
+                var line = $"served {nodes} for {(string?)data["requester"]} in {(double?)data["seconds"]:0.#} s"
+                    + ((string?)data["error"] is { } error ? $": failed ({error})" : "");
+                _hiveActivity.Insert(0, (DateTime.Now, line, []));
+                if (_hiveActivity.Count > 8) _hiveActivity.RemoveAt(_hiveActivity.Count - 1);
+                break;
+            }
             case "preview" when node is { } previewId && _doc.Graph.FindNode(previewId) is { } previewed && (string?)data["image"] is { } dataUrl:
                 previewed.Previews = [new NodePreview(dataUrl)]; // a sampler's current guess, replaced at every step
                 break;

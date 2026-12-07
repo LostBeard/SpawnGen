@@ -285,7 +285,7 @@ public sealed class BrowserHive : IAsyncDisposable
             Backend = SliceBackend.Of(runtime.Accelerator);
             // a browser cannot tell its GPU memory (SpawnDev.ILGPU's MemorySize on WebGPU is the 2 GB buffer limit): the user's setting, else 4 GB
             long budget = runtime.ModelMemoryBytes ?? runtime.DeviceMemoryBytes ?? 4L << 30;
-            var peer = new SlicePeer((graph, options, observer, ct) => _engine.Queue.RunAsync(graph, options, observer, ct), Backend, runtime);
+            var peer = new SlicePeer((graph, options, observer, ct) => _engine.Queue.RunAsync(graph, options, observer, ct), Backend, runtime) { QueueAhead = () => _engine.Queue.Remaining };
             var host = new SpawnGenSkillHost(peer, budget, () => Task.FromResult<IReadOnlyList<string>>([]), runtime);
             Console.WriteLine($"[hive] joining the hive as {Backend}");
             // a newer registry (the owner paired another device) is kept for the next start
@@ -296,6 +296,9 @@ public sealed class BrowserHive : IAsyncDisposable
                 keepTrustState: trust => { if (Stored() is { } k) Keep(k.Root, k.Hive, k.Registry, k.Tracker, trust); return Task.CompletedTask; });
             // this page's own prompts: a sampler another member finishes sooner goes there (the offload policy)
             _engine.Queue.PlanRemote = HiveOffload.For(_member, peer, _engine.Registry, _engine, runtime).PlanForQueueAsync;
+            // what this browser serves for others shows in its own Hive panel (and the console)
+            var served = _member;
+            peer.Serving += s => _engine.Queue.Announce(SpawnGen.Runtime.PromptQueue.ServedEvent, ServedEvents.Data(s, served.LabelOf));
             // the panel's "connected to N device(s)" follows the sessions as they open and close
             _member.SessionsChanged += () => Changed?.Invoke();
             _member.HandshakeFailed += r => { if (r.Failure == SpawnDev.Swarm.Handshake.HandshakeFailure.LocalVersionTooOld) Changed?.Invoke(); };

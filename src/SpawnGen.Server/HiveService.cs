@@ -28,7 +28,7 @@ public sealed class HiveService(ServerOptions options, PromptQueue queue, MlRunt
         try { identity = await HiveIdentity.LoadAsync(crypto, options.HiveFolder!); }
         catch (InvalidOperationException e) { log.LogWarning("[hive] {Message}", e.Message); return; }
         string backend = SliceBackend.Of(runtime.Accelerator);
-        long budget = runtime.ModelMemoryBytes ?? runtime.Accelerator.MemorySize;
+        long budget = runtime.ModelMemoryBytes ?? runtime.DeviceMemoryBytes ?? 4L << 30;
         var peer = new SlicePeer((graph, opts, observer, ct) => queue.RunAsync(graph, opts, observer, ct), backend, runtime);
         var host = new SpawnGenSkillHost(peer, budget, () => source.KnownContentIdsAsync(_stop.Token), runtime);
         _member = await HiveSliceMember.StartAsync(crypto, identity, peer, host);

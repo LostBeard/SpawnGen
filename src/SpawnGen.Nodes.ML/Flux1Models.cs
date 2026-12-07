@@ -159,7 +159,7 @@ internal sealed class Flux1DiffusionModel(MlRuntime runtime, string name, string
 
     public UNetRun BeginRun(Accelerator accelerator) => new Flux1Run(this, accelerator);
 
-    long ResidentBytes => Math.Max(1L << 30, runtime.Accelerator.MemorySize - (3L << 30));
+    long ResidentBytes => runtime.ResidentWeightBytes;
 
     public async Task<Flux1Weights> WeightsAsync(CancellationToken ct)
     {

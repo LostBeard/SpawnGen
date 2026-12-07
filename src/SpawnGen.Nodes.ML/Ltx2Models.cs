@@ -59,7 +59,7 @@ internal sealed class Ltx2TextModel(MlRuntime runtime, string name, (string Repo
     public int FirstTowerWidth => Width;
     public SdTextEncoder? TextEncoder => null;
 
-    long ResidentBytes => Math.Max(1L << 30, runtime.Accelerator.MemorySize - (3L << 30));
+    long ResidentBytes => runtime.ResidentWeightBytes;
 
     /// <summary>The prompt's ids as ComfyUI feeds Gemma: BOS, then the SentencePiece ids (the left padding to 1024 is the encoder's business).</summary>
     public async Task<int[]> TokenizeAsync(string text, CancellationToken ct)
@@ -125,7 +125,7 @@ internal sealed class Ltx2DiffusionModel(MlRuntime runtime, string name, string 
     public ModelSampling Sampling { get; } = new(ModelSigmas.Flow(ModelSigmas.Sd3Shift(1.0), 1), PredictionType.Const);
     public SdUNet? UNet => null;
 
-    long ResidentBytes => Math.Max(1L << 30, runtime.Accelerator.MemorySize - (3L << 30));
+    long ResidentBytes => runtime.ResidentWeightBytes;
 
     IReadOnlyList<LoraUse> _loras = [];
     readonly List<Ltx2Lora> _openLoras = [];

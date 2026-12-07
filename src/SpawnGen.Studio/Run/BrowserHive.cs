@@ -283,7 +283,8 @@ public sealed class BrowserHive : IAsyncDisposable
             if (_member is not null || !_leadership.IsLeader) return;
             var runtime = await _engine.GetAsync();
             Backend = SliceBackend.Of(runtime.Accelerator);
-            long budget = runtime.ModelMemoryBytes ?? (runtime.Accelerator.MemorySize > 0 ? runtime.Accelerator.MemorySize : 4L << 30);
+            // a browser cannot tell its GPU memory (SpawnDev.ILGPU's MemorySize on WebGPU is the 2 GB buffer limit): the user's setting, else 4 GB
+            long budget = runtime.ModelMemoryBytes ?? runtime.DeviceMemoryBytes ?? 4L << 30;
             var peer = new SlicePeer((graph, options, observer, ct) => _engine.Queue.RunAsync(graph, options, observer, ct), Backend, runtime);
             var host = new SpawnGenSkillHost(peer, budget, () => Task.FromResult<IReadOnlyList<string>>([]), runtime);
             Console.WriteLine($"[hive] joining the hive as {Backend}");

@@ -3,7 +3,7 @@
 // registry: every option of every choice widget and switch once, plus example-variants-large.json's large settings) drives it: per variant
 // the Example is opened from the menu (so its pictures load as a visitor's do), the varied prompt is loaded over it, Queue, wait, and every
 // result file must decode. Installed Chrome, real GPU, persistent profile PROFILE (default out/site-profile, drive-site-examples' own).
-// STUDIO_URL (default http://localhost:5300/, a local publish), ONLY (substrings of the variant or example name, | separated), LARGE=0 (skip
+// STUDIO_URL (default http://localhost:5300/, a local publish), ONLY (substrings of the variant or example name, | separated), KEEP_TABS=1 (keep every variant's tab open), LARGE=0 (skip
 // the large ones) / LARGE=only, MAX_MINUTES per variant (30). Writes out/example-variants-result.json; exit 1 when any variant failed.
 const { chromium } = require('playwright-core');
 const fs = require('fs');
@@ -92,6 +92,10 @@ const variants = all.filter(v => {
     results.push({ example: v.example_name, variant: v.name, outcome, secs, detail, errors: errs.slice(0, 4), shot: ok ? null : shot });
     console.log(`${ok ? 'PASS' : 'FAIL'} ${v.example_name} | ${v.name}: ${outcome} in ${secs} s${detail ? ' | ' + detail : ''}${errs.length ? ' | ' + errs.slice(0, 2).join(' || ') : ''}`);
     fs.writeFileSync(path.join(OUT, 'example-variants-result.json'), JSON.stringify({ url: URL, adapter, results }, null, 1));
+    // each variant on its own: close the tabs it opened (2026-12-07: with every variant's tab kept open, the 51st prompt never finished,
+    // while the same variant alone ran in 31 s; KEEP_TABS=1 keeps them, to reproduce that)
+    if (process.env.KEEP_TABS !== '1')
+      while (await page.locator('.tabs .tab').count() > 1) await page.locator('.tabs .tab button[title="Close this workflow"]').first().click();
   }
   const failed = results.filter(r => !(r.outcome === 'ran' && r.errors.length === 0));
   console.log(`${results.length - failed.length} of ${results.length} variants ran clean${failed.length ? '; FAILED: ' + failed.map(f => f.variant).join(' | ') : ''}`);

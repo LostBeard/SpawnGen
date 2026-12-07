@@ -111,6 +111,21 @@ public sealed class MlRuntime : IDisposable
     }
 
     /// <summary>
+    /// The device's memory in bytes, or null when nothing can tell: CUDA and OpenCL report it (Accelerator.MemorySize); a browser backend
+    /// cannot (there SpawnDev.ILGPU's MemorySize is the largest single buffer, 2 GB on WebGPU, not memory: Data, 2026-12-07), so the user's
+    /// <see cref="ModelMemoryBytes"/> stands for it there. Model nodes size their resident weights from this, and the hive its budget.
+    /// </summary>
+    public long? DeviceMemoryBytes =>
+        Accelerator.AcceleratorType is ILGPU.Runtime.AcceleratorType.Cuda or ILGPU.Runtime.AcceleratorType.OpenCL && Accelerator.MemorySize > 0
+            ? Accelerator.MemorySize : ModelMemoryBytes;
+
+    /// <summary>
+    /// The weights a streamed model keeps resident: the device's memory less 3 GB for activations and the rest, at least 1 GB; 1 GB when the
+    /// device's memory is not known (a browser with no "GPU memory for models" setting).
+    /// </summary>
+    public long ResidentWeightBytes => DeviceMemoryBytes is { } memory ? Math.Max(1L << 30, memory - (3L << 30)) : 1L << 30;
+
+    /// <summary>
     /// True when models are kept by the manager (a budget is set, or the device reports its free memory): every model is then acquired
     /// with a lease that lasts until <see cref="EndPromptAsync"/>, and the engine must let loader nodes run again each prompt
     /// (PromptExecutor.ReacquireModels). False: models are kept by the older rules (freed when an unrelated workflow starts).

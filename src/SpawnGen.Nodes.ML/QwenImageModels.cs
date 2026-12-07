@@ -230,7 +230,7 @@ internal sealed class QwenImageDiffusionModel(MlRuntime runtime, string name, st
     public UNetRun BeginRun(Accelerator accelerator) => new QwenImageRun(this, accelerator);
 
     /// <summary>The device memory the transformer keeps resident: all but 3 GB of the device (the rest of its blocks stream from the file).</summary>
-    long ResidentBytes => Math.Max(1L << 30, runtime.Accelerator.MemorySize - (3L << 30));
+    long ResidentBytes => runtime.ResidentWeightBytes;
 
     /// <summary>
     /// The transformer for this picture size (token grid = latent / 2) and these reference latents' token grids (Qwen-Image Edit: each side halved,

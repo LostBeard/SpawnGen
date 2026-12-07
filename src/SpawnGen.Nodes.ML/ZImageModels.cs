@@ -111,7 +111,7 @@ internal sealed class ZImageDiffusionModel(MlRuntime runtime, string name, strin
     public UNetRun BeginRun(Accelerator accelerator) => new ZImageRun(this, accelerator);
 
     /// <summary>The device memory the transformer keeps resident: all but 3 GB of the device (the rest of its blocks stream from the file).</summary>
-    long ResidentBytes => Math.Max(1L << 30, runtime.Accelerator.MemorySize - (3L << 30));
+    long ResidentBytes => runtime.ResidentWeightBytes;
 
     /// <summary>The transformer for this picture size; each call passes its caption's length (the prompt and the negative differ).</summary>
     public async Task<ZImageTransformer> TransformerAsync(int rows, int cols, CancellationToken ct)

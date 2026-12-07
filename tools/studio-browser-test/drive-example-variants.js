@@ -40,6 +40,9 @@ const variants = all.filter(v => {
   });
   let problems = [];
   let trace = [];
+  // NODETIMES=1: the engine prints one '[nodetimes] run: N ms (execution_...)' line per finished prompt, also one that ran nothing new
+  let runsLogged = 0, lastRunMs = -1;
+  page.on('console', m => { if (/^\[nodetimes\] run: .*\(execution_/.test(m.text())) { runsLogged++; lastRunMs = +(m.text().match(/run: (\d+) ms/) || [])[1]; } });
   // NODETIMES=1: every console line goes to out/variants-console.log too (a failure's whole stack)
   if (process.env.NODETIMES === '1') { fs.writeFileSync(path.join(OUT, 'variants-console.log'), ''); page.on('console', m => fs.appendFileSync(path.join(OUT, 'variants-console.log'), new Date().toISOString().slice(11, 23) + ' ' + m.type() + ' ' + m.text() + String.fromCharCode(10))); }
   page.on('console', m => { const t = m.text(); if (m.type() === 'error') problems.push(t.slice(0, 300)); if (/^\[(stage|gpu|models|nodetimes)\]|LTX-Video:/.test(t)) trace.push(new Date().toISOString().slice(11, 19) + ' ' + t.slice(0, 220)); });
@@ -82,6 +85,7 @@ const variants = all.filter(v => {
     await page.setInputFiles('input[accept=".json,.png"]', file);
     await page.waitForTimeout(1500);
     const before = await runs(), t0 = Date.now(), blobsBefore = await page.evaluate(() => window.__resultBlobs.length);
+    const loggedBefore = runsLogged;
     if (process.env.SHOT_BEFORE === '1') await page.screenshot({ path: path.join(OUT, 'variant-before-' + (n + 1) + '.png') });
     await page.click('button:has-text("Queue")');
     let outcome = 'timed out', detail = '', lastStatus = '';
@@ -95,7 +99,9 @@ const variants = all.filter(v => {
       if (/fail|error|could not|not supported|needs|cannot|exceeds/i.test(toast) && !/Running/.test(status)) { outcome = 'ERROR'; detail = toast.slice(0, process.env.NODETIMES === '1' ? 3000 : 300); break; }
       // finished: History grew, or (History keeps only the last 50 runs) new result files came and the status left Running
       const newResults = (await page.evaluate(() => window.__resultBlobs.length)) > blobsBefore;
-      if (((await runs()) > before || newResults) && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
+      // a changed setting that makes nothing run again was not applied, or the node ignores it: a failure, not a pass
+      if (runsLogged > loggedBefore && !newResults && (await runs()) <= before && lastRunMs >= 0 && lastRunMs < 20 && !/Running|Queued/.test(status)) { outcome = 'ERROR'; detail = 'the change ran nothing (all cached: ' + lastRunMs + ' ms)'; break; }
+      if (((await runs()) > before || newResults || runsLogged > loggedBefore) && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }

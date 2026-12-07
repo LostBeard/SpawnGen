@@ -46,6 +46,22 @@ public class ExampleVariantsTests
                     if (input.Widget is not { } w || Skip.Contains(input.Name) || w.Upload is not null) continue;
                     var current = nodeJson["inputs"]?[input.Name];
                     if (current is JsonArray) continue;   // linked
+                    // an input of a dynamic combo's options (Save Audio (Advanced)'s format.quality): every choice of every option that has it,
+                    // each with that option chosen (2026-12-07: quality 320k under flac changed nothing, and opus's own choices were never tried)
+                    if (input.DynamicParent is { } parent && input.Variants is { } byOption)
+                    {
+                        foreach (var (option, variant) in byOption)
+                            foreach (var choice in variant.Widget?.ResolveOptions() ?? [])
+                            {
+                                if (Equals(choice, variant.Widget?.Default?.ToString()) || !seen.Add((type, input.Name, option + "/" + choice))) continue;
+                                variants.Add(new JsonObject
+                                {
+                                    ["example"] = file, ["example_name"] = name, ["name"] = $"{type}.{parent} = \"{option}\", {input.Name} = \"{choice}\"",
+                                    ["set"] = new JsonObject { [id] = new JsonObject { [parent] = option, [input.Name] = choice } },
+                                });
+                            }
+                        continue;
+                    }
                     IEnumerable<JsonNode?> others;
                     if (w.Kind == WidgetKind.Boolean)
                     {
@@ -63,10 +79,11 @@ public class ExampleVariantsTests
                     foreach (var v in others)
                     {
                         if (!seen.Add((type, input.Name, v!.ToJsonString()))) continue;
+                        var set = new JsonObject { [input.Name] = v.DeepClone() };
                         variants.Add(new JsonObject
                         {
                             ["example"] = file, ["example_name"] = name, ["name"] = $"{type}.{input.Name} = {v.ToJsonString()}",
-                            ["set"] = new JsonObject { [id] = new JsonObject { [input.Name] = v.DeepClone() } },
+                            ["set"] = new JsonObject { [id] = set },
                         });
                     }
                 }

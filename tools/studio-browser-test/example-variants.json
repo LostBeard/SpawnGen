@@ -1054,9 +1054,10 @@
     {
       "example": "speech.json",
       "example_name": "Speak and listen (Kokoro, then Parakeet)",
-      "name": "SaveAudioAdvanced.format.quality = \u0022128k\u0022",
+      "name": "SaveAudioAdvanced.format = \u0022mp3\u0022, format.quality = \u0022128k\u0022",
       "set": {
         "2": {
+          "format": "mp3",
           "format.quality": "128k"
         }
       }
@@ -1064,9 +1065,54 @@
     {
       "example": "speech.json",
       "example_name": "Speak and listen (Kokoro, then Parakeet)",
-      "name": "SaveAudioAdvanced.format.quality = \u0022320k\u0022",
+      "name": "SaveAudioAdvanced.format = \u0022mp3\u0022, format.quality = \u0022320k\u0022",
       "set": {
         "2": {
+          "format": "mp3",
+          "format.quality": "320k"
+        }
+      }
+    },
+    {
+      "example": "speech.json",
+      "example_name": "Speak and listen (Kokoro, then Parakeet)",
+      "name": "SaveAudioAdvanced.format = \u0022opus\u0022, format.quality = \u002264k\u0022",
+      "set": {
+        "2": {
+          "format": "opus",
+          "format.quality": "64k"
+        }
+      }
+    },
+    {
+      "example": "speech.json",
+      "example_name": "Speak and listen (Kokoro, then Parakeet)",
+      "name": "SaveAudioAdvanced.format = \u0022opus\u0022, format.quality = \u002296k\u0022",
+      "set": {
+        "2": {
+          "format": "opus",
+          "format.quality": "96k"
+        }
+      }
+    },
+    {
+      "example": "speech.json",
+      "example_name": "Speak and listen (Kokoro, then Parakeet)",
+      "name": "SaveAudioAdvanced.format = \u0022opus\u0022, format.quality = \u0022192k\u0022",
+      "set": {
+        "2": {
+          "format": "opus",
+          "format.quality": "192k"
+        }
+      }
+    },
+    {
+      "example": "speech.json",
+      "example_name": "Speak and listen (Kokoro, then Parakeet)",
+      "name": "SaveAudioAdvanced.format = \u0022opus\u0022, format.quality = \u0022320k\u0022",
+      "set": {
+        "2": {
+          "format": "opus",
           "format.quality": "320k"
         }
       }

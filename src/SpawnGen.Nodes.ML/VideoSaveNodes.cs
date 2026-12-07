@@ -1,3 +1,6 @@
+using ILGPU;
+using ILGPU.Runtime;
+using SpawnDev.ILGPU;
 using SpawnDev.Codecs.Video;
 using SpawnGen.Engine.Nodes;
 using SpawnGen.Engine.Types;
@@ -48,12 +51,14 @@ internal static class VideoFiles
         VideoCodec codec, int? qindex, NodeContext context, IServiceProvider services)
     {
         var accelerator = (await GpuHelpers.RuntimeAsync(services)).Accelerator;
-        var bytes = await EncodeAsync(frames, fps, audio, container, codec, qindex, accelerator);
         int w = frames.Width, h = frames.Height;
         var prefix = SavePrefix.ComputeVars(filenamePrefix, w, h, DateTime.Now);
         var mp4 = container == VideoContainer.Mp4;
         var extension = container switch { VideoContainer.Mp4 => "mp4", VideoContainer.Mkv => "mkv", _ => "webm" };
-        var file = (await Results.For(services).SaveAsync("output", prefix, bytes, extension)) with
+        // the file is built on the device and stored from there (Codecs 1.1.7: in the browser straight into JS, nothing in the .NET heap)
+        var store = Results.For(services);
+        var file = (await EncodeOnDeviceAsync(frames, fps, audio, container, codec, qindex, accelerator,
+            view => store.SaveDeviceAsync("output", prefix, view, extension))) with
         {
             Metadata = new ResultMetadata("video", w, h)
             {
@@ -70,20 +75,43 @@ internal static class VideoFiles
     /// crosses to the host; 2026-12-07, it had been a .NET pixel loop into float[]s, the .NET heap in the browser). RGBA frames lose their
     /// alpha on the device first. A clip held in several buffers cannot be encoded yet: Codecs' encoder takes one buffer of frames.
     /// </summary>
-    public static async Task<byte[]> EncodeAsync(ImageBatch frames, double fps, AudioClip? audio, VideoContainer container, VideoCodec codec, int? qindex,
-        ILGPU.Runtime.Accelerator accelerator)
+    public static Task<byte[]> EncodeAsync(ImageBatch frames, double fps, AudioClip? audio, VideoContainer container, VideoCodec codec, int? qindex,
+        ILGPU.Runtime.Accelerator accelerator) =>
+        EncodeOnDeviceAsync(frames, fps, audio, container, codec, qindex, accelerator, async view => await view.CopyToHostAsync());
+
+    /// <summary>
+    /// <see cref="EncodeAsync"/> with the file on the device: <paramref name="consume"/> gets exactly the file as a device view, valid while it runs
+    /// (SpawnDev.Codecs 1.1.7's EncodeToDeviceAsync). The frames go to the encoder as they are held, one view per part of the clip (a clip larger
+    /// than one GPU buffer is in parts: 2026-12-07, TJ's 1344x960 x 185 frames), grey / RGB / RGBA as they are (FrameChannels); a two-channel
+    /// picture is made RGB in a kernel first.
+    /// </summary>
+    public static async Task<T> EncodeOnDeviceAsync<T>(ImageBatch frames, double fps, AudioClip? audio, VideoContainer container, VideoCodec codec, int? qindex,
+        ILGPU.Runtime.Accelerator accelerator, Func<ILGPU.Runtime.ArrayView1D<byte, ILGPU.Stride1D.Dense>, Task<T>> consume)
     {
         if (frames.Batch == 0) throw new ArgumentException("There are no frames to save.");
-        int w = frames.Width, h = frames.Height;
-        var parts = await frames.DevicePartsAsync(accelerator);
-        if (parts.Count > 1)
-            throw new NotSupportedException($"This clip ({frames.Batch} frames of {w}x{h}) is larger than one GPU buffer, and the video encoder takes one buffer of frames for now.");
-        var view = parts[0].View;
-        using var rgb = frames.Channels == 3 ? null : accelerator.Allocate1D<float>((long)frames.Batch * w * h * 3);
-        if (rgb is not null) { ImageKernels.ToRgb(accelerator, view, frames.Channels, rgb.View); view = rgb.View; }
-        var (num, den) = Rational(fps);
-        using var encoder = new VideoFileEncoderGpu(accelerator);
-        return await encoder.EncodeAsync(view, frames.Batch, w, h, num, den, Audio(audio), new VideoFileEncodeOptions { Container = container, Codec = codec, QIndex = qindex });
+        int w = frames.Width, h = frames.Height, channels = frames.Channels;
+        var views = (await frames.DevicePartsAsync(accelerator)).Select(p => p.View).ToList();
+        var owned = new List<IDisposable>();
+        try
+        {
+            if (channels == 2)
+            {
+                for (int i = 0; i < views.Count; i++)
+                {
+                    var rgb = accelerator.Allocate1D<float>(views[i].Length / 2 * 3);
+                    owned.Add(rgb);
+                    ImageKernels.ToRgb(accelerator, views[i], 2, rgb.View);
+                    views[i] = rgb.View;
+                }
+                channels = 3;
+            }
+            var (num, den) = Rational(fps);
+            using var encoder = new VideoFileEncoderGpu(accelerator);
+            var file = await encoder.EncodeToDeviceAsync(views, w, h, num, den, Audio(audio),
+                new VideoFileEncodeOptions { Container = container, Codec = codec, QIndex = qindex, FrameChannels = channels });
+            return await consume(file);
+        }
+        finally { foreach (var o in owned) o.Dispose(); }
     }
 }
 

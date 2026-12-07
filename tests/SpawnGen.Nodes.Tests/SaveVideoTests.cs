@@ -103,6 +103,29 @@ public class SaveVideoTests
         Assert.That(cut.Data, Is.EqualTo(host.Data[(3 * 64 * 48 * 3)..]));
     }
 
+    /// <summary>
+    /// A clip held in parts (a clip larger than one GPU buffer comes from the library that way; TJ's 1344x960 x 185 frames is 2.86 GB) saves the
+    /// same file as the same frames in one buffer (Codecs 1.1.7: the encoder takes the parts, and the file is built on the device).
+    /// </summary>
+    [Test]
+    public async Task A_clip_held_in_parts_saves_the_same_file_as_one_buffer()
+    {
+        using var context = Context.Create(b => b.CPU());
+        using var accelerator = context.CreateCPUAccelerator(0);
+        var whole = Frames(4, 64, 48);
+        long item = 64L * 48 * 3;
+        var parts = new List<MemoryBuffer1D<float, ILGPU.Stride1D.Dense>>
+        {
+            accelerator.Allocate1D(whole.Data.AsSpan(0, (int)item).ToArray()),
+            accelerator.Allocate1D(whole.Data.AsSpan((int)item, (int)(3 * item)).ToArray()),
+        };
+        using var split = ImageBatch.FromDeviceParts(48, 64, 3, parts);
+        Assert.That(split.IsSplit, Is.True);
+        var a = await VideoFilesAccess.EncodeAsync(whole, 12.0, null, VideoContainer.WebM, VideoCodec.Vp9, VideoFilesAccess.QIndexFromCrf(20), accelerator);
+        var b = await VideoFilesAccess.EncodeAsync(split, 12.0, null, VideoContainer.WebM, VideoCodec.Vp9, VideoFilesAccess.QIndexFromCrf(20), accelerator);
+        Assert.That(b, Is.EqualTo(a));
+    }
+
     [Test]
     public async Task An_AV1_MP4_is_an_MP4()
     {

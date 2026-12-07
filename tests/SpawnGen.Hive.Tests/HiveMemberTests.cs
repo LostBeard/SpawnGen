@@ -39,6 +39,49 @@ public class HiveMemberTests
         PickTimeout = TimeSpan.FromSeconds(30), DemandWindow = TimeSpan.FromSeconds(30),
     };
 
+    /// <summary>
+    /// TJ (2026-12-07): an open Hive panel said "connected to 0 device(s)" on one device and 1 on the other: nothing told it the count changed.
+    /// SessionsChanged fires when a session opens and when it closes, and Sessions already counts the change when it does.
+    /// </summary>
+    [Test, CancelAfter(180_000)]
+    public async Task SessionsChanged_fires_when_a_session_opens_and_closes_with_the_count_already_updated()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "spawngen-hive-" + Guid.NewGuid().ToString("N"));
+        var tracker = WebApplication.CreateBuilder();
+        tracker.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var trackerApp = tracker.Build();
+        trackerApp.UseWebSockets();
+        trackerApp.UseRtcSignaling("/announce");
+        await trackerApp.StartAsync();
+        string trackerUrl = trackerApp.Urls.Single().Replace("http://", "ws://") + "/announce";
+        try
+        {
+            var crypto = new DotNetCrypto();
+            string owner = Path.Combine(root, "owner"), a = Path.Combine(root, "a"), b = Path.Combine(root, "b");
+            await HiveOwner.EnrollAsync(crypto, owner, trackerUrl, 1, [(a, "a", SwarmRole.Coordinator), (b, "b", SwarmRole.Coordinator)]);
+            var seenA = new System.Collections.Concurrent.ConcurrentQueue<int>();
+            var seenB = new System.Collections.Concurrent.ConcurrentQueue<int>();
+            await using var memberA = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, a), null, null, Fast());
+            memberA.SessionsChanged += () => seenA.Enqueue(memberA.Sessions);
+            var memberB = await HiveSliceMember.StartAsync(crypto, await HiveIdentity.LoadAsync(crypto, b), null, null, Fast());
+            memberB.SessionsChanged += () => seenB.Enqueue(memberB.Sessions);
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while ((!seenA.Contains(1) || !seenB.Contains(1)) && DateTime.UtcNow < deadline) await Task.Delay(100);
+            Assert.That(seenA, Does.Contain(1), "A was told of its session to B, counted");
+            Assert.That(seenB, Does.Contain(1), "B was told of its session to A, counted");
+
+            await memberB.DisposeAsync();
+            deadline = DateTime.UtcNow.AddSeconds(60);
+            while (seenA.LastOrDefault() != 0 && DateTime.UtcNow < deadline) await Task.Delay(100);
+            Assert.That(seenA.LastOrDefault(), Is.EqualTo(0), "A was told the session closed, and counts 0: " + string.Join(",", seenA));
+        }
+        finally
+        {
+            await trackerApp.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
     [Test, CancelAfter(300_000)]
     public async Task Members_started_from_their_folders_serve_slices_and_a_restart_keeps_the_device()
     {

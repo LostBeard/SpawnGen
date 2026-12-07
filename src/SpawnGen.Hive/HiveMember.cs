@@ -208,8 +208,19 @@ public sealed class HiveSliceMember : IAsyncDisposable
     /// <summary>This device's id in the hive (its public key, hex).</summary>
     public string DeviceId => _member.DeviceId;
 
-    /// <summary>How many members this device has a session with now.</summary>
-    public int Sessions => _member.Sessions;
+    /// <summary>How many members this device has an open session with now (the sessions slices can go over).</summary>
+    public int Sessions => _clients.Count;
+
+    /// <summary>
+    /// A session opened or closed (<see cref="Sessions"/> already counts it). A UI showing the count redraws on it: TJ (2026-12-07) saw an open Hive
+    /// panel say "connected to 0 device(s)" on one device and 1 on the other, because nothing told the panel the count changed. Raised on the
+    /// session's thread.
+    /// </summary>
+    public event Action? SessionsChanged;
+
+    /// <summary>A device's label in the hive's registry, from its id (hex public key), or null.</summary>
+    public string? LabelOf(string deviceId) =>
+        _member.Registry?.Members.FirstOrDefault(m => string.Equals(Convert.ToHexString(m.DevicePublicKey), deviceId, StringComparison.OrdinalIgnoreCase))?.Label;
 
     /// <summary>A newer device refused this one's handshake version (LocalVersionTooOld): this device needs an update.</summary>
     public bool NeedsUpdate { get; private set; }
@@ -246,7 +257,8 @@ public sealed class HiveSliceMember : IAsyncDisposable
             {
                 peer?.Attach(session);
                 self._clients[session] = new SliceClient(session);
-                _ = session.Closed.ContinueWith(_ => self._clients.TryRemove(session, out var _), TaskScheduler.Default);
+                self.SessionsChanged?.Invoke();
+                _ = session.Closed.ContinueWith(_ => { if (self._clients.TryRemove(session, out var _)) self.SessionsChanged?.Invoke(); }, TaskScheduler.Default);
             },
         };
         self._member = await HiveMember.StartAsync(crypto, membership, host, options);

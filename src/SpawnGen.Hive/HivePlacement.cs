@@ -147,6 +147,9 @@ public static class SliceSkills
 /// is excluded for this request. When the planner says this device, the slice runs on <paramref name="local"/>, a second executor of this
 /// device (the prompt's own executor is busy running the prompt).
 /// </summary>
+/// <summary>A remote runner that knows the name of the device it sends to (for the UI's placement labels).</summary>
+public interface INamedRunner { string DeviceName { get; } }
+
 public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expectedSeconds, Func<SwarmSession, SliceClient?> clientFor, PromptExecutor local,
     int attempts = 6) : IRemoteSliceRunner
 {
@@ -155,6 +158,9 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
 
     /// <summary>A route already picked for the first request (<see cref="HiveOffload"/> picks before the prompt starts); this runner owns it.</summary>
     public HiveRoute? Picked { get; set; }
+
+    /// <summary>The picked device's name for the UI (its registry label), set by the planner.</summary>
+    public string? DeviceName { get; set; }
 
     /// <summary>The request id the picked route was picked with.</summary>
     public Guid PickedRequestId { get; set; }
@@ -242,18 +248,83 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
     public static HiveOffload For(HiveSliceMember member, SlicePeer peer, NodeRegistry registry, IServiceProvider services, SpawnGen.Nodes.ML.MlRuntime runtime) =>
         new(member.Node, member.ClientFor, registry, runtime.ModelSource,
             new PromptExecutor(registry, services) { ReacquireModels = () => runtime.KeepsModelsByBudget }, backend: null,
-            key => peer.MeasuredSeconds.TryGetValue(key, out var s) ? s : null);
+            key => peer.MeasuredSeconds.TryGetValue(key, out var s) ? s : null)
+        { DeviceLabel = member.LabelOf };
 
-    /// <summary>For PromptQueue.PlanRemote.</summary>
-    public async Task<IReadOnlyDictionary<string, IRemoteSliceRunner>?> PlanForQueueAsync(PromptGraph graph, CancellationToken cancellationToken)
+    /// <summary>A device's label for the UI from its id (hex public key), or null when the registry does not name it.</summary>
+    public Func<string, string?>? DeviceLabel { get; init; }
+
+    /// <summary>For PromptQueue.PlanRemote: the runners and where every node of the prompt runs, for the UI.</summary>
+    public async Task<RemotePlan?> PlanForQueueAsync(PromptGraph graph, CancellationToken cancellationToken)
     {
-        var remote = await PlanAsync(graph, cancellationToken).ConfigureAwait(false);
-        foreach (var (id, runner) in Last) Console.WriteLine($"[hive] {id} goes to {(runner.Picked?.PeerId ?? "?")}");
-        return remote;
+        var plan = await PlanWithPlacementsAsync(graph, cancellationToken).ConfigureAwait(false);
+        foreach (var p in plan.Placements.Where(p => p.Reason is not null)) Console.WriteLine($"[hive] {p.NodeId} -> {p.Device}: {p.Reason}");
+        if (plan.Note is { } note) Console.WriteLine($"[hive] {note}");
+        return plan;
+    }
+
+    /// <summary>A peer's name for the UI: its label in the registry, else the start of its key.</summary>
+    string Name(string peerId) => DeviceLabel?.Invoke(peerId) is { Length: > 0 } label ? label : "device " + peerId[..Math.Min(12, peerId.Length)];
+
+    /// <summary>
+    /// <see cref="PlanAsync"/> with every node's placement: a candidate placed elsewhere names the device and why, a candidate kept here says why,
+    /// every other node runs here (no reason: the hive never considers it). <see cref="RemotePlan.Note"/> says so when the prompt has nothing
+    /// the hive could take.
+    /// </summary>
+    public async Task<RemotePlan> PlanWithPlacementsAsync(PromptGraph graph, CancellationToken cancellationToken = default)
+    {
+        var reasons = new Dictionary<string, (string Device, bool Here, string Reason)>(StringComparer.Ordinal);
+        var remote = await PlanAsync(graph, cancellationToken, reasons).ConfigureAwait(false);
+        var placements = Placements(graph, remote, reasons);
+        string? note = reasons.Count == 0
+            ? "Nothing in this workflow can run on another device of the hive yet: samplers can (a node that takes a MODEL and gives a LATENT)."
+            : null;
+        return new RemotePlan(remote, placements, note);
     }
 
     /// <summary>The runners of the last plan, by node id (tests and logs read where each slice went).</summary>
     public IReadOnlyDictionary<string, HiveSliceRunner> Last { get; private set; } = new Dictionary<string, HiveSliceRunner>();
+
+    /// <summary>
+    /// Where each node of <paramref name="graph"/> runs given its remote nodes: the executor pulls nodes from the outputs and a remote node's value
+    /// comes back whole, so a node runs HERE when a path from an output reaches it without passing through a remote node, and on a remote node's
+    /// device when it is in that node's slice (both, when both). <paramref name="reasons"/> gives the planner's words for its candidates.
+    /// </summary>
+    public static List<NodePlacement> Placements(PromptGraph graph, IReadOnlyDictionary<string, IRemoteSliceRunner> remote,
+        IReadOnlyDictionary<string, (string Device, bool Here, string Reason)> reasons)
+    {
+        var remoteIds = remote.Keys.ToHashSet(StringComparer.Ordinal);
+        var here = new HashSet<string>(StringComparer.Ordinal);
+        var sinks = graph.Nodes.Keys.Where(k => !graph.Nodes.Values.Any(n => n.Inputs.Values.Any(i => i.IsLink && i.NodeId == k))).ToList();
+        var stack = new Stack<string>(sinks.Where(k => !remoteIds.Contains(k)));
+        while (stack.Count > 0)
+        {
+            var id = stack.Pop();
+            if (!here.Add(id)) continue;
+            foreach (var input in graph.Nodes[id].Inputs.Values)
+                if (input.IsLink && input.NodeId is { } up && graph.Nodes.ContainsKey(up) && !remoteIds.Contains(up)) stack.Push(up);
+        }
+        var elsewhere = new Dictionary<string, List<string>>(StringComparer.Ordinal);   // node -> device names
+        foreach (var (rid, runner) in remote)
+        {
+            var name = runner is HiveSliceRunner h && h.DeviceName is { } n ? n : runner is INamedRunner named ? named.DeviceName : "another device";
+            foreach (var id in PromptSlicer.Upstream(graph, rid).Nodes.Keys)
+                (elsewhere.TryGetValue(id, out var list) ? list : elsewhere[id] = []).Add(name);
+        }
+        var placements = new List<NodePlacement>();
+        foreach (var id in graph.Nodes.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        {
+            reasons.TryGetValue(id, out var r);
+            if (elsewhere.TryGetValue(id, out var devices))
+            {
+                var names = string.Join(", ", devices.Distinct());
+                if (here.Contains(id)) placements.Add(new NodePlacement(id, "this device, " + names, true, r.Reason ?? $"needed here and on {names}"));
+                else placements.Add(new NodePlacement(id, names, false, r.Reason ?? $"part of the work sent to {names}"));
+            }
+            else placements.Add(new NodePlacement(id, "this device", true, r.Reason));
+        }
+        return placements;
+    }
 
     /// <summary>The prompt's nodes that may go to another device (rules 1, 8, 11).</summary>
     public IReadOnlyList<string> Candidates(PromptGraph graph)
@@ -288,23 +359,37 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
         && schema.Inputs.Any(i => i.Type.Name == "MODEL");
 
     /// <summary>The remote nodes of <paramref name="graph"/> with their runners (empty: everything runs here).</summary>
-    public async Task<IReadOnlyDictionary<string, IRemoteSliceRunner>> PlanAsync(PromptGraph graph, CancellationToken cancellationToken = default)
+    /// <param name="reasons">When given, gets each candidate's placement: (device, here, why).</param>
+    public async Task<IReadOnlyDictionary<string, IRemoteSliceRunner>> PlanAsync(PromptGraph graph, CancellationToken cancellationToken = default,
+        IDictionary<string, (string Device, bool Here, string Reason)>? reasons = null)
     {
         var remote = new Dictionary<string, IRemoteSliceRunner>(StringComparer.Ordinal);
         var last = new Dictionary<string, HiveSliceRunner>(StringComparer.Ordinal);
         foreach (var id in Candidates(graph))
         {
             var slice = PromptSlicer.Upstream(graph, id);
-            if (await SpawnGen.Nodes.ML.ModelIdentity.ModelsAsync(slice, source, cancellationToken).ConfigureAwait(false) is not { Count: > 0 } models) continue;
+            if (await SpawnGen.Nodes.ML.ModelIdentity.ModelsAsync(slice, source, cancellationToken).ConfigureAwait(false) is not { Count: > 0 } models)
+            {
+                reasons?.Add(id, ("this device", true, "kept here: its model files are not known by content, so no other device can be matched to them"));
+                continue;
+            }
             var skill = SliceSkills.Of(models, backend);
-            double seconds = expectedSeconds?.Invoke(skill.Key) ?? defaultSeconds;
+            double? measured = expectedSeconds?.Invoke(skill.Key);
+            double seconds = measured ?? defaultSeconds;
             var runner = new HiveSliceRunner(node, skill, seconds, clientFor, local);
             var requestId = Guid.NewGuid();
             var route = await node.PickAsync(skill, seconds, requestId, runner.TransferBytes(slice, null), [], cancellationToken).ConfigureAwait(false);
-            if (route.Session is null) { route.Dispose(); continue; }   // this device finishes first: an ordinary local node
+            if (route.Session is null)
+            {
+                route.Dispose();
+                reasons?.Add(id, ("this device", true, "kept here: this device finishes it first" + (measured is { } m ? $" (about {m:0} s here)" : "")));
+                continue;   // this device finishes first: an ordinary local node
+            }
             runner.Picked = route;
             runner.PickedRequestId = requestId;
+            runner.DeviceName = Name(route.PeerId);
             remote[id] = last[id] = runner;
+            reasons?.Add(id, (runner.DeviceName, false, $"sent to {runner.DeviceName}: it finishes first" + (measured is { } m2 ? $" (about {m2:0} s here)" : "")));
         }
         Last = last;
         return remote;

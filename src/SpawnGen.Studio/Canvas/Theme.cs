@@ -71,6 +71,8 @@ public static class Theme
     public const string Accent = "#4f8fe8";
     public const string Error = "#e05555";
     public const string Running = "#4caf50";
+    /// <summary>A node that runs on another device of the hive: its badge and progress.</summary>
+    public const string Remote = "#4f8fe6";
 
     public const string Font = "12px system-ui, 'Segoe UI', sans-serif";
     public const string TitleFont = "600 13px system-ui, 'Segoe UI', sans-serif";

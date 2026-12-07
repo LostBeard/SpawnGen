@@ -295,6 +295,8 @@ public sealed class BrowserHive : IAsyncDisposable
                 keepTrustState: trust => { if (Stored() is { } k) Keep(k.Root, k.Hive, k.Registry, k.Tracker, trust); return Task.CompletedTask; });
             // this page's own prompts: a sampler another member finishes sooner goes there (the offload policy)
             _engine.Queue.PlanRemote = HiveOffload.For(_member, peer, _engine.Registry, _engine, runtime).PlanForQueueAsync;
+            // the panel's "connected to N device(s)" follows the sessions as they open and close
+            _member.SessionsChanged += () => Changed?.Invoke();
             _member.HandshakeFailed += r => { if (r.Failure == SpawnDev.Swarm.Handshake.HandshakeFailure.LocalVersionTooOld) Changed?.Invoke(); };
             // the owner removed this device (Swarm 0.3.2 pushes the registry over open sessions): its sessions are closed; forget the membership
             _member.Member.RemovedFromHive += () => _ = OnRemovedAsync();
@@ -347,7 +349,8 @@ public sealed class BrowserHive : IAsyncDisposable
     {
         using var navigator = _js.Get<Navigator>("navigator");
         using var devices = navigator.MediaDevices;
-        using var stream = await devices.GetUserMedia(new { video = new { facingMode = "environment" }, audio = false });
+        using var stream = await devices.GetUserMedia(new { video = new { facingMode = "environment" }, audio = false })
+            ?? throw new InvalidOperationException("The browser gave no camera stream.");
         try
         {
             video.Muted = true;

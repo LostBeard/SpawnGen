@@ -234,9 +234,16 @@ public sealed class PromptQueue : IDisposable
 
     /// <summary>
     /// Asked before each QUEUED prompt runs (not direct runs: a slice served for another device is never sent on): the nodes to run on other
-    /// devices, with their runners (SpawnGen.Hive.HiveOffload), or null / empty for none.
+    /// devices, with their runners (SpawnGen.Hive.HiveOffload), or null for none. Its placements go out as a <see cref="PlacementEvent"/> event
+    /// before the prompt starts, so the UI labels every node with the device it runs on.
     /// </summary>
-    public Func<PromptGraph, CancellationToken, Task<IReadOnlyDictionary<string, IRemoteSliceRunner>?>>? PlanRemote { get; set; }
+    public Func<PromptGraph, CancellationToken, Task<RemotePlan?>>? PlanRemote { get; set; }
+
+    /// <summary>
+    /// The event a hive plan is published as (SpawnGen's own, not ComfyUI's): data { prompt_id, nodes: [{ node, device, here, reason }], note }.
+    /// Published before "execution_start" of the prompt it is for.
+    /// </summary>
+    public const string PlacementEvent = "spawngen.placement";
 
     /// <summary>
     /// Runs at the start of a prompt that reuses no cached model (<see cref="PromptExecutor.UnrelatedPromptStarting"/>): an engine frees the
@@ -270,6 +277,16 @@ public sealed class PromptQueue : IDisposable
 
     /// <summary>Forgets every cached node output: the next prompt runs every node.</summary>
     public void ClearResults() => _executor.Cache.Clear();
+
+    static JsonObject PlacementData(string promptId, RemotePlan plan) => new()
+    {
+        ["prompt_id"] = promptId,
+        ["nodes"] = new JsonArray([.. plan.Placements.Select(p => (JsonNode)new JsonObject
+        {
+            ["node"] = p.NodeId, ["device"] = p.Device, ["here"] = p.Here, ["reason"] = p.Reason,
+        })]),
+        ["note"] = plan.Note,
+    };
 
     async Task RunDirectAsync(QueuedPrompt item, DirectRun direct, CancellationToken ct)
     {
@@ -310,8 +327,15 @@ public sealed class PromptQueue : IDisposable
             IReadOnlyDictionary<string, IRemoteSliceRunner>? remote = null;
             if (PlanRemote is { } plan)
             {
-                try { remote = await plan(item.Graph, ct); }
-                catch (Exception e) when (e is not OperationCanceledException) { remote = null; Console.WriteLine($"[hive] offload plan failed, running here: {e.Message}"); }
+                RemotePlan? planned;
+                try { planned = await plan(item.Graph, ct); }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    planned = new RemotePlan(new Dictionary<string, IRemoteSliceRunner>(), [], $"The hive could not plan this prompt, so it all runs here: {e.Message}");
+                    Console.WriteLine($"[hive] offload plan failed, running here: {e.Message}");
+                }
+                remote = planned?.Runners;
+                if (planned is not null) _events.Publish(new RunEvent(PlacementEvent, PlacementData(item.Id, planned)));
             }
             result = await _executor.ExecuteAsync(item.Graph, new ExecutionOptions { PromptId = item.Id, ExtraPngInfo = item.ExtraPngInfo, PreviewMethod = item.PreviewMethod, OutputNodeIds = item.Outputs,
                 Settings = RunSettings.FromJson(item.ExtraData["spawngen_settings"]), Remote = remote is { Count: > 0 } ? remote : null }, observer, ct);

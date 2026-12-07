@@ -79,6 +79,19 @@ public sealed class ExecutionOptions
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? RemoteComputeHere { get; init; }
 }
 
+/// <summary>
+/// Where one node of a prompt runs, as a hive's planner decided before the prompt started (TJ, 2026-12-07: "nodes labelled by the device they
+/// will/are run(ning) on"). <paramref name="Device"/> is a person's label ("this device" for this one), <paramref name="Here"/> whether it is this
+/// device, <paramref name="Reason"/> why, in a few words, or null for a node the hive never considers.
+/// </summary>
+public sealed record NodePlacement(string NodeId, string Device, bool Here, string? Reason);
+
+/// <summary>
+/// A hive planner's decision for one prompt: the nodes to run elsewhere with their runners, where every node of the prompt runs
+/// (<see cref="Placements"/>, for the UI), and a sentence for the person when nothing could go anywhere else (<see cref="Note"/>).
+/// </summary>
+public sealed record RemotePlan(IReadOnlyDictionary<string, IRemoteSliceRunner> Runners, IReadOnlyList<NodePlacement> Placements, string? Note = null);
+
 /// <summary>Runs a slice of a prompt somewhere else (another executor, another device) and returns the outputs of the nodes asked for.</summary>
 public interface IRemoteSliceRunner
 {

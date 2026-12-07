@@ -20,16 +20,27 @@ public sealed class RunVisuals
 
     public double Fraction => ProgressMax > 0 ? Math.Clamp(ProgressValue / ProgressMax, 0, 1) : 0;
 
+    /// <summary>
+    /// In a hive: where each node of the last planned prompt runs (TJ, 2026-12-07: label nodes with the device they run on). Replaced by the next
+    /// plan, kept after the run so the person can see where things ran. Empty outside a hive.
+    /// </summary>
+    public Dictionary<int, (string Device, bool Here, string? Reason)> Placement { get; } = [];
+
+    /// <summary>Progress of nodes running on other devices, by node (they run alongside the node this device is executing).</summary>
+    public Dictionary<int, (double Value, double Max)> NodeProgress { get; } = [];
+
     public void BeginRun()
     {
         ExecutingNode = null;
         ProgressValue = ProgressMax = 0;
         Errors.Clear();
+        NodeProgress.Clear();
     }
 
     public void EndRun()
     {
         ExecutingNode = null;
         ProgressValue = ProgressMax = 0;
+        NodeProgress.Clear();
     }
 }

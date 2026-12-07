@@ -314,11 +314,21 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
         ctx.Stroke();
 
         // Progress along the bottom of the title bar while this node runs (a node that reports no steps just shows the green outline).
-        if (running && visuals.ProgressMax > 0)
+        // A node running on another device of the hive reports its own progress, alongside whatever runs here.
+        bool remote = visuals.Placement.TryGetValue(node.Id, out var place) && !place.Here;
+        if (remote && visuals.NodeProgress.TryGetValue(node.Id, out var rp) && rp.Max > 0)
+        {
+            ctx.FillStyle = Theme.Remote;
+            ctx.FillRect(geo.TitleBar.X + 1, geo.TitleBar.Bottom - 4, (geo.TitleBar.Width - 2) * Math.Clamp(rp.Value / rp.Max, 0, 1), 3);
+        }
+        else if (running && visuals.ProgressMax > 0)
         {
             ctx.FillStyle = Theme.Running;
             ctx.FillRect(geo.TitleBar.X + 1, geo.TitleBar.Bottom - 4, (geo.TitleBar.Width - 2) * visuals.Fraction, 3);
         }
+        // In a hive: the device the node runs on, as a tab above the title bar (blue: another device).
+        if (detailed && visuals.Placement.Count > 0 && place.Device is { } device)
+            DrawDeviceBadge(ctx, b, (remote ? "⇄ " : "") + device, remote);
 
         if (detailed && geo.TitleBar.Height > 0)
         {
@@ -401,6 +411,21 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
     const string AppPick = "#4aa8ff";
 
     /// <summary>The App Builder's outlines: pickable widgets / output nodes dashed, picked ones solid with their place in the app.</summary>
+    /// <summary>A small tab above a node's top-left corner naming the device it runs on.</summary>
+    void DrawDeviceBadge(CanvasRenderingContext2D ctx, Rect b, string text, bool remote)
+    {
+        ctx.Font = Theme.Font;
+        var label = Ellipsize(text, b.Width - 16);
+        double w = ctx.MeasureText(label).Width + 12, h = 16, x = b.X + 6, y = b.Y - h - 2;
+        ctx.FillStyle = remote ? Theme.Remote : "rgba(128,128,128,0.35)";
+        RoundRect(ctx, new Rect(x, y, w, h), 4);
+        ctx.Fill();
+        ctx.FillStyle = remote ? "#ffffff" : Theme.LabelText;
+        ctx.TextBaseline = "middle";
+        ctx.TextAlign = "left";
+        ctx.FillText(label, x + 6, y + h / 2);
+    }
+
     void DrawAppPicks(CanvasRenderingContext2D ctx, EditorNode node, NodeGeometry geo, double scale, bool detailed)
     {
         if (visuals.ShowAppOutputs && visuals.AppOutputCandidates.Contains(node.Id))

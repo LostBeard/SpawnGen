@@ -385,6 +385,7 @@
                 @if (_hiveServer is { } hs)
                 {
                     <p class="hive-server">This app's server: @(hs.Owner ? "the hive's owner" : hs.Member ? "a hive member" : "not in a hive")@(hs.Member ? $", connected to {hs.Sessions} device(s)" : "").</p>
+                    @if (hs.Member) { @HiveActivity }
                     @if (hs.Owner)
                     {
                         @if (_pairing is null || _pairing.Value.State is "paired" or "failed")
@@ -418,6 +419,7 @@
                     {
                         <p class="hive-browser-member" data-device="@bm.DeviceId" data-backend="@BrowserHive.Backend" data-owner="@(BrowserHive.IsOwner ? "true" : "false")">
                             This browser is in a hive (@BrowserHive.Backend)@(BrowserHive.IsOwner ? ", which it owns" : ""), connected to @bm.Sessions device(s).</p>
+                        @HiveActivity
                         @if (_joinResult is not null)
                         {
                             <p class="hive-join-result">@_joinResult</p>
@@ -2735,6 +2737,64 @@
         catch (Exception e) { _joinResult = "Not joined: " + e.Message; }
         finally { _joining = false; StateHasChanged(); }
     }
+    /// <summary>The Hive panel's activity list: where the last prompts' nodes ran and why (the canvas shows the same as badges).</summary>
+    RenderFragment HiveActivity => __builder =>
+    {
+        <div class="hive-activity">
+            <p><b>What the hive did</b> (newest first; each node also shows its device on the canvas while you are in a hive)</p>
+            @if (_hiveActivity.Count == 0)
+            {
+                <p class="hive-activity-empty">Nothing yet: queue a prompt and its plan appears here.</p>
+            }
+            else
+            {
+                <ul>
+                    @foreach (var (at, summary, lines) in _hiveActivity)
+                    {
+                        <li class="hive-activity-item"><span class="hive-activity-time">@at.ToString("HH:mm:ss")</span> @summary
+                            @if (lines.Count > 0)
+                            {
+                                <ul>@foreach (var line in lines) { <li>@line</li> }</ul>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    };
+
+    /// <summary>The hive's last plans, newest first (the Hive panel's activity list): when, a summary line, and each node sent elsewhere.</summary>
+    readonly List<(DateTime At, string Summary, List<string> Lines)> _hiveActivity = [];
+
+    /// <summary>A hive plan for the prompt about to run (PromptQueue.PlacementEvent): every node's device on the canvas, a line in the panel.</summary>
+    void OnPlacement(JsonObject data)
+    {
+        _visuals.Placement.Clear();
+        var lines = new List<string>();
+        int remote = 0;
+        foreach (var n in (data["nodes"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var device = (string?)n["device"] ?? "this device";
+            bool here = (bool?)n["here"] ?? true;
+            var reason = (string?)n["reason"];
+            if (!here) remote++;
+            // nodes inside a subgraph have path ids ("12:3"); the canvas labels the top-level ones
+            if (int.TryParse((string?)n["node"], out var id))
+            {
+                _visuals.Placement[id] = (device, here, reason);
+                if (reason is not null)
+                {
+                    var title = _doc.Graph.FindNode(id) is { } en ? en.Title ?? Registry.GetSchema(en.ClassType)?.DisplayName ?? en.ClassType : "#" + id;
+                    lines.Add($"{title} (#{id}): {reason}");
+                }
+            }
+        }
+        var note = (string?)data["note"];
+        var summary = remote > 0 ? $"{remote} node(s) run on other devices" : note ?? "everything runs on this device";
+        _hiveActivity.Insert(0, (DateTime.Now, summary, lines));
+        if (_hiveActivity.Count > 8) _hiveActivity.RemoveAt(_hiveActivity.Count - 1);
+    }
+
     (bool Owner, bool Member, int Sessions)? _hiveServer;
     (string Id, string Invite, string State, string? Code, string? Label, string? Detail)? _pairing;
 
@@ -3333,9 +3393,16 @@
                 _executingTitle = node is { } runningId && _doc.Graph.FindNode(runningId) is { } running
                     ? running.Title ?? Registry.GetSchema(running.ClassType)?.DisplayName ?? running.ClassType : null;
                 break;
+            case "progress" when node is { } progressed && _visuals.Placement.TryGetValue(progressed, out var where) && !where.Here:
+                // a node on another device of the hive: its own bar (it runs alongside what this device executes)
+                _visuals.NodeProgress[progressed] = ((double?)data["value"] ?? 0, (double?)data["max"] ?? 0);
+                break;
             case "progress":
                 _visuals.ProgressValue = (double?)data["value"] ?? 0;
                 _visuals.ProgressMax = (double?)data["max"] ?? 0;
+                break;
+            case SpawnGen.Runtime.PromptQueue.PlacementEvent:
+                OnPlacement(data);
                 break;
             case "preview" when node is { } previewId && _doc.Graph.FindNode(previewId) is { } previewed && (string?)data["image"] is { } dataUrl:
                 previewed.Previews = [new NodePreview(dataUrl)]; // a sampler's current guess, replaced at every step

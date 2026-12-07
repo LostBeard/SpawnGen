@@ -279,6 +279,45 @@ public class HivePlacementTests
             "the hi-res pass goes with its first pass, and its decode (the checkpoint's own VAE) with them; the decode with a VAE of its own stays here");
     }
 
+    sealed class NamedRunner(PromptExecutor there, string name) : IRemoteSliceRunner, INamedRunner
+    {
+        public string DeviceName => name;
+        public async Task<IReadOnlyDictionary<string, NodeOutputs>> RunAsync(PromptGraph slice, IReadOnlyList<string> outputNodeIds,
+            IReadOnlyDictionary<string, NodeOutputs>? provided, CancellationToken cancellationToken, IExecutionObserver? observer = null) =>
+            (await there.ExecuteAsync(slice, new ExecutionOptions { OutputNodeIds = outputNodeIds, ProvidedOutputs = provided }, observer, cancellationToken)).Outputs;
+    }
+
+    /// <summary>
+    /// TJ (2026-12-07): label every node with the device it runs on. The labels are checked against a real run: a node labelled for another device
+    /// does not execute here, every node labelled here does, and a node both sides need (the picture feeding the remote blur and a local invert)
+    /// says both.
+    /// </summary>
+    [Test]
+    public async Task Placements_name_where_each_node_really_runs()
+    {
+        var reg = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly);
+        var g = new PromptGraph();
+        g.Add("pic", "EmptyImage", ("width", 32L), ("height", 24L), ("batch_size", 1L), ("color", 0x3366CCL));
+        g.Add("blur", "ImageBlur", ("image", PromptInput.Link("pic")), ("blur_radius", 3L), ("sigma", 1.4));
+        g.Add("inv", "ImageInvert", ("image", PromptInput.Link("blur")));
+        g.Add("inv2", "ImageInvert", ("image", PromptInput.Link("pic")));
+        g.Add("out", "PreviewAny", ("source", PromptInput.Link("inv")));
+        g.Add("out2", "PreviewAny", ("source", PromptInput.Link("inv2")));
+        var remote = new Dictionary<string, IRemoteSliceRunner> { ["blur"] = new NamedRunner(new PromptExecutor(reg), "GATEGAMER") };
+        var reasons = new Dictionary<string, (string Device, bool Here, string Reason)> { ["blur"] = ("GATEGAMER", false, "sent to GATEGAMER: it finishes first") };
+        var placements = HiveOffload.Placements(g, remote, reasons).ToDictionary(p => p.NodeId);
+
+        Assert.That(placements["blur"], Is.EqualTo(new NodePlacement("blur", "GATEGAMER", false, "sent to GATEGAMER: it finishes first")));
+        Assert.That(placements["pic"].Device, Is.EqualTo("this device, GATEGAMER"), "the picture feeds both the remote blur and the local invert");
+        Assert.That(placements["pic"].Here, Is.True);
+        foreach (var id in new[] { "inv", "inv2", "out", "out2" }) Assert.That(placements[id], Is.EqualTo(new NodePlacement(id, "this device", true, null)), id);
+
+        var run = await new PromptExecutor(reg).ExecuteAsync(g, new ExecutionOptions { OutputNodeIds = ["out", "out2"], Remote = remote });
+        foreach (var p in placements.Values)
+            Assert.That(run.Executed.Contains(p.NodeId), Is.EqualTo(p.Here), $"{p.NodeId} is labelled {(p.Here ? "here" : p.Device)}; executed here: {string.Join(",", run.Executed)}");
+        Assert.That(run.Remote, Is.EqualTo(new[] { "blur" }));
+    }
+
     /// <summary>
     /// The offload planner end to end with real weights: the requester (no GPU host) queues nothing by hand; HiveOffload picks the Anima sampler,
     /// the hive places it on the device holding its weights, any backend (interactive); the picture is the plain run's.
@@ -322,9 +361,14 @@ public class HivePlacementTests
         try
         {
             var (r, gpu, bare) = (members[0], members[1], members[2]);
-            var offload = new HiveOffload(r.Node, s => r.Clients.GetValueOrDefault(s), reg, source, myExecutor, backend: null, defaultSeconds: 20);
-            var remote = await offload.PlanAsync(Anima());
+            var offload = new HiveOffload(r.Node, s => r.Clients.GetValueOrDefault(s), reg, source, myExecutor, backend: null, defaultSeconds: 20)
+                { DeviceLabel = id => id == gpu.PeerId ? "gpu" : id == bare.PeerId ? "bare" : null };
+            var plan = await offload.PlanWithPlacementsAsync(Anima());
+            var remote = plan.Runners;
             Assert.That(remote.Keys, Is.EqualTo(new[] { "ks" }), "the planner sends the sampler");
+            var ksPlace = plan.Placements.Single(p => p.NodeId == "ks");
+            Assert.That((ksPlace.Device, ksPlace.Here), Is.EqualTo(("gpu", false)), "the sampler is labelled with the device it goes to: " + ksPlace.Reason);
+            Assert.That(plan.Note, Is.Null);
             var placed = await myExecutor.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs, Remote = remote });
             var served = offload.Last["ks"].Served.Last();
             int differ = Differ(plain, await Picture(placed));
@@ -333,6 +377,9 @@ public class HivePlacementTests
             Assert.That(differ, Is.EqualTo(0), "the plain run's picture, bit for bit (the same GPU)");
             Assert.That(placed.Remote, Is.EqualTo(new[] { "ks" }));
             Assert.That(placed.Executed, Does.Not.Contain("ks").And.Not.Contain("unet"), "neither the sampler nor its model ran here");
+            foreach (var p in plan.Placements)
+                Assert.That(placed.Executed.Contains(p.NodeId) || placed.Cached.Contains(p.NodeId), Is.EqualTo(p.Here),
+                    $"{p.NodeId} is labelled {p.Device} (ran here: {string.Join(",", placed.Executed)}; cached here: {string.Join(",", placed.Cached)})");
         }
         finally { foreach (var m in members) m.Dispose(); }
     }

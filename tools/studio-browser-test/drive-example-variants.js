@@ -1,0 +1,90 @@
+// The Examples with settings other than their defaults (TJ, 2026-12-07: "What is the point in offering options when changing from defaults
+// breaks so easily? ... our testing harness is not testing non-defaults"). example-variants.json (made by ExampleVariantsTests from the node
+// registry: every option of every choice widget and switch once, plus example-variants-large.json's large settings) drives it: per variant
+// the Example is opened from the menu (so its pictures load as a visitor's do), the varied prompt is loaded over it, Queue, wait, and every
+// result file must decode. Installed Chrome, real GPU, persistent profile PROFILE (default out/site-profile, drive-site-examples' own).
+// STUDIO_URL (default http://localhost:5300/, a local publish), ONLY (substrings of the variant or example name, | separated), LARGE=0 (skip
+// the large ones) / LARGE=only, MAX_MINUTES per variant (30). Writes out/example-variants-result.json; exit 1 when any variant failed.
+const { chromium } = require('playwright-core');
+const fs = require('fs');
+const path = require('path');
+const OUT = path.join(__dirname, 'out');
+fs.mkdirSync(OUT, { recursive: true });
+const URL = process.env.STUDIO_URL || 'http://localhost:5300/';
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
+const EXAMPLES = path.join(__dirname, '..', '..', 'src', 'SpawnGen.Studio', 'wwwroot', 'examples');
+const all = JSON.parse(fs.readFileSync(path.join(__dirname, 'example-variants.json'), 'utf8')).variants;
+const variants = all.filter(v => {
+  const large = v.name.startsWith('large: ');
+  if (process.env.LARGE === '0' && large) return false;
+  if (process.env.LARGE === 'only' && !large) return false;
+  return !process.env.ONLY || process.env.ONLY.split('|').some(o => v.name.includes(o) || v.example_name.includes(o));
+});
+
+(async () => {
+  // the site drive's profile by default: its origins' models are already downloaded
+  const context = await chromium.launchPersistentContext(process.env.PROFILE || path.join(OUT, 'site-profile'), {
+    executablePath: CHROME, headless: true, viewport: { width: 1600, height: 900 },
+    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'],
+  });
+  const page = context.pages()[0] || await context.newPage();
+  await page.addInitScript(() => {
+    window.__resultBlobs = [];
+    const orig = URL.createObjectURL;
+    URL.createObjectURL = function (b) { if (b instanceof Blob) window.__resultBlobs.push(b); return orig.apply(this, arguments); };
+  });
+  let problems = [];
+  page.on('console', m => { if (m.type() === 'error') problems.push(m.text().slice(0, 300)); });
+  page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
+  await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
+  const adapter = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a ? `${a.info.vendor} ${a.info.description} ${a.info.backend || ''}` : 'none'; });
+  console.log(`ADAPTER ${adapter} | ${URL} | ${variants.length} of ${all.length} variants`);
+  const read = async (sel, t = 120000) => (await page.locator(sel).first().textContent({ timeout: t }).catch(() => null)) ?? '';
+  const runs = async () => parseInt(((await read('.toolbar')).match(/History \((\d+)\)/) || [])[1] || '0', 10);
+  const undecodable = async from => page.evaluate(async from => {
+    const bad = [];
+    for (const b of window.__resultBlobs.slice(from)) {
+      if (!/^image\/(png|webp|jpeg|gif)$/.test(b.type)) continue;
+      try { (await createImageBitmap(b)).close(); } catch (e) { bad.push(`${b.type} ${b.size} B: ${e.message}`); }
+    }
+    return bad;
+  }, from);
+  const results = [];
+  for (const [n, v] of variants.entries()) {
+    problems = [];
+    // the Example from the menu: its pictures go into the input store as a visitor's do
+    await page.click('button:has-text("Examples")'); await page.waitForSelector('.menu');
+    await page.locator('.menu li', { hasText: v.example_name }).first().click(); await page.waitForTimeout(1500);
+    // then the varied prompt over it
+    const prompt = JSON.parse(fs.readFileSync(path.join(EXAMPLES, v.example), 'utf8'));
+    for (const [id, inputs] of Object.entries(v.set)) Object.assign(prompt[id].inputs, inputs);
+    const file = path.join(OUT, 'variant-prompt.json');
+    fs.writeFileSync(file, JSON.stringify(prompt));
+    await page.setInputFiles('input[accept=".json,.png"]', file);
+    await page.waitForTimeout(1500);
+    const before = await runs(), t0 = Date.now(), blobsBefore = await page.evaluate(() => window.__resultBlobs.length);
+    await page.click('button:has-text("Queue")');
+    let outcome = 'timed out', detail = '';
+    while (Date.now() - t0 < MAX) {
+      await page.waitForTimeout(2000);
+      const toast = await read('.toast', 300);
+      const status = await read('.status');
+      if (/fail|error|could not|not supported|needs|cannot|exceeds/i.test(toast) && !/Running/.test(status)) { outcome = 'ERROR'; detail = toast.slice(0, 300); break; }
+      if ((await runs()) > before && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
+    }
+    const secs = Math.round((Date.now() - t0) / 1000);
+    if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }
+    const errs = problems.filter(p => !/powerPreference|status of 404/.test(p));
+    const ok = outcome === 'ran' && errs.length === 0;
+    const shot = `variant-${n + 1}.png`;
+    if (!ok) await page.screenshot({ path: path.join(OUT, shot) }).catch(() => {});
+    results.push({ example: v.example_name, variant: v.name, outcome, secs, detail, errors: errs.slice(0, 4), shot: ok ? null : shot });
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${v.example_name} | ${v.name}: ${outcome} in ${secs} s${detail ? ' | ' + detail : ''}${errs.length ? ' | ' + errs.slice(0, 2).join(' || ') : ''}`);
+    fs.writeFileSync(path.join(OUT, 'example-variants-result.json'), JSON.stringify({ url: URL, adapter, results }, null, 1));
+  }
+  const failed = results.filter(r => !(r.outcome === 'ran' && r.errors.length === 0));
+  console.log(`${results.length - failed.length} of ${results.length} variants ran clean${failed.length ? '; FAILED: ' + failed.map(f => f.variant).join(' | ') : ''}`);
+  await context.close();
+  process.exit(failed.length ? 1 : 0);
+})().catch(e => { console.error('SCRIPT ERROR', e); process.exit(2); });

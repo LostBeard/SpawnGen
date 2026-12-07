@@ -1,0 +1,23 @@
+{
+  "about": "Hand-picked 'large' settings per Example (TJ 2026-12-07: options that break when changed from the defaults are pointless). Merged into example-variants.json by ExampleVariantsTests (REGEN=1). Each entry: the example file, a name, and node id -> input -> value.",
+  "large": [
+    { "example": "ltx-video-t2v.json", "name": "TJ's 2026-12-07 settings: 1024x768, 185 frames, upscale, bf16",
+      "set": { "1": { "width": 1024, "height": 768, "length": 185, "upscale": true, "precision": "bf16" } } },
+    { "example": "ltx-video-i2v.json", "name": "768x512 portrait, 121 frames, upscale",
+      "set": { "2": { "width": 512, "height": 768, "length": 121, "upscale": true } } },
+    { "example": "txt2img-sd-turbo.json", "name": "1024x1024, batch 4",
+      "set": { "4": { "width": 1024, "height": 1024, "batch_size": 4 } } },
+    { "example": "txt2img-sd15.json", "name": "768x768, batch 2",
+      "set": { "4": { "width": 768, "height": 768, "batch_size": 2 } } },
+    { "example": "hires-fix.json", "name": "512 then x2 = 1024",
+      "set": { "4": { "width": 512, "height": 512 } } },
+    { "example": "img2img.json", "name": "1024x1024",
+      "set": { "3": { "width": 1024, "height": 1024 } } },
+    { "example": "flux2-klein.json", "name": "1024x1024, batch 2",
+      "set": { "1": { "width": 1024, "height": 1024, "batch_size": 2 } } },
+    { "example": "flux3-klein.json", "name": "1024x1024",
+      "set": { "1": { "width": 1024, "height": 1024 } } },
+    { "example": "llm-prompt.json", "name": "300 new tokens",
+      "set": { "1": { "max_new_tokens": 300 } } }
+  ]
+}

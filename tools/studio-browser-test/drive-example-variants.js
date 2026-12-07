@@ -95,6 +95,9 @@ const variants = all.filter(v => {
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }
+    // a flat picture that is ComfyUI's own result is not a failure (each entry says where that is recorded)
+    const FLAT_IS_COMFYUI = { 'KSampler.scheduler = "ddim_uniform"': 'one ddim_uniform step starts at the lowest noise level, as in ComfyUI (SamplingSetupTests)' };
+    if (FLAT_IS_COMFYUI[v.name] && v.example.includes('sd-turbo')) problems = problems.filter(p => !/one flat colour/.test(p));
     const errs = problems.filter(p => !/powerPreference|status of 404/.test(p));
     const ok = outcome === 'ran' && errs.length === 0;
     const shot = `variant-${n + 1}.png`;

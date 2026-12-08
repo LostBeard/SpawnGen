@@ -77,6 +77,18 @@ const variants = all.filter(v => {
     }
     return bad;
   }, from);
+  // KEEP_RESULTS=1: each variant's result pictures are also written to out/results/variant-N-i.<ext>, to look at (a change that is not
+  // bit-identical, 2026-12-08); the folder is emptied at the start of the drive
+  const RESULTS = path.join(OUT, 'results');
+  if (process.env.KEEP_RESULTS === '1') { fs.rmSync(RESULTS, { recursive: true, force: true }); fs.mkdirSync(RESULTS, { recursive: true }); }
+  const keep = async (from, n) => {
+    const files = await page.evaluate(async from => Promise.all(window.__resultBlobs.slice(from).filter(b => /^image\//.test(b.type)).map(async b => {
+      const bytes = new Uint8Array(await b.arrayBuffer());
+      let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return { type: b.type, data: btoa(s) };
+    })), from);
+    files.forEach((f, i) => fs.writeFileSync(path.join(RESULTS, `variant-${n}-${i + 1}.${f.type.split('/')[1]}`), Buffer.from(f.data, 'base64')));
+  };
   const results = [];
   for (const [n, v] of variants.entries()) {
     problems = []; trace = [];
@@ -114,6 +126,7 @@ const variants = all.filter(v => {
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }
+    if (outcome === 'ran' && process.env.KEEP_RESULTS === '1') await keep(blobsBefore, n + 1);
     // a flat picture that is ComfyUI's own result is not a failure (each entry says where that is recorded)
     const FLAT_IS_COMFYUI = { 'KSampler.scheduler = "ddim_uniform"': 'one ddim_uniform step starts at the lowest noise level, as in ComfyUI (SamplingSetupTests)',
       'KSampler.scheduler = "kl_optimal"': 'one kl_optimal step divides by zero (NaN, a black picture), as ComfyUI does (Schedulers.KlOptimal, measured)' };

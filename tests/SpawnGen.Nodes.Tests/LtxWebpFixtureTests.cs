@@ -32,10 +32,12 @@ public class LtxWebpFixtureTests
             .ExecuteAsync(g, new ExecutionOptions { OutputNodeIds = ["1"] });
         var clip = (ImageBatch)run.Outputs["1"].Values[0]!;
         await clip.ToHostAsync();
-        int n = 5, item = clip.Height * clip.Width * 3;
+        // LTX_FRAMES_ALL=<file>: every frame to that file instead (for a library owner's measurements, not the fixture)
+        var all = Environment.GetEnvironmentVariable("LTX_FRAMES_ALL");
+        int n = string.IsNullOrEmpty(all) ? 5 : clip.Batch, item = clip.Height * clip.Width * 3;
         var bytes = new byte[n * item * 4];
         Buffer.BlockCopy(clip.Data, 0, bytes, 0, bytes.Length);
-        var path = Path.Combine(repo.FullName, "tests", "SpawnGen.Nodes.Tests", "Fixtures", "codecs", "save_webp", "ltx_frames.f32");
+        var path = string.IsNullOrEmpty(all) ? Path.Combine(repo.FullName, "tests", "SpawnGen.Nodes.Tests", "Fixtures", "codecs", "save_webp", "ltx_frames.f32") : all;
         File.WriteAllBytes(path, bytes);
         TestContext.Out.WriteLine($"{clip.Batch} frames {clip.Width}x{clip.Height}; wrote the first {n} to {path}");
         Assert.That((clip.Width, clip.Height), Is.EqualTo((512, 352)));

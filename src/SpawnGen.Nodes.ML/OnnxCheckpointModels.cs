@@ -97,13 +97,13 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                     {
                         if (MlDiagnostics.PlainReplayOnly)
                         {
-                            using var plain = new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc);
+                            using var plain = new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc) { KeepDrains = MlDiagnostics.PlainReplayKeepDrains };
                             for (int i = 0; i < 3; i++)
                             {
                                 var t = System.Diagnostics.Stopwatch.StartNew();
                                 var o = await plain.RunAsync(inputs);
                                 await GpuHelpers.ReadAsync(acc, o[unet.OutputNames[0]], input.Length);
-                                Console.WriteLine($"[unetprofile] plain {(i == 0 ? "capture" : "replay")} {i}: {t.ElapsedMilliseconds} ms, {plain.CaptureStatus}, replayed {plain.LastRunReplayed}, split {plain.LastReplaySplit}");
+                                Console.WriteLine($"[unetprofile] plain (KeepDrains {MlDiagnostics.PlainReplayKeepDrains}) {(i == 0 ? "capture" : "replay")} {i}: {t.ElapsedMilliseconds} ms, {plain.CaptureStatus}, replayed {plain.LastRunReplayed}, split {plain.LastReplaySplit}");
                             }
                             return noise;
                         }

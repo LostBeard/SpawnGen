@@ -16,4 +16,7 @@ public static class MlDiagnostics
     /// submit everything at once?).
     /// </summary>
     public static bool PlainReplayOnly { get; set; }
+
+    /// <summary>?unetreplaydrains=1: the plain replays above with KeepDrains on (Tuvok: splits pinned memory from the drains themselves).</summary>
+    public static bool PlainReplayKeepDrains { get; set; }
 }

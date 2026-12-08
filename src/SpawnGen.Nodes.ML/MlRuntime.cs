@@ -416,8 +416,13 @@ public sealed class MlRuntime : IDisposable
         }
         if (OwnsAccelerator)
         {
-            Accelerator.Dispose();
-            _context.Dispose();
+            // A device a failed kernel left broken (CUDA's sticky errors) fails its own disposal ("invalid resource handle"); thrown from here
+            // that replaced the error that broke it in every `using` (2026-12-07: a Turing tensor-core kernel's failure showed only as the
+            // dispose error). Logged instead: the first error is the one that explains the run.
+            try { Accelerator.Dispose(); }
+            catch (Exception e) { Console.WriteLine($"[ml] disposing the accelerator after an earlier failure: {e.GetType().Name}: {e.Message}"); }
+            try { _context.Dispose(); }
+            catch (Exception e) { Console.WriteLine($"[ml] disposing the ILGPU context: {e.GetType().Name}: {e.Message}"); }
         }
     }
 }

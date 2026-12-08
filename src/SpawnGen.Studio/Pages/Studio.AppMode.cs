@@ -26,6 +26,7 @@ public partial class Studio
     /// <summary>Reads the tab's app setup; a workflow saved to open as an app opens as one.</summary>
     void SyncAppFromDocument(bool opening)
     {
+        if (opening) WarmCodecsSoon();
         _app = AppModeConfig.Read(_doc.Extra);
         _appRunShown = 0;
         _appView = opening && _app.Configured && _app.OpensAsApp == true ? AppView.App : AppView.Graph;

@@ -2761,6 +2761,17 @@
 
     DateTime? _joinStarted;
     CancellationTokenSource? _joinStop;
+    /// <summary>
+    /// A workflow was opened: in the browser, the encoders its save nodes use are prepared while the page is idle (CodecWarmUp), so its first
+    /// save does not wait for shader compiles (a first mp3 / opus / WebP method-0 save took 50-60 s on an RTX 2060, the encode under 2 s).
+    /// </summary>
+    void WarmCodecsSoon()
+    {
+        if (_engine is not BrowserEngine browser) return;
+        var plan = SpawnGen.Nodes.ML.CodecWarmUp.For(_doc.Graph.Nodes.Select(n => (n.ClassType, (IReadOnlyDictionary<string, object?>)n.Widgets)));
+        if (!plan.IsEmpty) _ = browser.WarmCodecsAsync(plan);
+    }
+
     /// <summary>The Hive panel's activity list: where the last prompts' nodes ran and why (the canvas shows the same as badges).</summary>
     RenderFragment HiveActivity => __builder =>
     {

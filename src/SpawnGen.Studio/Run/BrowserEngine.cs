@@ -495,6 +495,34 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     /// <summary>The browser's model source, shared by the runtime and the model manager (it can list and delete the cache without opening the GPU).</summary>
     HubModelSource Hub => _hub ??= new HubModelSource(_js, _http);
 
+    readonly SemaphoreSlim _warmGate = new(1, 1);
+    SpawnGen.Nodes.ML.CodecsAudio.Work _warmedAudio;
+    readonly HashSet<int> _warmedWebP = [];
+
+    /// <summary>
+    /// Prepares the encoders of <paramref name="plan"/> that this page has not prepared yet, while no prompt is queued or running (a prompt that
+    /// starts meanwhile simply waits for the GPU as it would for any work). Each encoder is prepared once per page; failures are logged.
+    /// </summary>
+    public async Task WarmCodecsAsync(SpawnGen.Nodes.ML.CodecWarmUp.Plan plan)
+    {
+        // one at a time; a plan that arrives meanwhile waits its turn (it was dropped at first, so a page that restored another tab never
+        // prepared the workflow it then opened)
+        if (_queue.Remaining > 0) return;
+        await _warmGate.WaitAsync();
+        try
+        {
+            var todo = new SpawnGen.Nodes.ML.CodecWarmUp.Plan(plan.Audio & ~_warmedAudio, [.. plan.WebPLossyMethods.Where(m => !_warmedWebP.Contains(m))]);
+            if (todo.IsEmpty) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await SpawnGen.Nodes.ML.CodecWarmUp.RunAsync((await GetAsync()).Accelerator, todo);
+            _warmedAudio |= todo.Audio;
+            foreach (var m in todo.WebPLossyMethods) _warmedWebP.Add(m);
+            Console.WriteLine($"[warmup] codecs ready for this workflow ({todo.Audio}; WebP lossy methods {string.Join(",", todo.WebPLossyMethods)}) in {clock.ElapsedMilliseconds} ms");
+        }
+        catch (Exception e) { Console.WriteLine("[warmup] codecs: " + e.Message); }
+        finally { _warmGate.Release(); }
+    }
+
     /// <summary>
     /// The content ids ("sha256:...") of the model files fully downloaded in this browser's cache (ML 5.8.59: HubModelSource.ListCachedFilesAsync,
     /// read from the cache alone), for the hive: a device advertises what it holds, so the router counts a download only where one is needed

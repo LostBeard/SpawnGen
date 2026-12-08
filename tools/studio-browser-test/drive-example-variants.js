@@ -18,7 +18,8 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
 const EXAMPLES = path.join(__dirname, '..', '..', 'src', 'SpawnGen.Studio', 'wwwroot', 'examples');
 const all = JSON.parse(fs.readFileSync(path.join(__dirname, 'example-variants.json'), 'utf8')).variants;
 // EXAMPLE + SET (JSON: node id -> input -> value): one ad-hoc variant instead of the file (to find where a setting starts to fail)
-if (process.env.SET) all.splice(0, all.length, { example: process.env.EXAMPLE, example_name: JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'SpawnGen.Studio', 'wwwroot', 'examples', 'index.json'), 'utf8')).find(e => e.file === process.env.EXAMPLE).name, name: 'ad hoc ' + process.env.SET, set: JSON.parse(process.env.SET) });
+// SET may be a JSON array of sets: each runs in turn in the same page (a second run shows what the first left warm)
+if (process.env.SET) { const exName = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'SpawnGen.Studio', 'wwwroot', 'examples', 'index.json'), 'utf8')).find(e => e.file === process.env.EXAMPLE).name; const sets = [].concat(JSON.parse(process.env.SET)); all.splice(0, all.length, ...sets.map(set => ({ example: process.env.EXAMPLE, example_name: exName, name: 'ad hoc ' + JSON.stringify(set), set }))); }
 const variants = all.filter(v => {
   const large = v.name.startsWith('large: ');
   if (process.env.LARGE === '0' && large) return false;
@@ -86,6 +87,8 @@ const variants = all.filter(v => {
     await page.waitForTimeout(1500);
     const before = await runs(), t0 = Date.now(), blobsBefore = await page.evaluate(() => window.__resultBlobs.length);
     const loggedBefore = runsLogged;
+    // IDLE_SECONDS: time between opening the workflow and Queue, as a person reading the page gives (the page prepares encoders meanwhile)
+    if (process.env.IDLE_SECONDS) await page.waitForTimeout(parseFloat(process.env.IDLE_SECONDS) * 1000);
     if (process.env.SHOT_BEFORE === '1') await page.screenshot({ path: path.join(OUT, 'variant-before-' + (n + 1) + '.png') });
     await page.click('button:has-text("Queue")');
     let outcome = 'timed out', detail = '', lastStatus = '';

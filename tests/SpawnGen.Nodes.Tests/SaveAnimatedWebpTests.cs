@@ -80,6 +80,64 @@ public class SaveAnimatedWebpTests
         await Check(runtime.Accelerator, name, frames, lossless, method: method);
     }
 
+    /// <summary>
+    /// A real clip (the LTX t2v Example's first five frames, 512x352; Geordi 2026-12-08): blended sub-frames carry ALPH chunks, which the 48x32
+    /// fixture never had. Our lossy file decodes to exactly the frames ComfyUI's (Pillow / libwebp) file decodes to, at methods 4 and 0, and every
+    /// chunk but ALPH is byte for byte libwebp's (frame headers, VP8 data). ALPH differs today (Codecs codes alpha with its own VP8L coder; a port
+    /// of libwebp's is on Geordi's list): its sizes are printed, and the whole file matching is reported, so the day they match is seen.
+    /// </summary>
+    [TestCase("ltx_lossy_m4", "default")]
+    [TestCase("ltx_lossy_m0", "fastest")]
+    public async Task A_real_clips_lossy_animation_decodes_to_ComfyUIs_frames(string name, string method)
+    {
+        using var ilgpu = ILGPU.Context.Create(b => b.CPU());
+        using var accelerator = ilgpu.CreateCPUAccelerator(0);
+        var strip = SpawnGen.Nodes.Core.ImageDecoder.Decode(File.ReadAllBytes(Path.Combine(Dir, "ltx_frames.png")));
+        int w = 512, h = 352, n = 5;
+        Assert.That((strip.Width, strip.Height), Is.EqualTo((w, n * h)));
+        var data = new float[n * h * w * 3];
+        for (int i = 0; i < data.Length; i++) data[i] = (MathF.Round(strip.Data[i] * 255f) + 0.5f) / 255f;   // as the fixture script feeds ComfyUI
+        var images = new ImageBatch(n, h, w, 3, data);
+        int m = method == "fastest" ? 0 : 4;
+        var ours = await SaveAnimatedWEBP.EncodeAsync(images, 24.0, 90, accelerator, lossless: false, method: m, exif: null);
+        var pillow = File.ReadAllBytes(Path.Combine(Dir, name + ".webp"));
+        var mine = await CodecsImages.DecodeAsync(accelerator, ours);
+        var theirs = await CodecsImages.DecodeAsync(accelerator, pillow);
+        Assert.That(mine!.Rgba, Has.Count.EqualTo(n));
+        for (int f = 0; f < n; f++) Assert.That(mine.Rgba[f], Is.EqualTo(theirs!.Rgba[f]), $"frame {f}");
+        var (a, b) = (AnimationFrames(ours), AnimationFrames(pillow));
+        Assert.That(a.Select(f => f.Keys.Order()), Is.EqualTo(b.Select(f => f.Keys.Order())), "the same chunks in every frame");
+        var alph = new List<string>();
+        for (int f = 0; f < a.Count; f++)
+            foreach (var (tag, bytes) in a[f])
+                if (tag == "ALPH") alph.Add($"{f}: {bytes.Length} vs {b[f][tag].Length}{(bytes.AsSpan().SequenceEqual(b[f][tag]) ? " (same)" : "")}");
+                else Assert.That(bytes, Is.EqualTo(b[f][tag]), $"frame {f} {tag}");
+        TestContext.Out.WriteLine($"{name}: ours {ours.Length} bytes, Pillow's {pillow.Length}; whole file identical: {ours.AsSpan().SequenceEqual(pillow)}; ALPH {string.Join(", ", alph)}");
+    }
+
+    /// <summary>Each ANMF frame's chunks of an animated WebP: its 16-byte header (as "ANMF") and its sub-chunks by tag.</summary>
+    static List<Dictionary<string, byte[]>> AnimationFrames(byte[] file)
+    {
+        static IEnumerable<(string Tag, int At, int Length)> Chunks(byte[] b, int at, int end)
+        {
+            while (at + 8 <= end)
+            {
+                int n = BitConverter.ToInt32(b, at + 4);
+                yield return (System.Text.Encoding.ASCII.GetString(b, at, 4), at + 8, n);
+                at += 8 + n + (n & 1);
+            }
+        }
+        var frames = new List<Dictionary<string, byte[]>>();
+        foreach (var (tag, at, n) in Chunks(file, 12, file.Length))
+            if (tag == "ANMF")
+            {
+                var frame = new Dictionary<string, byte[]> { ["ANMF"] = file[at..(at + 16)] };
+                foreach (var (sub, s, m) in Chunks(file, at + 16, at + n)) frame[sub] = file[s..(s + m)];
+                frames.Add(frame);
+            }
+        return frames;
+    }
+
     /// <summary>Each ANMF chunk's 16-byte header (x / 2, y / 2, width - 1, height - 1, duration, flags) as hex.</summary>
     static List<string> FrameHeaders(byte[] webp)
     {

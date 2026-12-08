@@ -55,6 +55,17 @@ if __name__ == "__main__":
         os.replace(os.path.join(HERE, r.filename), os.path.join(HERE, name + ".webp"))
         cases.append({"name": name, "frames": n, "lossless": lossless, "method": method})
     frames(3).numpy().astype("<f4").tofile(os.path.join(HERE, "frames.f32"))  # 3 x H x W x 3, little-endian float32
+    # A real clip (Geordi 2026-12-08: long clips with blended sub-frames carry ALPH chunks the 48x32 one never did): the LTX t2v Example's first
+    # five frames, 512x352, kept as an 8-bit PNG strip (ltx_frames.png, written by SpawnGen's LtxWebpFixtureTests); fed as (v + 0.5) / 255 so
+    # ComfyUI's truncation gives back exactly those bytes.
+    from PIL import Image
+    strip = os.path.join(HERE, "ltx_frames.png")
+    if os.path.exists(strip):
+        px = np.asarray(Image.open(strip).convert("RGB"), dtype=np.float32).reshape(5, 352, 512, 3)
+        ltx = torch.from_numpy((px + 0.5) / 255.0)
+        for name, method in [("ltx_lossy_m4", 4), ("ltx_lossy_m0", 0)]:
+            r = ImageSaveHelper.save_animated_webp(ltx, name, FolderType.output, Cls, fps=24.0, lossless=False, quality=90, method=method)
+            os.replace(os.path.join(HERE, r.filename), os.path.join(HERE, name + ".webp"))
     exif = []
     for prompt, extra in [(PROMPT, EXTRA), (PROMPT, None), ({"1": {}}, {"a": 1}), ({"1": {"inputs": {"t": "odd"}}}, {"k1": "v", "k2": [1], "k3": {}})]:
         from PIL import Image

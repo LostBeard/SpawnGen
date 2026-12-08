@@ -95,6 +95,18 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                     Console.WriteLine($"[unetprofile] one call, {string.Join("x", sampleTensor.Shape)}: {clock.ElapsedMilliseconds} ms run + read");
                     try
                     {
+                        if (MlDiagnostics.PlainReplayOnly)
+                        {
+                            using var plain = new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc);
+                            for (int i = 0; i < 3; i++)
+                            {
+                                var t = System.Diagnostics.Stopwatch.StartNew();
+                                var o = await plain.RunAsync(inputs);
+                                await GpuHelpers.ReadAsync(acc, o[unet.OutputNames[0]], input.Length);
+                                Console.WriteLine($"[unetprofile] plain {(i == 0 ? "capture" : "replay")} {i}: {t.ElapsedMilliseconds} ms, {plain.CaptureStatus}, replayed {plain.LastRunReplayed}, split {plain.LastReplaySplit}");
+                            }
+                            return noise;
+                        }
                         using var capture = new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc) { KeepDrains = true };
                         await capture.RunAsync(inputs);   // capture
                         await capture.RunAsync(inputs);   // a replay, so the profiled one is warm

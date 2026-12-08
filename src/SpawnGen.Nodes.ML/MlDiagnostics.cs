@@ -9,4 +9,11 @@ public static class MlDiagnostics
     /// where a call's GPU time goes, without the per-node syncs that swamp it in the browser (2026-12-08, for Tuvok's browser kernels).
     /// </summary>
     public static bool ProfileNextUNetCall { get; set; }
+
+    /// <summary>
+    /// ?unetreplay=1 (with ?unetprofile=1): no timestamps; the call is captured WITHOUT KeepDrains and replayed plainly twice, the output read
+    /// after each, so a replay that hangs the device shows there and not in the profiler (Tuvok 2026-12-08: does a plain replay of a big graph
+    /// submit everything at once?).
+    /// </summary>
+    public static bool PlainReplayOnly { get; set; }
 }

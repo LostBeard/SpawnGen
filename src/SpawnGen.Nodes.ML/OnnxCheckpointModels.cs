@@ -65,6 +65,11 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
     sealed class Run(InferenceSession unet, Accelerator acc) : UNetRun
     {
         readonly Dictionary<CondEntry, (MemoryBuffer1D<float, Stride1D.Dense> Buffer, Tensor Tensor)> _uploaded = new(ReferenceEqualityComparer.Instance);
+        // ?unetcapture=1: one capture for the run's input shapes. A second shape (a longer prompt's embeddings) drops it and the run stays eager:
+        // a normal run of the session between replays would recycle the captured buffers (SpawnDev.ILGPU.ML: capture once, replay many).
+        SpawnDev.ILGPU.ML.Graph.SessionGraphCapture? _capture;
+        string? _captureShapes;
+        bool _captureOff;
 
         public override async Task<float[]> PredictAsync(float[] input, int h, int w, float timestep, CondEntry entry, IReadOnlyList<ControlCall>? controls,
             UNetOptions options, float[]? concat, CancellationToken cancellationToken)
@@ -87,7 +92,19 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                     [unet.InputNames[2]] = cond.Tensor,
                 };
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var outputs = await unet.RunAsync(inputs);
+                Dictionary<string, Tensor> outputs;
+                var shapes = string.Join(";", inputs.Values.Select(t => string.Join("x", t.Shape)));
+                if (MlDiagnostics.CaptureUNet && OperatingSystem.IsBrowser() && !_captureOff && (_captureShapes is null || _captureShapes == shapes))
+                {
+                    _captureShapes = shapes;
+                    _capture ??= new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc) { KeepDrains = true };
+                    outputs = await _capture.RunAsync(inputs);
+                }
+                else
+                {
+                    if (_capture is not null) { _capture.Dispose(); _capture = null; _captureOff = true; }
+                    outputs = await unet.RunAsync(inputs);
+                }
                 var noise = await GpuHelpers.ReadAsync(acc, outputs[unet.OutputNames[0]], input.Length);
                 if (MlDiagnostics.ProfileNextUNetCall)
                 {
@@ -95,6 +112,30 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                     Console.WriteLine($"[unetprofile] one call, {string.Join("x", sampleTensor.Shape)}: {clock.ElapsedMilliseconds} ms run + read");
                     try
                     {
+                        if (MlDiagnostics.ReplayCheck)
+                        {
+                            // latent B: A with a different, deterministic perturbation, so the two calls' outputs differ (the check is not vacuous)
+                            var other = (float[])input.Clone();
+                            var random = new Random(7);
+                            for (int i = 0; i < other.Length; i++) other[i] += (float)(random.NextDouble() - 0.5);
+                            var (bBuf, bTensor) = GpuHelpers.Upload(acc, other, [1, Checkpoint.LatentChannels, h, w]);
+                            using (bBuf)
+                            {
+                                var inputsB = new Dictionary<string, Tensor>(inputs) { [unet.InputNames[0]] = bTensor };
+                                var eagerB = await GpuHelpers.ReadAsync(acc, (await unet.RunAsync(inputsB))[unet.OutputNames[0]], input.Length);
+                                using var check = new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc) { KeepDrains = true };
+                                async Task<float[]> Captured(Dictionary<string, Tensor> x) => await GpuHelpers.ReadAsync(acc, (await check.RunAsync(x))[unet.OutputNames[0]], input.Length);
+                                static int Differ(float[] a, float[] b) { int n = 0; for (int i = 0; i < a.Length; i++) if (BitConverter.SingleToInt32Bits(a[i]) != BitConverter.SingleToInt32Bits(b[i])) n++; return n; }
+                                var capA = await Captured(inputs);    // the capture run
+                                var repA = await Captured(inputs);    // replays, A then B then A again
+                                var repB = await Captured(inputsB);
+                                var repA2 = await Captured(inputs);
+                                Console.WriteLine($"[unetprofile] replay check ({check.CaptureStatus}, replayed {check.LastRunReplayed}), {input.Length} values each: "
+                                    + $"eager A vs eager B differ {Differ(noise, eagerB)}; capture run A vs eager A {Differ(capA, noise)}; replay A {Differ(repA, noise)}; "
+                                    + $"replay B vs eager B {Differ(repB, eagerB)}; replay A again {Differ(repA2, noise)}");
+                            }
+                            return noise;
+                        }
                         if (MlDiagnostics.PlainReplayOnly)
                         {
                             using var plain = new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc) { KeepDrains = MlDiagnostics.PlainReplayKeepDrains };
@@ -124,6 +165,8 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
         {
             foreach (var (buf, _) in _uploaded.Values) buf.Dispose();
             _uploaded.Clear();
+            _capture?.Dispose();
+            _capture = null;
         }
     }
 

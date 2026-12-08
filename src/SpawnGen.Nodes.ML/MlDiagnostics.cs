@@ -19,4 +19,18 @@ public static class MlDiagnostics
 
     /// <summary>?unetreplaydrains=1: the plain replays above with KeepDrains on (Tuvok: splits pinned memory from the drains themselves).</summary>
     public static bool PlainReplayKeepDrains { get; set; }
+
+    /// <summary>
+    /// ?unetreplaycheck=1 (with ?unetprofile=1): the KeepDrains replay's output against the eager call's, bit for bit, on two different latents
+    /// (Tuvok 2026-12-08: the capture contract is 0 differing values; capture + KeepDrains is ~9% faster per call in Chrome).
+    /// </summary>
+    public static bool ReplayCheck { get; set; }
+
+    /// <summary>
+    /// ?unetcapture=1: an ONNX checkpoint's UNet calls in a sampler run go through one SessionGraphCapture per input shape, with KeepDrains
+    /// (replays matched eager calls bit for bit on SD 1.5 768, ?unetreplaycheck=1). Opt-in: it does not pay. Measured 2026-12-08, Chrome on an
+    /// RTX 2060, KSampler with warm shaders: 512 b1 30.2 s eager vs 29.4 s captured; 768 b2 116.9 vs 122.4 s. A warm eager call and a replay both
+    /// take ~1.46 s at 768, and the capture run costs ~5 s once.
+    /// </summary>
+    public static bool CaptureUNet { get; set; }
 }

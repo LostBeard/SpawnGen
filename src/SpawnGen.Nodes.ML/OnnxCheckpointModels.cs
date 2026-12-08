@@ -144,7 +144,7 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                                 var t = System.Diagnostics.Stopwatch.StartNew();
                                 var o = await plain.RunAsync(inputs);
                                 await GpuHelpers.ReadAsync(acc, o[unet.OutputNames[0]], input.Length);
-                                Console.WriteLine($"[unetprofile] plain (KeepDrains {MlDiagnostics.PlainReplayKeepDrains}) {(i == 0 ? "capture" : "replay")} {i}: {t.ElapsedMilliseconds} ms, {plain.CaptureStatus}, replayed {plain.LastRunReplayed}, split {plain.LastReplaySplit}");
+                                Console.WriteLine($"[unetprofile] plain (KeepDrains {MlDiagnostics.PlainReplayKeepDrains}) {(i == 0 ? "capture" : "replay")} {i}: {t.ElapsedMilliseconds} ms, {plain.CaptureStatus}, replayed {plain.LastRunReplayed}, split {plain.LastReplaySplit}, pinned {plain.CapturePinnedBytes / 1048576.0:F0} MB");
                             }
                             return noise;
                         }

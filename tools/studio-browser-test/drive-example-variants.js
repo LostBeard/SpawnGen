@@ -28,6 +28,9 @@ const variants = all.filter(v => {
 });
 
 (async () => {
+  // CLEAR_GPU_CACHE=1: Chrome keeps compiled WebGPU pipelines on disk per profile (Dawn's cache, keyed by the WGSL; Geordi 2026-12-07), so a
+  // 'first use' in a long-lived profile is often a cache hit: removed here for honest cold timings (the models stay)
+  if (process.env.CLEAR_GPU_CACHE === '1') for (const d of ['DawnWebGPUCache', 'DawnGraphiteCache', 'GPUCache']) fs.rmSync(path.join(process.env.PROFILE || path.join(OUT, 'site-profile'), 'Default', d), { recursive: true, force: true });
   // the site drive's profile by default: its origins' models are already downloaded
   const context = await chromium.launchPersistentContext(process.env.PROFILE || path.join(OUT, 'site-profile'), {
     executablePath: CHROME, headless: true, viewport: { width: 1600, height: 900 },

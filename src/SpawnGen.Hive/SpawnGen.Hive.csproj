@@ -7,7 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="SpawnDev.Swarm" Version="0.3.11" />
-    <PackageReference Include="SpawnDev.Hive" Version="0.3.6-local.3" />
+    <PackageReference Include="SpawnDev.Hive" Version="0.3.6" />
   </ItemGroup>
 
   <ItemGroup>

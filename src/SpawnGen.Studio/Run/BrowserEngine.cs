@@ -137,6 +137,13 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { SpawnGen.Nodes.ML.MlDiagnostics.PlainReplayKeepDrains = _js.Get<string>("location.search")?.Contains("unetreplaydrains=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.ReplayCheck = _js.Get<string>("location.search")?.Contains("unetreplaycheck=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.CaptureUNet = _js.Get<string>("location.search")?.Contains("unetcapture=1") == true; } catch (Exception) { }
+        // ?convlargemin=N: SpawnDev.ILGPU.ML's tile count from which a conv takes the 128x128 kernel (its default 64; Tuvok's experiment, 12-08)
+        try
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"convlargemin=(\d+)");
+            if (m.Success) { SpawnDev.ILGPU.ML.Conv2DKernel.LargeTileMinGroups = int.Parse(m.Groups[1].Value); Console.WriteLine($"[ml] Conv2DKernel.LargeTileMinGroups = {m.Groups[1].Value}"); }
+        }
+        catch (Exception) { }
         try { if (_js.Get<string>("location.search")?.Contains("warmup=off") == true) SpawnDev.ILGPU.ML.CompilerCachePolicy.ReleaseAfterWarmup = false; } catch (Exception) { }
         // Test switch: ?testhooks=1 adds window.spawngenLoseGpu(), which destroys the engine's WebGPU device (a real device loss, as a GPU reset
         // gives), and window.spawngenRefuseDevices(n), which makes the next n attempts to open a device fail (as the browser does for some

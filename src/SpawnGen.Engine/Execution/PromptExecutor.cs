@@ -24,6 +24,13 @@ public sealed class PromptExecutor
     /// </summary>
     public static bool ReportHostTensors { get; set; }
 
+    /// <summary>
+    /// Awaited after each node runs, when set: a diagnostic host drains the GPU here so per-node times include the node's own GPU work (GPU work is
+    /// queued and finishes later, so without it a node's time is when its dispatches returned, and the next node that waits pays for it: 2026-12-07,
+    /// a VAE decode's ~7 s showed up as Save Image's).
+    /// </summary>
+    public Func<Task>? AfterEachNode { get; set; }
+
     static string Size(long bytes) => bytes >= 1 << 20 ? $"{bytes / 1048576.0:0.#} MB" : bytes >= 1 << 10 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes} B";
 
     sealed class NoServices : IServiceProvider
@@ -336,6 +343,7 @@ public sealed class PromptExecutor
                     long readBack = ReportHostTensors && !registered.TakesDeviceTensors ? Tensors.DeviceOnlyBytes(slice.Values) : 0;
                     if (!registered.TakesDeviceTensors) await Tensors.ToHostAsync(slice.Values).ConfigureAwait(false);
                     one = await registered.InvokeAsync(slice, Context(id, node, i)).ConfigureAwait(false);
+                    if (owner.AfterEachNode is { } afterNode) await afterNode().ConfigureAwait(false);
                     if (ReportHostTensors)
                     {
                         // an output that is one of the inputs (Save Image passes its pictures on) was not made here

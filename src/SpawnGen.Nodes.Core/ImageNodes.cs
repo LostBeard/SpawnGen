@@ -34,6 +34,9 @@ public static class InputFiles
 /// <summary>The output pictures Load Image (from Outputs) offers, newest first, each with ComfyUI's " [output]" annotation (set by the host).</summary>
 public static class OutputFiles
 {
+    /// <summary>?nodetimes=1 in the Studio: each stored picture says how long the store took (with the GPU encoder's own [png] lines).</summary>
+    public static bool ReportSaveTimes { get; set; }
+
     public static Func<IReadOnlyList<string>>? Lister { get; set; }
 
     public static string[] List() => Lister is { } lister ? [.. lister()] : [];
@@ -126,7 +129,12 @@ internal static class Results
         if (!prefix.Contains("%batch_num%", StringComparison.Ordinal))
         {
             for (int i = 0; i < images.Batch; i++)
-                files.Add((await (await encode(i)).SaveAsync(store, type, prefix, extension, trailingUnderscore)).AsImage(images.Width, images.Height));
+            {
+                var encoded = await encode(i);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                files.Add((await encoded.SaveAsync(store, type, prefix, extension, trailingUnderscore)).AsImage(images.Width, images.Height));
+                if (OutputFiles.ReportSaveTimes) Console.WriteLine($"[save] picture {i}: stored in {clock.ElapsedMilliseconds} ms");
+            }
             return files;
         }
         var (folder, name) = SavePrefix.Split(prefix);

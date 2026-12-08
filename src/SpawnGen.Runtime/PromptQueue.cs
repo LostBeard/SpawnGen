@@ -260,6 +260,9 @@ public sealed class PromptQueue : IDisposable
     /// </summary>
     public Func<Task>? UnrelatedPromptStarting { get => _executor.UnrelatedPromptStarting; set => _executor.UnrelatedPromptStarting = value; }
 
+    /// <summary><see cref="PromptExecutor.AfterEachNode"/> (a diagnostic: drain the GPU after each node so node times are GPU-honest).</summary>
+    public Func<Task>? AfterEachNode { get => _executor.AfterEachNode; set => _executor.AfterEachNode = value; }
+
     /// <summary><see cref="PromptExecutor.ReacquireModels"/>: true while the engine keeps models by per-prompt leases.</summary>
     public Func<bool>? ReacquireModels { get => _executor.ReacquireModels; set => _executor.ReacquireModels = value; }
 

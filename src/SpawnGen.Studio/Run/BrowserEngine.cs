@@ -125,6 +125,9 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { _nodeTimes = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
         // With ?nodetimes=1 each warm-up release prints the .NET heap before and after; ?warmup=off turns SpawnDev.ILGPU.ML's releases off (to compare).
         MlRuntime.ReportWarmUps = _nodeTimes;
+        SpawnGen.Nodes.Core.OutputFiles.ReportSaveTimes = _nodeTimes;
+        // with ?nodetimes=1 each node's time includes its own GPU work (the GPU is drained after each node; slower, so only then)
+        if (_nodeTimes) _queue.AfterEachNode = async () => { if (_runtime is { IsCompletedSuccessfully: true } r) await r.Result.Accelerator.SynchronizeAsync(); };
         try { _warmCodecsOff = _js.Get<string>("location.search")?.Contains("warmcodecs=off") == true; } catch (Exception) { }
         // ?heap=1: each node that brings tensors into the .NET heap prints a [heap] line (PLANS S5: none should)
         try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }

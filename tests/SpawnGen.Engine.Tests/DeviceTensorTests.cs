@@ -135,6 +135,23 @@ public class DeviceTensorTests
         Assert.That(lines, Has.Count.EqualTo(2), "the device nodes bring nothing into managed memory");
     }
 
+    /// <summary>AfterEachNode (the ?nodetimes=1 GPU drain that makes per-node times honest) runs once after every node that runs, none for cached ones.</summary>
+    [Test]
+    public async Task After_each_node_runs_once_per_executed_node()
+    {
+        var g = new PromptGraph();
+        g.Add("1", "DeviceFill", ("value", 2.0));
+        g.Add("2", "DeviceAddOne", ("image", PromptInput.Link("1")));
+        g.Add("3", "DevicePassOn", ("image", PromptInput.Link("2")));
+        int calls = 0;
+        _executor.AfterEachNode = () => { calls++; return Task.CompletedTask; };
+        await _executor.ExecuteAsync(g);
+        Assert.That(calls, Is.EqualTo(3));
+        calls = 0;
+        await _executor.ExecuteAsync(g);
+        Assert.That(calls, Is.EqualTo(0), "everything cached: nothing ran");
+    }
+
     [Test]
     public async Task A_host_node_gets_a_device_tensor_on_the_host()
     {

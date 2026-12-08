@@ -80,13 +80,31 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
             using (sampleBuf)
             using (tBuf)
             {
-                var outputs = await unet.RunAsync(new Dictionary<string, Tensor>
+                var inputs = new Dictionary<string, Tensor>
                 {
                     [unet.InputNames[0]] = sampleTensor,
                     [unet.InputNames[1]] = tTensor,
                     [unet.InputNames[2]] = cond.Tensor,
-                });
-                return await GpuHelpers.ReadAsync(acc, outputs[unet.OutputNames[0]], input.Length);
+                };
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var outputs = await unet.RunAsync(inputs);
+                var noise = await GpuHelpers.ReadAsync(acc, outputs[unet.OutputNames[0]], input.Length);
+                if (MlDiagnostics.ProfileNextUNetCall)
+                {
+                    MlDiagnostics.ProfileNextUNetCall = false;
+                    Console.WriteLine($"[unetprofile] one call, {string.Join("x", sampleTensor.Shape)}: {clock.ElapsedMilliseconds} ms run + read");
+                    try
+                    {
+                        using var capture = new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc) { KeepDrains = true };
+                        await capture.RunAsync(inputs);   // capture
+                        await capture.RunAsync(inputs);   // a replay, so the profiled one is warm
+                        Console.WriteLine($"[unetprofile] capture: {capture.CaptureStatus}, {capture.DispatchCount} dispatches");
+                        string? profile = capture.ProfileReplayAsync() is { } profiling ? await profiling : null;   // the library annotates the Task as nullable
+                        Console.WriteLine($"[unetprofile] {profile ?? "null (no WebGPU plan or no timestamp-query)"}");
+                    }
+                    catch (Exception e) { Console.WriteLine($"[unetprofile] failed: {e.GetType().Name}: {e.Message}"); }
+                }
+                return noise;
             }
         }
 

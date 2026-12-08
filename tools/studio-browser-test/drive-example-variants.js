@@ -13,7 +13,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.STUDIO_URL || 'http://localhost:5300/';
 // NODETIMES=1: the page opens with ?nodetimes=1 and the last stage lines are printed for a failed variant (which stage a lost device hit)
 // NO_WARMUP=1: ?warmcodecs=off (no idle encoder warm-up: the control)
-const QUERY = [process.env.NODETIMES === '1' ? 'nodetimes=1' : '', process.env.NO_WARMUP === '1' ? 'warmcodecs=off' : ''].filter(Boolean).join('&');
+// EXTRA_QUERY: more switches for the page (e.g. unetprofile=1)
+const QUERY = [process.env.NODETIMES === '1' ? 'nodetimes=1' : '', process.env.NO_WARMUP === '1' ? 'warmcodecs=off' : '', process.env.EXTRA_QUERY || ''].filter(Boolean).join('&');
 const URL = QUERY ? BASE + (BASE.includes('?') ? '&' : '?') + QUERY : BASE;
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;

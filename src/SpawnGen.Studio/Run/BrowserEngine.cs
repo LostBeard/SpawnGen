@@ -125,6 +125,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { _nodeTimes = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
         // With ?nodetimes=1 each warm-up release prints the .NET heap before and after; ?warmup=off turns SpawnDev.ILGPU.ML's releases off (to compare).
         MlRuntime.ReportWarmUps = _nodeTimes;
+        try { _warmCodecsOff = _js.Get<string>("location.search")?.Contains("warmcodecs=off") == true; } catch (Exception) { }
         // ?heap=1: each node that brings tensors into the .NET heap prints a [heap] line (PLANS S5: none should)
         try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }
         try { if (_js.Get<string>("location.search")?.Contains("warmup=off") == true) SpawnDev.ILGPU.ML.CompilerCachePolicy.ReleaseAfterWarmup = false; } catch (Exception) { }
@@ -496,6 +497,8 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     HubModelSource Hub => _hub ??= new HubModelSource(_js, _http);
 
     readonly SemaphoreSlim _warmGate = new(1, 1);
+    // ?warmcodecs=off: no idle preparing of encoders (the control for measuring what it saves)
+    bool _warmCodecsOff;
     SpawnGen.Nodes.ML.CodecsAudio.Work _warmedAudio;
     readonly HashSet<int> _warmedWebP = [];
 
@@ -507,7 +510,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     {
         // one at a time; a plan that arrives meanwhile waits its turn (it was dropped at first, so a page that restored another tab never
         // prepared the workflow it then opened)
-        if (_queue.Remaining > 0) return;
+        if (_queue.Remaining > 0 || _warmCodecsOff) return;
         await _warmGate.WaitAsync();
         try
         {

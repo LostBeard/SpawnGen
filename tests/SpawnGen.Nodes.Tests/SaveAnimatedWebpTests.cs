@@ -82,13 +82,13 @@ public class SaveAnimatedWebpTests
 
     /// <summary>
     /// A real clip (the LTX t2v Example's first five frames, 512x352; Geordi 2026-12-08): blended sub-frames carry ALPH chunks, which the 48x32
-    /// fixture never had. Our lossy file decodes to exactly the frames ComfyUI's (Pillow / libwebp) file decodes to, at methods 4 and 0, and every
-    /// chunk but ALPH is byte for byte libwebp's (frame headers, VP8 data). ALPH differs today (Codecs codes alpha with its own VP8L coder; a port
-    /// of libwebp's is on Geordi's list): its sizes are printed, and the whole file matching is reported, so the day they match is seen.
+    /// fixture never had. Our lossy file is ComfyUI's (Pillow / libwebp) file byte for byte at methods 4 and 0: the frames decode the same, every
+    /// chunk is the same (frame headers, VP8 data and, since SpawnDev.Codecs 1.1.8's libwebp alpha coding, ALPH), and so is the whole file. A
+    /// differing chunk is named in the failure.
     /// </summary>
     [TestCase("ltx_lossy_m4", "default")]
     [TestCase("ltx_lossy_m0", "fastest")]
-    public async Task A_real_clips_lossy_animation_decodes_to_ComfyUIs_frames(string name, string method)
+    public async Task A_real_clips_lossy_animation_is_ComfyUIs_file_byte_for_byte(string name, string method)
     {
         using var ilgpu = ILGPU.Context.Create(b => b.CPU());
         using var accelerator = ilgpu.CreateCPUAccelerator(0);
@@ -99,7 +99,10 @@ public class SaveAnimatedWebpTests
         for (int i = 0; i < data.Length; i++) data[i] = (MathF.Round(strip.Data[i] * 255f) + 0.5f) / 255f;   // as the fixture script feeds ComfyUI
         var images = new ImageBatch(n, h, w, 3, data);
         int m = method == "fastest" ? 0 : 4;
-        var ours = await SaveAnimatedWEBP.EncodeAsync(images, 24.0, 90, accelerator, lossless: false, method: m, exif: null);
+        // the fixture's ComfyUI run wrote the cases' prompt and extra_pnginfo as EXIF, as the node does
+        var meta = new Dictionary<string, string> { ["prompt"] = Cases.GetProperty("prompt").GetString()! };
+        foreach (var kv in Cases.GetProperty("extra").EnumerateArray()) meta[kv[0].GetString()!] = kv[1].GetString()!;
+        var ours = await SaveAnimatedWEBP.EncodeAsync(images, 24.0, 90, accelerator, lossless: false, method: m, exif: ExifWriter.ComfyMetadata(meta));
         var pillow = File.ReadAllBytes(Path.Combine(Dir, name + ".webp"));
         var mine = await CodecsImages.DecodeAsync(accelerator, ours);
         var theirs = await CodecsImages.DecodeAsync(accelerator, pillow);
@@ -107,12 +110,11 @@ public class SaveAnimatedWebpTests
         for (int f = 0; f < n; f++) Assert.That(mine.Rgba[f], Is.EqualTo(theirs!.Rgba[f]), $"frame {f}");
         var (a, b) = (AnimationFrames(ours), AnimationFrames(pillow));
         Assert.That(a.Select(f => f.Keys.Order()), Is.EqualTo(b.Select(f => f.Keys.Order())), "the same chunks in every frame");
-        var alph = new List<string>();
         for (int f = 0; f < a.Count; f++)
             foreach (var (tag, bytes) in a[f])
-                if (tag == "ALPH") alph.Add($"{f}: {bytes.Length} vs {b[f][tag].Length}{(bytes.AsSpan().SequenceEqual(b[f][tag]) ? " (same)" : "")}");
-                else Assert.That(bytes, Is.EqualTo(b[f][tag]), $"frame {f} {tag}");
-        TestContext.Out.WriteLine($"{name}: ours {ours.Length} bytes, Pillow's {pillow.Length}; whole file identical: {ours.AsSpan().SequenceEqual(pillow)}; ALPH {string.Join(", ", alph)}");
+                Assert.That(bytes, Is.EqualTo(b[f][tag]), $"frame {f} {tag}: {bytes.Length} bytes vs ComfyUI's {b[f][tag].Length}");
+        Assert.That(ours, Is.EqualTo(pillow), "the whole file");
+        TestContext.Out.WriteLine($"{name}: {ours.Length} bytes, byte for byte ComfyUI's");
     }
 
     /// <summary>Each ANMF frame's chunks of an animated WebP: its 16-byte header (as "ANMF") and its sub-chunks by tag.</summary>

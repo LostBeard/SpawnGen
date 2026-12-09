@@ -97,9 +97,13 @@ public sealed class SaveAnimatedWEBP
         else
         {
             using var enc = new WebPLossyEncoderGpu(accelerator);
+            // Alpha the way libwebp's EncodeAlpha codes it (what ComfyUI's Pillow gets): blended sub-frames carry ALPH chunks, and with this the
+            // whole file equals ComfyUI's byte for byte (SpawnDev.Codecs 1.1.8; its default, the exact filter trial at effort 75, decodes the same
+            // but its ALPH bytes differ).
+            var alpha = new WebPAlphaEncodeOptions { Method = m, Filter = WebPAlphaFilter.Fast };
             if (n > 1)
                 return await consume(await enc.EncodeAnimationToDeviceAsync(frames, w, h, durations,
-                    new WebPLossyEncodeOptions { Quality = quality, Method = m }, new WebPAnimEncoderOptions { Exif = exif }));
+                    new WebPLossyEncodeOptions { Quality = quality, Method = m, Alpha = alpha }, new WebPAnimEncoderOptions { Exif = exif }));
             // A single picture takes Pillow's still path, which strips the "Exif\0\0" prefix before libwebp writes the chunk.
             var still = new WebPLossyEncodeOptions { Quality = quality, Method = m, Exif = exif[6..] };
             using var file = accelerator.Allocate1D<byte>(WebPLossyEncoderGpu.GetMaxEncodedSize(w, h, still));

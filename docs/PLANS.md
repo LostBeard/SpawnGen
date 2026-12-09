@@ -57,6 +57,10 @@ Plan, in order:
   CUDA and the browser; (b) drive-example-variants.js: every Examples entry with each option of every combo once and one "large corner"
   (largest sizes and lengths the node offers), decoding every result, real GPU; part of the live check. A node's widget range is a promise:
   every value it offers runs.
+- **Status 2026-12-09: big-clips is on nuget.org packages only** (ILGPU 5.4.67, ILGPU.ML 5.8.60, Codecs 1.1.7, Hive 0.3.6, Swarm 0.3.11;
+  TJ asked the owners for stables 12-08). All 6 test projects green (3654, 3 skipped), Hive drives 10/10, SD 1.5 768 b2 on the RTX 2060:
+  CUDA 69 s, Chrome ~132-146 s; Save Animated WEBP 512x352x25 warm m4 14.9 s, m0 11.9 s. Next: merge to main and deploy (Pages + HF
+  Space) + live check, on TJ's go-ahead (merging main deploys).
 - **Status 2026-12-07 evening (branch big-clips: ILGPU 5.4.66-local.3, ML 5.8.59-local.1, Swarm 0.3.11-local.1, Hive 0.3.6-local.2;
   merge to main when those are on nuget.org):**
   - TJ's LTX settings run on CUDA (185 frames 1344x960, decode tiled by ML, 1048 s; frames looked at: clean); WebGPU run in progress.

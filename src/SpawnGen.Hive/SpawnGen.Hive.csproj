@@ -8,6 +8,8 @@
   <ItemGroup>
     <PackageReference Include="SpawnDev.Swarm" Version="0.3.11" />
     <PackageReference Include="SpawnDev.Hive" Version="0.3.6" />
+    <!-- RTC 2.5.15: two signaling-client race fixes (a slow announce undoing "completed", a removed torrent reappearing); Hive 0.3.6 / Swarm 0.3.11 pin 2.5.12 -->
+    <PackageReference Include="SpawnDev.RTC" Version="2.5.15" />
   </ItemGroup>
 
   <ItemGroup>

@@ -8,6 +8,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SpawnDev.RTC.Server" Version="2.5.12" />
+    <PackageReference Include="SpawnDev.RTC.Server" Version="2.5.15" />
   </ItemGroup>
 </Project>

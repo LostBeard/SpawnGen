@@ -37,14 +37,9 @@ public static class CodecWarmUp
         foreach (var method in plan.WebPLossyMethods)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // two different frames with detail (identical or blank frames let the animation encoder skip most of its stages, so they would not
-            // prepare what a real clip uses: measured 2026-12-07, a 16x16 blank warm-up left a 512x352 method-6 save at 23 s)
-            var data = new float[2 * 64 * 64 * 3];
-            var random = new Random(1);
-            for (int i = 0; i < data.Length; i++) data[i] = (float)random.NextDouble();
-            using var frames = new ImageBatch(2, 64, 64, 3, data);
-            await SaveAnimatedWEBP.EncodeAsync(frames, 6.0, 80, accelerator, lossless: false, method: method);
-            // the libwebp alpha path, which these two frames never reach (blended sub-frames of a real clip do)
+            // Codecs' own warm-up with the save's options: the lossy kernels, the libwebp alpha path (which a small 2-frame encode never
+            // reached) and a first dispatch of each. It replaced SpawnGen's 2-frame encode (2026-12-09, Chrome on the RTX 2060: warm-up
+            // 66 -> 49 s at method 4, the first 512x352 x 25 save the same 19.7 s).
             await SaveAnimatedWEBP.WarmUpLossyAsync(accelerator, method);
         }
     }

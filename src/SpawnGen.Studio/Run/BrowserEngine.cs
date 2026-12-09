@@ -358,6 +358,10 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         // After a device loss the browser can refuse a new device for some seconds (the driver is still resetting): wait and try again
         // before failing the run. A first open is tried once, so a browser without WebGPU says so at once.
         int tries = _reopening ? ReopenTries : 1;
+        // SpawnDev.ILGPU's shader store (OPFS): the WGSL this page generates is kept for the next visit, for every library on the page (Codecs'
+        // warm-up has no ML session, so ML's own store, which imports at a session's creation, never covered it). Set before the accelerator
+        // is created; ?shadercache=off for comparisons.
+        try { SpawnDev.ILGPU.PersistentShaderCache.Enabled = _js.Get<string>("location.search")?.Contains("shadercache=off") != true; } catch (Exception) { }
         ILGPU.Runtime.Accelerator accelerator;
         for (int attempt = 1; ; attempt++)
         {

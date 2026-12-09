@@ -57,6 +57,11 @@ Plan, in order:
   CUDA and the browser; (b) drive-example-variants.js: every Examples entry with each option of every combo once and one "large corner"
   (largest sizes and lengths the node offers), decoding every result, real GPU; part of the live check. A node's widget range is a promise:
   every value it offers runs.
+- **2026-12-09: deployed (TJ's go-ahead).** big-clips fast-forwarded into main (51d73d1), Pages run 48277004414 (AOT), HF Space published
+  (tag clips1209). Live check: Pages examples 17/17, Space 5/5, every UI drive on both sites, hive-live-sessions 4/4 on both (REOPEN 1
+  and 0). One Pages boot-retry miss in the first pass (BootRecovery recovered the file; the page came up late right after the CDN
+  deploy), 4/4 on both reruns. Next: Codecs 1.1.8 (libwebp-exact ALPH opt-in for whole-file ComfyUI parity), the next ML release
+  (Tuvok's 16-byte shared reads).
 - **Status 2026-12-09: big-clips is on nuget.org packages only** (ILGPU 5.4.67, ILGPU.ML 5.8.60, Codecs 1.1.7, Hive 0.3.6, Swarm 0.3.11;
   TJ asked the owners for stables 12-08). All 6 test projects green (3654, 3 skipped), Hive drives 10/10, SD 1.5 768 b2 on the RTX 2060:
   CUDA 69 s, Chrome ~132-146 s; Save Animated WEBP 512x352x25 warm m4 14.9 s, m0 11.9 s. Next: merge to main and deploy (Pages + HF

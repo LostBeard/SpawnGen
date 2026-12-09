@@ -102,8 +102,20 @@ public sealed class SaveAnimatedWEBP
             // but its ALPH bytes differ).
             var alpha = new WebPAlphaEncodeOptions { Method = m, Filter = WebPAlphaFilter.Fast };
             if (n > 1)
-                return await consume(await enc.EncodeAnimationToDeviceAsync(frames, w, h, durations,
-                    new WebPLossyEncodeOptions { Quality = quality, Method = m, Alpha = alpha }, new WebPAnimEncoderOptions { Exif = exif }));
+            {
+                // ?webpprofile=1: GPU-honest time per stage of Codecs' libwebp alpha path over this save (Geordi, 2026-12-09)
+                if (MlDiagnostics.WebpProfile) { WebPLosslessEncoderGpu.LibwebpProfileReset(); WebPLosslessEncoderGpu.LibwebpProfiling = true; }
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var animation = await enc.EncodeAnimationToDeviceAsync(frames, w, h, durations,
+                    new WebPLossyEncodeOptions { Quality = quality, Method = m, Alpha = alpha }, new WebPAnimEncoderOptions { Exif = exif });
+                if (MlDiagnostics.WebpProfile)
+                {
+                    WebPLosslessEncoderGpu.LibwebpProfiling = false;
+                    Console.WriteLine($"[webpprofile] {n} frames {w}x{h} method {m}: {clock.ElapsedMilliseconds} ms encode");
+                    foreach (var line in WebPLosslessEncoderGpu.LibwebpProfileLines()) Console.WriteLine($"[webpprofile] {line}");
+                }
+                return await consume(animation);
+            }
             // A single picture takes Pillow's still path, which strips the "Exif\0\0" prefix before libwebp writes the chunk.
             var still = new WebPLossyEncodeOptions { Quality = quality, Method = m, Exif = exif[6..] };
             using var file = accelerator.Allocate1D<byte>(WebPLossyEncoderGpu.GetMaxEncodedSize(w, h, still));

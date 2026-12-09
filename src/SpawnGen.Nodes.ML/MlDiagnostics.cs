@@ -33,4 +33,7 @@ public static class MlDiagnostics
     /// take ~1.46 s at 768, and the capture run costs ~5 s once.
     /// </summary>
     public static bool CaptureUNet { get; set; }
+
+    /// <summary>?webpprofile=1: Save Animated WEBP prints SpawnDev.Codecs' per-stage times of its libwebp alpha path ([webpprofile] lines).</summary>
+    public static bool WebpProfile { get; set; }
 }

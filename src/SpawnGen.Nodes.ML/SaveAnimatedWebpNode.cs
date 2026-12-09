@@ -97,17 +97,13 @@ public sealed class SaveAnimatedWEBP
         else
         {
             using var enc = new WebPLossyEncoderGpu(accelerator);
-            // Alpha the way libwebp's EncodeAlpha codes it (what ComfyUI's Pillow gets): blended sub-frames carry ALPH chunks, and with this the
-            // whole file equals ComfyUI's byte for byte (SpawnDev.Codecs 1.1.8; its default, the exact filter trial at effort 75, decodes the same
-            // but its ALPH bytes differ).
-            var alpha = new WebPAlphaEncodeOptions { Method = m, Filter = WebPAlphaFilter.Fast };
             if (n > 1)
             {
                 // ?webpprofile=1: GPU-honest time per stage of Codecs' libwebp alpha path over this save (Geordi, 2026-12-09)
                 if (MlDiagnostics.WebpProfile) { WebPLosslessEncoderGpu.LibwebpProfileReset(); WebPLosslessEncoderGpu.LibwebpProfiling = true; }
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var animation = await enc.EncodeAnimationToDeviceAsync(frames, w, h, durations,
-                    new WebPLossyEncodeOptions { Quality = quality, Method = m, Alpha = alpha }, new WebPAnimEncoderOptions { Exif = exif });
+                var animation = await enc.EncodeAnimationToDeviceAsync(frames, w, h, durations, AnimationOptions(quality, m),
+                    new WebPAnimEncoderOptions { Exif = exif });
                 if (MlDiagnostics.WebpProfile)
                 {
                     WebPLosslessEncoderGpu.LibwebpProfiling = false;
@@ -122,5 +118,24 @@ public sealed class SaveAnimatedWEBP
             int length = await enc.EncodeAsync(frames[0], w, h, file.View, still);
             return await consume(file.View.SubView(0, length));
         }
+    }
+
+    /// <summary>
+    /// The lossy options an animation is encoded with. Alpha is coded the way libwebp's EncodeAlpha codes it (what ComfyUI's Pillow gets):
+    /// blended sub-frames carry ALPH chunks, and with this the whole file equals ComfyUI's byte for byte (SpawnDev.Codecs 1.1.8+; its default,
+    /// the exact filter trial at effort 75, decodes the same but its ALPH bytes differ). <see cref="WarmUpLossyAsync"/> prepares exactly these.
+    /// </summary>
+    static WebPLossyEncodeOptions AnimationOptions(int quality, int method) =>
+        new() { Quality = quality, Method = method, Alpha = new WebPAlphaEncodeOptions { Method = method, Filter = WebPAlphaFilter.Fast } };
+
+    /// <summary>
+    /// Prepares what a lossy animation at <paramref name="method"/> uses, the libwebp alpha path included (Codecs' WarmUpAsync with the options
+    /// the save encodes with; 2026-12-09: a 2-frame encode never reached that path, and a first 512x352 x 25 method-4 save in Chrome took ~58 s
+    /// against ~18 s warm: the alpha encoder is created at its first use and its grouped kernels compile at first launch).
+    /// </summary>
+    public static async Task WarmUpLossyAsync(Accelerator accelerator, int method)
+    {
+        using var enc = new WebPLossyEncoderGpu(accelerator);
+        await enc.WarmUpAsync(AnimationOptions(80, method));
     }
 }

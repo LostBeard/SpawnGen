@@ -44,6 +44,8 @@ public static class CodecWarmUp
             for (int i = 0; i < data.Length; i++) data[i] = (float)random.NextDouble();
             using var frames = new ImageBatch(2, 64, 64, 3, data);
             await SaveAnimatedWEBP.EncodeAsync(frames, 6.0, 80, accelerator, lossless: false, method: method);
+            // the libwebp alpha path, which these two frames never reach (blended sub-frames of a real clip do)
+            await SaveAnimatedWEBP.WarmUpLossyAsync(accelerator, method);
         }
     }
 }

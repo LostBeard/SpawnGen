@@ -179,6 +179,11 @@ public sealed class LtxVideo
             Prompt = prompt, Width = width, Height = height, Frames = length, FrameRate = (float)frameRate, Seed = seed, Upscale = upscale, DeviceFrames = true,
             Conditions = conditions.Count > 0 ? conditions : null,
         };
+        if (MlDiagnostics.DeviceBudgetBytes is long budget)
+        {
+            runtime.Accelerator.DeviceMemoryBudgetBytes = budget;
+            Console.WriteLine($"[ltx] DeviceMemoryBudgetBytes = {budget / 1048576} MiB");
+        }
         string? lastStage = null;
         MlDiagnostics.TimestampCollector? decodeTimes = null;
         var progress = new StampedProgress(p =>

@@ -133,6 +133,12 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.StageLog = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.DecodeTimestamps = _js.Get<string>("location.search")?.Contains("ltxdecodets=1") == true; } catch (Exception) { }
+        try
+        {
+            var mb = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"ltxbudget=(\d+)");
+            if (mb.Success) SpawnGen.Nodes.ML.MlDiagnostics.DeviceBudgetBytes = long.Parse(mb.Groups[1].Value) * 1048576L;
+        }
+        catch (Exception) { }
         // ?ltxpairs=N: SpawnDev.ILGPU.ML's DiTKernels.MaxAttentionPairsPerDispatch = 2^N (default 2^28; Tuvok's A/B for the LTX page block, 12-10)
         try
         {

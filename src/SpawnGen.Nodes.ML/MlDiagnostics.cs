@@ -40,6 +40,9 @@ public static class MlDiagnostics
     /// <summary>?nodetimes=1: nodes that report stages print them with the wall clock at the report ([ltx] lines).</summary>
     public static bool StageLog { get; set; }
 
+    /// <summary>?ltxbudget=MB: the accelerator's DeviceMemoryBudgetBytes, set before an LTX run (Tuvok's A/B: a smaller decode working set).</summary>
+    public static long? DeviceBudgetBytes { get; set; }
+
     /// <summary>?ltxdecodets=1: LTX's decode runs with SpawnDev.ILGPU's eager per-dispatch GPU timestamps ([decodets] lines).</summary>
     public static bool DecodeTimestamps { get; set; }
 

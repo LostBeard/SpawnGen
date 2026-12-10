@@ -39,4 +39,104 @@ public static class MlDiagnostics
 
     /// <summary>?nodetimes=1: nodes that report stages print them with the wall clock at the report ([ltx] lines).</summary>
     public static bool StageLog { get; set; }
+
+    /// <summary>?ltxdecodets=1: LTX's decode runs with SpawnDev.ILGPU's eager per-dispatch GPU timestamps ([decodets] lines).</summary>
+    public static bool DecodeTimestamps { get; set; }
+
+    /// <summary>
+    /// Collects SpawnDev.ILGPU 5.4.70's per-dispatch GPU timestamps (WebGPU, batched path) from start to stop, draining every 3 minutes so a
+    /// long decode stays bounded and leaves a summary so far even when the run never finishes (Tuvok 2026-12-10, the slow LTX decode).
+    /// Prints per kernel: count, total / mean / max ms, % of GPU time; and the slowest 20 dispatches with their grids. Never throws.
+    /// </summary>
+    public sealed class TimestampCollector
+    {
+        readonly SpawnDev.ILGPU.WebGPU.WebGPUAccelerator _acc;
+        readonly List<SpawnDev.ILGPU.WebGPU.DispatchTimestamp> _all = [];
+        readonly System.Threading.Timer _timer;
+        readonly string _label;
+        bool _draining;
+
+        TimestampCollector(SpawnDev.ILGPU.WebGPU.WebGPUAccelerator acc, string label)
+        {
+            _acc = acc;
+            _label = label;
+            _timer = new System.Threading.Timer(_ => _ = DrainAsync(true), null, 180_000, 180_000);
+        }
+
+        public static TimestampCollector? Start(ILGPU.Runtime.Accelerator acc, string label)
+        {
+            if (acc is not SpawnDev.ILGPU.WebGPU.WebGPUAccelerator webgpu) { Console.WriteLine("[decodets] not a WebGPU accelerator: no timestamps"); return null; }
+            SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.EnableDispatchTimestamps = true;
+            Console.WriteLine($"[decodets] {label}: timestamps on");
+            return new TimestampCollector(webgpu, label);
+        }
+
+        public async Task StopAsync()
+        {
+            _timer.Dispose();
+            SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.EnableDispatchTimestamps = false;
+            await DrainAsync(false);
+            Print("final");
+        }
+
+        async Task DrainAsync(bool print)
+        {
+            if (_draining) return;
+            _draining = true;
+            try
+            {
+                var report = await _acc.DrainDispatchTimestampsAsync();
+                if (!report.Supported) { Console.WriteLine($"[decodets] not supported: {report.Error}"); return; }
+                _all.AddRange(report.Dispatches);
+                if (print) Print("so far");
+            }
+            catch (Exception e) { Console.WriteLine($"[decodets] drain failed: {e.GetType().Name}: {e.Message}"); }
+            finally { _draining = false; }
+        }
+
+        void Print(string when)
+        {
+            try
+            {
+                double total = _all.Sum(d => d.GpuNs) / 1e6;
+                Console.WriteLine($"[decodets] {_label} {when}: {_all.Count} dispatches, {total:F0} ms of GPU time");
+                foreach (var g in _all.GroupBy(d => d.Kernel).Select(g => (Kernel: g.Key, Count: g.Count(), Ms: g.Sum(d => d.GpuNs) / 1e6, Max: g.Max(d => d.GpuNs) / 1e6))
+                    .OrderByDescending(g => g.Ms).Take(25))
+                    Console.WriteLine($"[decodets]   {g.Ms,9:F1} ms {g.Count,6}x mean {g.Ms / g.Count,8:F3} max {g.Max,8:F2} ({(total > 0 ? g.Ms * 100 / total : 0):F1}%)  {g.Kernel}");
+                Console.WriteLine($"[decodets] {_label} slowest dispatches:");
+                foreach (var d in _all.OrderByDescending(d => d.GpuNs).Take(20))
+                    Console.WriteLine($"[decodets]   {d.GpuNs / 1e6,8:F2} ms  grid {d.WorkgroupsX}x{d.WorkgroupsY}x{d.WorkgroupsZ} group {d.GroupSize}  {d.Kernel}");
+            }
+            catch (Exception e) { Console.WriteLine($"[decodets] print failed: {e.GetType().Name}: {e.Message}"); }
+        }
+    }
+
+    /// <summary>
+    /// The device's memory as the libraries see it (for a planner's budget): free memory, the budget and what is allocated, the buffer limit.
+    /// By reflection, so a member a backend or package version lacks prints "n/a" instead of failing the build.
+    /// </summary>
+    public static string MemoryReport(ILGPU.Runtime.Accelerator acc)
+    {
+        // never throws: it runs inside a node's progress handler, where an exception fails the run (2026-12-10: a property with no getter did)
+        static string Prop(object? o, string name)
+        {
+            try
+            {
+                var prop = o?.GetType().GetProperty(name);
+                if (prop is null || !prop.CanRead || prop.GetIndexParameters().Length > 0) return "n/a";
+                return prop.GetValue(o) is { } v ? (v is long l ? Mib(l) : v.ToString()!) : "null";
+            }
+            catch (Exception e) { return "(" + e.GetType().Name + ")"; }
+        }
+        static string Mib(long bytes) => $"{bytes / 1048576.0:F0} MiB";
+        try
+        {
+            bool reports = acc.TryGetFreeMemory(out long free);
+            object? native = null;
+            try { native = acc.GetType().GetProperty("NativeAccelerator") is { CanRead: true } np ? np.GetValue(acc) : null; } catch (Exception) { }
+            return $"TryGetFreeMemory {reports} {(reports ? Mib(free) : "")}; DeviceMemoryBudgetBytes {Prop(acc, "DeviceMemoryBudgetBytes")}; "
+                + $"AllocatedDeviceBytes {Prop(acc, "AllocatedDeviceBytes")}; MaxBufferLengthInBytes {Prop(acc, "MaxBufferLengthInBytes")} / native {Prop(native, "MaxBufferLengthInBytes")}";
+        }
+        catch (Exception e) { return "memory report failed: " + e.GetType().Name + ": " + e.Message; }
+    }
 }

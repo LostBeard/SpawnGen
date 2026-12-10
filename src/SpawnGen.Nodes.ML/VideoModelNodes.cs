@@ -180,16 +180,29 @@ public sealed class LtxVideo
             Conditions = conditions.Count > 0 ? conditions : null,
         };
         string? lastStage = null;
+        MlDiagnostics.TimestampCollector? decodeTimes = null;
         var progress = new StampedProgress(p =>
         {
             // ?nodetimes=1 (MlDiagnostics.StageLog): each new stage is printed with the wall clock AT the report, so a stage that holds the
             // page's thread is visible by its start time even though the line reaches the console after the block (TJ 2026-12-10: a 156 s
             // main-thread block inside this node at 1024x768 x 257, upscale, bf16)
-            if (MlDiagnostics.StageLog && p.Stage != lastStage) { lastStage = p.Stage; Console.WriteLine($"[ltx] {DateTime.Now:HH:mm:ss.fff} {p.Stage} ({p.Fraction:P0})"); }
+            if (MlDiagnostics.StageLog && p.Stage != lastStage)
+            {
+                lastStage = p.Stage;
+                Console.WriteLine($"[ltx] {DateTime.Now:HH:mm:ss.fff} {p.Stage} ({p.Fraction:P0})");
+                // the decode plan depends on the memory the device reports at this moment (Tuvok 2026-12-10: 24 tiles at a 6 GiB budget, 5148
+                // at 4 GiB for 1024x768 x 257)
+                if (p.Stage == "decode") Console.WriteLine($"[ltx] decode start memory: {MlDiagnostics.MemoryReport(runtime.Accelerator)}");
+                if (p.Stage == "decode" && MlDiagnostics.DecodeTimestamps && decodeTimes is null)
+                    decodeTimes = MlDiagnostics.TimestampCollector.Start(runtime.Accelerator, $"LTX decode {width}x{height} x {length}");
+            }
+            if (MlDiagnostics.StageLog && p.Stage == "decode" && p.Message?.Contains("plan", StringComparison.OrdinalIgnoreCase) == true)
+                Console.WriteLine($"[ltx] {DateTime.Now:HH:mm:ss.fff} decode: {p.Message}");
             context.Progress(p.Fraction, 1, $"LTX-Video: {p.Stage}{(string.IsNullOrEmpty(p.Message) ? "" : " " + p.Message)}");
         });
         var video = await loaded.Pipeline.GenerateAsync(request, progress, context.CancellationToken);
         if (MlDiagnostics.StageLog) Console.WriteLine($"[ltx] {DateTime.Now:HH:mm:ss.fff} pipeline returned");
+        if (decodeTimes is not null) await decodeTimes.StopAsync();
         await runtime.Accelerator.SynchronizeAsync();   // the condition copies are disposed on return: nothing queued may still read them
         if (MlDiagnostics.StageLog) Console.WriteLine($"[ltx] {DateTime.Now:HH:mm:ss.fff} synchronized");
         var images = VideoFrames.Images(video);

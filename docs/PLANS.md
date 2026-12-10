@@ -30,9 +30,18 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    Studio: through SpawnDomRenderer.GetElement), and the <select>/<option>/<textarea> values (CompositorDialog, PropertiesPanel, Studio,
    WidgetField), whose special-property handling RazorRenderer lists as not yet ported. Raised with Data 2026-12-10. Done when every
    UI drive and example passes on a local publish, then deployed.
+   **Found and fixed (2026-12-10):** the 146 s blocks were Chrome holding GPUQueue.submit on the page thread (97% of a CPU profile)
+   while LTX's DiT queued ~2800 attention chunks per step without a wait; ML 5.8.64-local.1's LtxDiT.ForwardAsync waits for the GPU
+   between block groups: worst block in TJ's run 149 s -> 3.4 s. LTX's decode at that size is still slow (17+ min, page responsive;
+   Tuvok). drive-example-variants: CPU_PROFILE=<variant> saves a V8 profile.
+   **Hive liveness (TJ 2026-12-10):** a blocked page thread also takes a browser peer offline. Its Swarm sessions beat every 1 s and close
+   after 6 missed beats, and the hive's coordinator lease is 6 s, so a block over ~6 s drops the device doing the work. Rule: no
+   main-thread block may come near 6 s (the drive's LONGTASK_FAIL_MS default of 5000 holds that line). Test to add: a two-device hive
+   drive where the serving device runs a heavy job (LTX at TJ's settings) and the owner must see it stay connected and get the result.
 3. **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
    WebWorker or SharedWebWorker, cross-thread calls, transferable objects). IEngineClient is the seam: the page keeps the canvas, the
-   editor and the results view; the worker holds BrowserEngine and everything under it. To settle while building it: dedicated vs
+   editor and the results view; the worker holds BrowserEngine and everything under it. The hive member must NOT share the engine's
+   thread (TJ: a blocked host looks offline to its peers): it stays in the page, or its own worker, apart from the engine. To settle while building it: dedicated vs
    shared worker (one engine for all tabs suits the Hive's one-leader rule; WebGPU in a SharedWorker must be verified in Chrome);
    results and previews cross as transferable JS objects, never through the .NET heap; the Hive membership moves from localStorage to
    IndexedDB (Seven's note); the shader store (OPFS) and model cache work in a worker.

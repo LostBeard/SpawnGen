@@ -42,7 +42,7 @@ public partial class Studio
     async Task RefreshSavedAsync()
     {
         _saved = [.. await Store.ListAsync()];
-        StateHasChanged();
+        Render();
     }
 
     IEnumerable<WorkflowEntry> SavedShown() =>
@@ -81,7 +81,7 @@ public partial class Studio
         var name = _tabs.Active?.Path is { } p ? WorkflowLibrary.DisplayName(p) : _tabs.Active?.Name ?? "Workflow";
         _saveDialog = new SaveDialog { Name = name, Copy = copy };
         _focusLibraryInput = true;
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>The dialog's Save: a name that is taken asks once more before it replaces that file.</summary>
@@ -95,17 +95,17 @@ public partial class Studio
         if (!overwrite)
         {
             await RefreshSavedAsync();
-            if (_saved.Any(e => e.Path == path)) { dialog.Replaces = path; StateHasChanged(); return; } // asks: replace it?
+            if (_saved.Any(e => e.Path == path)) { dialog.Replaces = path; Render(); return; } // asks: replace it?
         }
         // Not overwriting what someone else saved meanwhile: that answer (Exists) asks too.
         if (await WriteTabAsync(tab, path, overwrite) == StoreResult.Exists)
         {
             dialog.Replaces = path; // asks: replace it?
-            StateHasChanged();
+            Render();
             return;
         }
         _saveDialog = null;
-        StateHasChanged();
+        Render();
     }
 
     async Task<StoreResult> WriteTabAsync(WorkflowTab tab, string path, bool overwrite)
@@ -127,7 +127,7 @@ public partial class Studio
     {
         _renamingPath = null;
         var to = WorkflowLibrary.Renamed(entry.Path, name);
-        if (to is null || to == entry.Path) { StateHasChanged(); return; }
+        if (to is null || to == entry.Path) { Render(); return; }
         var result = await Store.MoveAsync(entry.Path, to, overwrite: false);
         if (result == StoreResult.Exists) { ShowMessage($"There is already a workflow named {WorkflowLibrary.DisplayName(to)}."); return; }
         if (result != StoreResult.Done) { ShowMessage($"Could not rename {entry.Name}."); await RefreshSavedAsync(); return; }

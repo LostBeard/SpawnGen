@@ -148,6 +148,12 @@
 </div>
 
 @code {
+    /// <summary>
+    /// Renders through the dispatcher (SpawnDev.SpawnJS.RazorRenderer's renderer requires it; Blazor WebAssembly's did not): inline when on
+    /// it, queued when called from a native event (the canvas's pointers, a drop, a timer), where a direct StateHasChanged() throws.
+    /// </summary>
+    void Render() => _ = InvokeAsync(StateHasChanged);
+
     [Parameter, EditorRequired] public CompositorEditor Editor { get; set; } = default!;
     /// <summary>One picture per layer, in input order.</summary>
     [Parameter] public IReadOnlyList<string> LayerUrls { get; set; } = [];
@@ -190,7 +196,7 @@
         if (!firstRender) return;
         _catch = _catchRef.As<HTMLElement>();
         Fit();
-        StateHasChanged();
+        Render();
         using (var root = _rootRef.AsElement<SpawnDev.SpawnJS.JSObjects.HTMLElement>()) root?.Focus();   // RazorRenderer: no Blazor FocusAsync
     }
 

@@ -29,14 +29,14 @@ public partial class Studio
     {
         _nodeTemplates = NodeTemplates.Parse(await Store.ReadUserFileAsync(NodeTemplates.FileName));
         _nodeTemplatesLoaded = true;
-        StateHasChanged();
+        Render();
     }
 
     async Task<bool> SaveNodeTemplatesAsync()
     {
         bool ok = await Store.WriteUserFileAsync(NodeTemplates.FileName, NodeTemplates.Serialize(_nodeTemplates));
         if (!ok) ShowMessage($"Could not save the node templates {Store.Where}.");
-        StateHasChanged();
+        Render();
         return ok;
     }
 
@@ -78,7 +78,7 @@ public partial class Studio
         if (name.Length == 0) { ShowMessage("Type a name for the template."); return; }
         if (!_nodeTemplatesLoaded) await LoadNodeTemplatesAsync();
         int existing = _nodeTemplates.FindIndex(t => t.Name == name);
-        if (existing >= 0 && !d.Replace) { d.Replace = true; StateHasChanged(); return; } // asks: replace it?
+        if (existing >= 0 && !d.Replace) { d.Replace = true; Render(); return; } // asks: replace it?
         var template = new NodeTemplate(name, NodeTemplates.Build(_doc, d.Ids, _renderer.MeasureText));
         if (existing >= 0) _nodeTemplates[existing] = template; else _nodeTemplates.Add(template);
         _templateDialog = null;
@@ -101,7 +101,7 @@ public partial class Studio
     {
         name = name?.Trim();
         if (string.IsNullOrEmpty(name) || index >= _nodeTemplates.Count || _nodeTemplates[index].Name == name) return;
-        if (_nodeTemplates.Any(t => t.Name == name)) { ShowMessage($"There is already a template named {name}."); StateHasChanged(); return; }
+        if (_nodeTemplates.Any(t => t.Name == name)) { ShowMessage($"There is already a template named {name}."); Render(); return; }
         _nodeTemplates[index] = _nodeTemplates[index] with { Name = name };
         await SaveNodeTemplatesAsync();
     }

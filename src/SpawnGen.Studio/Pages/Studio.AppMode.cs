@@ -54,7 +54,7 @@ public partial class Studio
         _app = AppModeConfig.Read(_doc.Extra);
         if (!_app.Configured) OpenBuilder();
         else { _appView = AppView.App; _view.ClearSelection(); ApplyPicking(); }
-        StateHasChanged();
+        Render();
     }
 
     void ExitAppMode()
@@ -62,7 +62,7 @@ public partial class Studio
         _appView = AppView.Graph;
         ApplyPicking();
         _studio?.Focus();
-        StateHasChanged();
+        Render();
     }
 
     void OpenBuilder()
@@ -76,14 +76,14 @@ public partial class Studio
         _propsOpen = _historyOpen = false; // the builder's own panel takes the right side
         _view.FitToView(left: 0, top: 60, right: 300, bottom: 48); // the whole graph in the part the builder's bars and panel leave free
         ApplyPicking();
-        StateHasChanged();
+        Render();
     }
 
     void BuilderGo(int step)
     {
         _builderStep = Math.Clamp(step, 0, BuilderSteps.Length - 1);
         ApplyPicking();
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>Default view, Apply: the setup goes into the workflow (saved with it), then the app shows.</summary>
@@ -97,7 +97,7 @@ public partial class Studio
         _appView = AppView.App;
         _view.ClearSelection();
         ApplyPicking();
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>The canvas picks widgets in the Inputs step and output nodes in the Outputs step, and shows what is picked.</summary>
@@ -124,7 +124,7 @@ public partial class Studio
         bool added = _app.ToggleInput(nodeId, widget);
         ShowMessage(added ? $"Input {_app.Inputs.Count}: {InputLabel(_app.Inputs[^1])}" : "Taken out of the app's inputs.");
         ApplyPicking();
-        StateHasChanged();
+        Render();
     }
 
     void OnAppNodePicked(int nodeId)
@@ -139,7 +139,7 @@ public partial class Studio
         bool added = _app.ToggleOutput(nodeId);
         ShowMessage(added ? $"Output {_app.Outputs.Count}: {NodeLabel(node)}" : "Taken out of the app's outputs.");
         ApplyPicking();
-        StateHasChanged();
+        Render();
     }
 
     void MoveAppInput(int index, int delta) { AppModeConfig.Move(_app.Inputs, index, delta); ApplyPicking(); }
@@ -176,7 +176,7 @@ public partial class Studio
             node.Widgets[widget] = value;
             ScheduleAutosave();
         }
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>A picture upload combo (ComfyUI's image_upload: Load Image, Load Image (as Mask) ...): the app shows the picture and an upload button.</summary>

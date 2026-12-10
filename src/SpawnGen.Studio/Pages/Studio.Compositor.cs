@@ -58,7 +58,7 @@ public partial class Studio
     {
         if (_compositor is not { } open || _compositorExporting) return;
         _compositorExporting = true;
-        StateHasChanged();
+        Render();
         try
         {
             var pictures = new List<(byte[] Rgba, int Width, int Height)>();
@@ -95,7 +95,7 @@ public partial class Studio
         finally
         {
             _compositorExporting = false;
-            StateHasChanged();
+            Render();
         }
     }
 

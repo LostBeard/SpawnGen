@@ -45,6 +45,12 @@
 </div>
 
 @code {
+    /// <summary>
+    /// Renders through the dispatcher (SpawnDev.SpawnJS.RazorRenderer's renderer requires it; Blazor WebAssembly's did not): inline when on
+    /// it, queued when called from a native event (the canvas's pointers, a drop, a timer), where a direct StateHasChanged() throws.
+    /// </summary>
+    void Render() => _ = InvokeAsync(StateHasChanged);
+
     [Parameter, EditorRequired] public string ImageUrl { get; set; } = "";
     [Parameter, EditorRequired] public Func<Blob?, Task> Done { get; set; } = _ => Task.CompletedTask;
 
@@ -92,7 +98,7 @@
         _document = JS.Get<Document>("document");
         _document.OnKeyDown += _onKey;
         _ready = true;
-        StateHasChanged();
+        Render();
     }
 
     (double X, double Y) At(PointerEvent e)

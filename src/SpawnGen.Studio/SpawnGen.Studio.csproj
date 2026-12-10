@@ -25,10 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- SpawnDev.Blazor.BootRecovery is out until the WebWorkers bundle stages package lib.module.js files (raised with Data 2026-12-10); boot-hook.js retries every file it loads once past the cache, the same coverage -->
-    <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.13" />
-    <PackageReference Include="SpawnDev.SpawnJS.RazorRenderer" Version="2.2.7-local.1" />
-    <PackageReference Include="SpawnDev.SpawnJS.WebWorkers" Version="2.2.10-local.1" />
+    <PackageReference Include="SpawnDev.Blazor.BootRecovery" Version="1.0.1" />
+    <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.14-local.2" />
+    <PackageReference Include="SpawnDev.SpawnJS.RazorRenderer" Version="2.2.7-local.3" />
+    <PackageReference Include="SpawnDev.SpawnJS.WebWorkers" Version="2.2.10-local.2" />
   </ItemGroup>
 
   <ItemGroup>

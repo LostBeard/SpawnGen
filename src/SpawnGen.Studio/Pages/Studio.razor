@@ -1012,6 +1012,12 @@
 </div>
 
 @code {
+    /// <summary>
+    /// Renders through the dispatcher (SpawnDev.SpawnJS.RazorRenderer's renderer requires it; Blazor WebAssembly's did not): inline when on
+    /// it, queued when called from a native event (the canvas's pointers, a drop, a timer), where a direct StateHasChanged() throws.
+    /// </summary>
+    void Render() => _ = InvokeAsync(StateHasChanged);
+
     /// <summary>The app: its results, the runs, and the inputs with Run. In the builder's Preview step it is shown as it will look.</summary>
     RenderFragment AppPage(bool preview) => __builder =>
     {
@@ -1180,7 +1186,7 @@
             },
         };
         _focusEdit = true;
-        StateHasChanged();
+        Render();
         return true;
     }
 
@@ -1455,7 +1461,7 @@
             catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException) { _templateNeeds = null; _templateShow = "all"; }
         }
         if (_templateIndex is not null) return;
-        StateHasChanged();
+        Render();
         try
         {
             _templateIndex = await Http.GetFromJsonAsync<List<TemplateGroup>>(TemplateUrl("index.json"),
@@ -1575,13 +1581,13 @@
     async Task OnFileChosenAsync(ChangeEventArgs e)
     {
         try { await OnFileChosen(e); }
-        finally { _fileInputs++; StateHasChanged(); }
+        finally { _fileInputs++; Render(); }
     }
 
     async Task OnUploadChosenAsync(ChangeEventArgs e)
     {
         try { await OnUploadChosen(e); }
-        finally { _fileInputs++; StateHasChanged(); }
+        finally { _fileInputs++; Render(); }
     }
 
     async Task OnFileChosen(ChangeEventArgs e)
@@ -1769,7 +1775,7 @@
         try { SubgraphEditing.Open(_doc, def); } finally { _restoring = false; }
         _view.ClearSelection();
         _view.FitToView();
-        StateHasChanged();
+        Render();
         _studio?.Focus();
     }
 
@@ -1792,7 +1798,7 @@
         finally { _restoring = false; }
         _view.Invalidate();
         ScheduleAutosave();
-        StateHasChanged();
+        Render();
         _studio?.Focus();
     }
 
@@ -1987,7 +1993,7 @@
             Text = spec.Kind == WidgetKind.Json ? SpawnGen.Engine.Types.JsonLiteral.ToJson(value) : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "",
         };
         _focusEdit = true;
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>Create Bounding Boxes' panel: the selected box's text or description in a text box over the field, a palette colour in a colour picker.</summary>
@@ -2011,7 +2017,7 @@
             Text = field == "text" ? box.Text : field == "desc" ? box.Desc : box.Palette[swatch],
         };
         _focusEdit = true;
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>
@@ -2053,7 +2059,7 @@
             },
         };
         _focusEdit = true;
-        StateHasChanged();
+        Render();
     }
 
     void OnTitleEdit(int nodeId)
@@ -2069,7 +2075,7 @@
             Text = geo.Title,
         };
         _focusEdit = true;
-        StateHasChanged();
+        Render();
     }
 
     void OnGroupTitleEdit(int groupId)
@@ -2084,7 +2090,7 @@
             Text = group.Title,
         };
         _focusEdit = true;
-        StateHasChanged();
+        Render();
     }
 
     void CommitEdit(string? text)
@@ -2509,7 +2515,7 @@
     {
         var open = _maskEditor;
         _maskEditor = null;
-        StateHasChanged();
+        Render();
         _studio?.Focus();
         if (open is { } o) o.Done.TrySetResult(png);
         else png?.Dispose();
@@ -2525,7 +2531,7 @@
             // the editor's PNG is a JS Blob, which goes to the engine as it is (MaskEditorDialog keeps every pixel in the page)
             var done = new TaskCompletionSource<Blob?>();
             _maskEditor = (_engine.ViewUrl(name, "", "input"), done);
-            StateHasChanged();
+            Render();
             using var png = await done.Task;
             if (png is null) return;
             var stem = System.IO.Path.GetFileNameWithoutExtension(name);
@@ -2680,7 +2686,7 @@
     {
         _scanning = true; _joinResult = null;
         _scanStop = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        StateHasChanged();
+        Render();
         await Task.Yield();   // the video element is rendered
         string? invite = null;
         try
@@ -2689,10 +2695,10 @@
             invite = await BrowserHive.ScanInviteAsync(video, _scanStop.Token);
         }
         catch (Exception e) { _joinResult = "Could not scan: " + e.Message; }
-        finally { _scanning = false; _scanStop.Dispose(); _scanStop = null; StateHasChanged(); }
+        finally { _scanning = false; _scanStop.Dispose(); _scanStop = null; Render(); }
         if (invite is null) return;
         _joinInvite = invite;
-        StateHasChanged();
+        Render();
         await JoinHiveAsync();
     }
 
@@ -2700,14 +2706,14 @@
     async Task CreateHiveAsync()
     {
         _joining = true; _joinResult = null;
-        StateHasChanged();
+        Render();
         try
         {
             var why = await BrowserHive.CreateAsync(string.IsNullOrWhiteSpace(_joinLabel) ? "browser" : _joinLabel.Trim());
             if (why is not null) _joinResult = why;
         }
         catch (Exception e) { _joinResult = "Could not create the hive: " + e.Message; }
-        finally { _joining = false; StateHasChanged(); }
+        finally { _joining = false; Render(); }
     }
 
     bool _makeOwner, _confirmTakeOver, _confirmOwnerLeave;
@@ -2718,20 +2724,20 @@
         _confirmOwnerLeave = false;
         _joinResult = null; _joinInvite = ""; _joinCode = null;
         if (await BrowserHive.LeaveAsOwnerAsync() is { } why) ShowMessage(why, 10000);
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>"Add a device" when this browser owns the hive (optionally as a co-owner).</summary>
     async Task AddBrowserDeviceAsync()
     {
         if (await BrowserHive.AddDeviceAsync(5, _makeOwner) is { } why) ShowMessage(why, 8000);
-        StateHasChanged();
+        Render();
     }
 
     async Task RemoveDeviceAsync(string key)
     {
         if (await BrowserHive.RemoveDeviceAsync(key) is { } why) ShowMessage(why, 8000);
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>A co-owner takes over as the hive's owner (the owner device is lost).</summary>
@@ -2739,7 +2745,7 @@
     {
         _confirmTakeOver = false;
         if (await BrowserHive.TakeOverAsync() is { } why) ShowMessage(why, 10000);
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>"Join": this browser (the leader tab) pairs into the hive the invite is for, then serves its slices on this page's GPU.</summary>
@@ -2747,7 +2753,7 @@
     {
         _joining = true; _joinCode = null; _joinResult = null; _joinStarted = DateTime.UtcNow;
         using var stop = _joinStop = new CancellationTokenSource();
-        StateHasChanged();
+        Render();
         // the waiting line counts up while nothing has come back from the owner device
         _ = Task.Run(async () =>
         {
@@ -2761,7 +2767,7 @@
         }
         catch (OperationCanceledException) { _joinResult = "Not joined: cancelled."; }
         catch (Exception e) { _joinResult = "Not joined: " + e.Message; }
-        finally { _joining = false; _joinStarted = null; _joinStop = null; StateHasChanged(); }
+        finally { _joining = false; _joinStarted = null; _joinStop = null; Render(); }
     }
 
     DateTime? _joinStarted;
@@ -2842,7 +2848,7 @@
     async Task RefreshHiveAsync()
     {
         _hiveServer = _serverStore ? await Server.HiveStatusAsync() : null;
-        StateHasChanged();
+        Render();
     }
 
     /// <summary>"Add a device": the server (the owner) issues an invite and waits for the device; the panel follows the pairing.</summary>
@@ -2850,14 +2856,14 @@
     {
         if (await Server.StartPairingAsync() is not { } started) { ShowMessage("This server could not start pairing.", 6000); return; }
         _pairing = (started.Id, started.Invite, "waiting", null, null, null);
-        StateHasChanged();
+        Render();
         while (_pairing is { State: "waiting" or "confirm" } p && p.Id == started.Id)
         {
             await Task.Delay(1000);
             var (state, code, label, detail) = await Server.PairingStateAsync(started.Id);
             if (_pairing?.Id != started.Id) return;
             _pairing = (started.Id, started.Invite, state, code, label, detail);
-            StateHasChanged();
+            Render();
         }
         await RefreshHiveAsync();
     }
@@ -3213,7 +3219,7 @@
             else ChooseUploaded(node.Id, at.Input, value);
         }
         catch (Exception ex) when (ex is IOException or SpawnDev.SpawnJS.JSObjects.JSException) { ShowMessage($"Could not read the file: {ex.Message}"); }
-        finally { _nodeUpload = null; _fileInputs++; StateHasChanged(); }
+        finally { _nodeUpload = null; _fileInputs++; Render(); }
     }
 
     /// <summary>

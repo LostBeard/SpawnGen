@@ -63,7 +63,9 @@ public static class MlDiagnostics
         {
             _acc = acc;
             _label = label;
-            _timer = new System.Threading.Timer(_ => _ = DrainAsync(true), null, 180_000, 180_000);
+            // timer drains take only what is already timed (SpawnDev.ILGPU 5.4.70-local.2: waitForPending: false returns at once; 5.4.70-local.1's
+            // drain waited for the queue and never returned during a long decode); the final drain waits for the rest
+            _timer = new System.Threading.Timer(_ => _ = DrainAsync(true, waitForPending: false), null, 180_000, 180_000);
         }
 
         public static TimestampCollector? Start(ILGPU.Runtime.Accelerator acc, string label)
@@ -78,17 +80,17 @@ public static class MlDiagnostics
         {
             _timer.Dispose();
             SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.EnableDispatchTimestamps = false;
-            await DrainAsync(false);
+            await DrainAsync(false, waitForPending: true);
             Print("final");
         }
 
-        async Task DrainAsync(bool print)
+        async Task DrainAsync(bool print, bool waitForPending)
         {
             if (_draining) return;
             _draining = true;
             try
             {
-                var report = await _acc.DrainDispatchTimestampsAsync();
+                var report = await _acc.DrainDispatchTimestampsAsync(waitForPending);
                 if (!report.Supported) { Console.WriteLine($"[decodets] not supported: {report.Error}"); return; }
                 _all.AddRange(report.Dispatches);
                 if (print) Print("so far");

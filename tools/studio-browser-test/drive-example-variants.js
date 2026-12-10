@@ -130,7 +130,10 @@ const variants = all.filter(v => {
       const newResults = (await page.evaluate(() => window.__resultBlobs.length)) > blobsBefore;
       // a changed setting that makes nothing run again was not applied, or the node ignores it: a failure, not a pass
       if (runsLogged > loggedBefore && !newResults && (await runs()) <= before && lastRunMs >= 0 && lastRunMs < 20 && !/Running|Queued/.test(status)) { outcome = 'ERROR'; detail = 'the change ran nothing (all cached: ' + lastRunMs + ' ms)'; break; }
-      if (((await runs()) > before || newResults || runsLogged > loggedBefore) && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
+      // with NODETIMES=1 the run's own '[nodetimes] run:' line is the proof it finished: a blob alone is not (2026-12-10: LTX's progress
+      // previews are blob URLs too, and a run frozen in a main-thread block was taken as done)
+      const finished = process.env.NODETIMES === '1' ? runsLogged > loggedBefore : ((await runs()) > before || newResults || runsLogged > loggedBefore);
+      if (finished && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }

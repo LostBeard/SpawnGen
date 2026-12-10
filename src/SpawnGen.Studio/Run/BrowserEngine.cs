@@ -131,6 +131,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { _warmCodecsOff = _js.Get<string>("location.search")?.Contains("warmcodecs=off") == true; } catch (Exception) { }
         // ?heap=1: each node that brings tensors into the .NET heap prints a [heap] line (PLANS S5: none should)
         try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }
+        try { SpawnGen.Nodes.ML.MlDiagnostics.StageLog = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
         // ?unetprofile=1: the first UNet call of an ONNX checkpoint prints its GPU time by kernel ([unetprofile] lines)
         try { SpawnGen.Nodes.ML.MlDiagnostics.ProfileNextUNetCall = _js.Get<string>("location.search")?.Contains("unetprofile=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.PlainReplayOnly = _js.Get<string>("location.search")?.Contains("unetreplay=1") == true; } catch (Exception) { }

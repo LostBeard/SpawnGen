@@ -36,4 +36,7 @@ public static class MlDiagnostics
 
     /// <summary>?webpprofile=1: Save Animated WEBP prints SpawnDev.Codecs' per-stage times of its libwebp alpha path ([webpprofile] lines).</summary>
     public static bool WebpProfile { get; set; }
+
+    /// <summary>?nodetimes=1: nodes that report stages print them with the wall clock at the report ([ltx] lines).</summary>
+    public static bool StageLog { get; set; }
 }

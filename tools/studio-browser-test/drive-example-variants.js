@@ -116,6 +116,16 @@ const variants = all.filter(v => {
     // IDLE_SECONDS: time between opening the workflow and Queue, as a person reading the page gives (the page prepares encoders meanwhile)
     if (process.env.IDLE_SECONDS) await page.waitForTimeout(parseFloat(process.env.IDLE_SECONDS) * 1000);
     if (process.env.SHOT_BEFORE === '1') await page.screenshot({ path: path.join(OUT, 'variant-before-' + (n + 1) + '.png') });
+    // CPU_PROFILE=<variant number, 1-based>: that variant's run is sampled by V8's profiler through CDP (CPU_PROFILE_US sampling interval,
+    // default 5000 us) and saved as out/variant-N.cpuprofile, for a main-thread block's cause (Tuvok 2026-12-10: WebGPU calls vs .NET frames)
+    let cdp = null;
+    if (+process.env.CPU_PROFILE === n + 1) {
+      cdp = await page.context().newCDPSession(page);
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: +(process.env.CPU_PROFILE_US || 5000) });
+      await cdp.send('Profiler.start');
+      console.log('  cpu profile started at ' + new Date().toISOString().slice(11, 23));
+    }
     await page.click('button:has-text("Queue")');
     let outcome = 'timed out', detail = '', lastStatus = '';
     while (Date.now() - t0 < MAX) {
@@ -134,6 +144,13 @@ const variants = all.filter(v => {
       // previews are blob URLs too, and a run frozen in a main-thread block was taken as done)
       const finished = process.env.NODETIMES === '1' ? runsLogged > loggedBefore : ((await runs()) > before || newResults || runsLogged > loggedBefore);
       if (finished && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
+    }
+    if (cdp) {
+      const { profile } = await cdp.send('Profiler.stop');
+      const file = path.join(OUT, 'variant-' + (n + 1) + '.cpuprofile');
+      fs.writeFileSync(file, JSON.stringify(profile));
+      console.log('  cpu profile saved: ' + file + ' (' + profile.samples.length + ' samples)');
+      await cdp.detach();
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }

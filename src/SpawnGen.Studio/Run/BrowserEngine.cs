@@ -132,6 +132,17 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         // ?heap=1: each node that brings tensors into the .NET heap prints a [heap] line (PLANS S5: none should)
         try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.StageLog = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
+        // ?ltxpairs=N: SpawnDev.ILGPU.ML's DiTKernels.MaxAttentionPairsPerDispatch = 2^N (default 2^28; Tuvok's A/B for the LTX page block, 12-10)
+        try
+        {
+            var pairs = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"ltxpairs=(\d+)");
+            if (pairs.Success)
+            {
+                SpawnDev.ILGPU.ML.Trellis2.DiTKernels.MaxAttentionPairsPerDispatch = 1L << int.Parse(pairs.Groups[1].Value);
+                Console.WriteLine($"[ml] DiTKernels.MaxAttentionPairsPerDispatch = 2^{pairs.Groups[1].Value}");
+            }
+        }
+        catch (Exception) { }
         // ?unetprofile=1: the first UNet call of an ONNX checkpoint prints its GPU time by kernel ([unetprofile] lines)
         try { SpawnGen.Nodes.ML.MlDiagnostics.ProfileNextUNetCall = _js.Get<string>("location.search")?.Contains("unetprofile=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.PlainReplayOnly = _js.Get<string>("location.search")?.Contains("unetreplay=1") == true; } catch (Exception) { }

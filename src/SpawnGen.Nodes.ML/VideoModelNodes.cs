@@ -134,15 +134,6 @@ static class VideoFrames
 /// and a short second pass, so the clip comes out at twice the first pass's size (704x480 asked gives 896x576). Gives the frames and the frame rate.
 /// </summary>
 [Node(Category = "video", DisplayName = "LTX-Video 2B (0.9.8 distilled)", OutputNames = ["images", "fps"])]
-/// <summary>
-/// An IProgress that runs its handler at the report (Progress&lt;T&gt; posts it to the synchronization context, which on the browser's one
-/// thread runs only once the thread is free: a report made during a long block would arrive after it, with the wrong time).
-/// </summary>
-sealed class StampedProgress(Action<WanProgress> handler) : IProgress<WanProgress>
-{
-    public void Report(WanProgress value) => handler(value);
-}
-
 public sealed class LtxVideo
 {
     public static string[] Precisions() => ["q8", "bf16"];
@@ -205,4 +196,13 @@ public sealed class LtxVideo
         if (MlDiagnostics.StageLog) Console.WriteLine($"[ltx] {DateTime.Now:HH:mm:ss.fff} frames handed on");
         return (images, frameRate);
     }
+}
+
+/// <summary>
+/// An IProgress that runs its handler at the report (Progress&lt;T&gt; posts it to the synchronization context, which on the browser's one
+/// thread runs only once the thread is free: a report made during a long block would arrive after it, with the wrong time).
+/// </summary>
+sealed class StampedProgress(Action<WanProgress> handler) : IProgress<WanProgress>
+{
+    public void Report(WanProgress value) => handler(value);
 }

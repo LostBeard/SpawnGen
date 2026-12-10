@@ -14,11 +14,6 @@
     <div id="app">
         <div class="boot">Loading SpawnGen Studio...</div>
     </div>
-    <div id="blazor-error-ui">
-        An unhandled error has occurred.
-        <a href="." class="reload">Reload</a>
-        <span class="dismiss">x</span>
-    </div>
     <script>
         // A node dragged out of the library carries its class name.
         document.addEventListener("dragstart", e => {
@@ -127,56 +122,10 @@
         };
     </script>
     <script src="js/glbviewer.js"></script>
-    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
-    <script>
-        // The site ships ONE copy of each file. gzboot.json (written at deploy time by tools/gzboot.sh; the source's copy lists nothing) says
-        // which runtime files exist only as <name>.gz: all of them on a host that sends files uncompressed (the Hugging Face Space: the AOT
-        // runtime is 91 MB raw, 24 MB gzipped), or the few over a host's file size limit. Those are fetched as .gz and inflated by the
-        // browser's own DecompressionStream; everything else loads the default way (GitHub Pages gzips what it serves by itself).
-        (async function () {
-            let gz = null;
-            try { const r = await fetch('gzboot.json', { cache: 'no-cache' }); if (r.ok) gz = await r.json(); } catch (e) { }
-            const listed = name => !!gz && typeof DecompressionStream !== 'undefined'
-                && (gz.all ? !/\.(js|json)$/.test(name) : (gz.files || []).indexOf(name) >= 0);
-            Blazor.start({
-                loadBootResource: function (type, name, defaultUri, integrity) {
-                    if (type === 'dotnetjs' || type === 'configuration' || type === 'manifest' || !listed(name)) return null;
-                    // Our own fetch of a <name>.gz copy, held to what the runtime's own loader gives the other files:
-                    // - cache: 'force-cache', the runtime's mode for its fingerprinted files. A wrong answer the browser stored for the
-                    //   URL (a host's 503 page during an outage) would otherwise be served again on every load; a failed force-cache
-                    //   request is sent once more past the cache by SpawnDev.Blazor.BootRecovery (dotnet/runtime#135090), which the
-                    //   Studio references: it covers the runtime's own fetches, and this one because it asks the same way.
-                    // - the integrity check, which the runtime's fetch does and a hand-made Response would skip: the inflated bytes
-                    //   must hash to the file's integrity value. Bytes that do not inflate or do not match (an error page answered
-                    //   with 200, a damaged upload) are asked for once more, past the cache, and then fail the start as they should.
-                    return (async function () {
-                        const contentType = type === 'dotnetwasm' ? 'application/wasm' : 'application/octet-stream';
-                        const load = async function (cacheMode) {
-                            const r = await fetch(defaultUri + '.gz', { cache: cacheMode });
-                            if (r.status === 404) return null;               // no compressed copy after all
-                            if (!r.ok) throw new Error('HTTP ' + r.status);
-                            // a server that already sent it with Content-Encoding: gzip had the browser inflate it
-                            const body = r.headers.get('content-encoding') ? r.body : r.body.pipeThrough(new DecompressionStream('gzip'));
-                            const bytes = await new Response(body).arrayBuffer();
-                            if (integrity && integrity.indexOf('sha256-') === 0 && window.crypto && crypto.subtle) {
-                                const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-                                let text = ''; for (let i = 0; i < hash.length; i++) text += String.fromCharCode(hash[i]);
-                                if ('sha256-' + btoa(text) !== integrity) throw new Error('the file does not match its integrity value');
-                            }
-                            return new Response(bytes, { headers: { 'content-type': contentType } });
-                        };
-                        let response;
-                        try { response = await load('force-cache'); }
-                        catch (e) {
-                            console.warn('[boot] ' + name + '.gz did not load (' + (e && e.message) + '): asking again, past the cache');
-                            response = await load('reload');
-                        }
-                        return response || fetch(defaultUri, { cache: 'force-cache', integrity: integrity });   // the original
-                    })();
-                }
-            });
-        })();
-    </script>
+    <!-- The app boots through SpawnDev.SpawnJS.WebWorkers' bundle (no Blazor JS runtime; components render through
+         SpawnDev.SpawnJS.RazorRenderer). Its resource loader is boot-hook.js (the .gz copies, the integrity check, one retry past the cache),
+         run here and in every worker that boots the same bundle. -->
+    <script src="main.classic.js"></script>
 </body>
 
 </html>

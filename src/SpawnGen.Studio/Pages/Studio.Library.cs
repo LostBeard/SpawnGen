@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 using SpawnGen.Editor;
 using SpawnGen.Studio.Run;
 
@@ -28,7 +27,7 @@ public partial class Studio
     }
     SaveDialog? _saveDialog;
 
-    IWorkflowStore Store => _store ??= _serverStore ? new ServerWorkflowStore(Http) : new BrowserWorkflowStore(Interop);
+    IWorkflowStore Store => _store ??= _serverStore ? new ServerWorkflowStore(Http) : new BrowserWorkflowStore(JS);
     bool _serverStore;
 
     async Task ToggleWorkflowsAsync(bool apps)
@@ -164,7 +163,7 @@ public partial class Studio
         var json = ComfyWorkflow.Save(_doc, _renderer.MeasureText);
         var name = _tabs.Active?.Path is { } p ? System.IO.Path.GetFileName(p)
             : WorkflowLibrary.PathFor(_tabs.Active?.Name ?? "workflow", _app.Configured && _app.OpensAsApp == true) ?? "workflow.json";
-        await Interop.InvokeVoidAsync("spawngenDownload", System.IO.Path.GetFileName(name), json);
+        JS.CallVoid("spawngenDownload", System.IO.Path.GetFileName(name), json);
         ShowMessage($"Exported {System.IO.Path.GetFileName(name)}.");
     }
 

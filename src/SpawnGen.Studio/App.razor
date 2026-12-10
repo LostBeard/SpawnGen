@@ -1,8 +1,2 @@
-<Router AppAssembly="@typeof(App).Assembly">
-    <Found Context="routeData">
-        <RouteView RouteData="@routeData" />
-    </Found>
-    <NotFound>
-        <p>Nothing here.</p>
-    </NotFound>
-</Router>
+@* One page: the Studio. No Router (SpawnDev.SpawnJS.RazorRenderer renders the components; there is no Blazor JS runtime). *@
+<SpawnGen.Studio.Pages.Studio />

@@ -12,6 +12,9 @@
     <!-- One copy of each published file. The default adds a .gz and a .br copy of every file (three uploads of everything; nothing read the
          .br ones). Where a host needs a compressed file, tools/gzboot.sh makes the one .gz it needs at deploy time. -->
     <CompressionEnabled>false</CompressionEnabled>
+    <!-- No Blazor JS runtime (TJ 2026-12-10): components render through SpawnDev.SpawnJS.RazorRenderer, the app boots through
+         SpawnDev.SpawnJS.WebWorkers' bundle (main.classic.js), and boot-hook.js is its resource loader in the page and every worker. -->
+    <SpawnJSBootHook>boot-hook.js</SpawnJSBootHook>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,11 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.14" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.14" PrivateAssets="all" />
-    <PackageReference Include="SpawnDev.Blazor.BootRecovery" Version="1.0.1" />
+    <!-- SpawnDev.Blazor.BootRecovery is out until the WebWorkers bundle stages package lib.module.js files (raised with Data 2026-12-10); boot-hook.js retries every file it loads once past the cache, the same coverage -->
     <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.13" />
-    <PackageReference Include="SpawnDev.SpawnJS.Blazor" Version="3.0.12" />
+    <PackageReference Include="SpawnDev.SpawnJS.RazorRenderer" Version="2.2.7-local.1" />
+    <PackageReference Include="SpawnDev.SpawnJS.WebWorkers" Version="2.2.10-local.1" />
   </ItemGroup>
 
   <ItemGroup>

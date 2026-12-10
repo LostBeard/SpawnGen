@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Microsoft.JSInterop;
+using SpawnDev.SpawnJS;
 using SpawnGen.Editor;
 
 namespace SpawnGen.Studio.Run;
@@ -103,53 +103,58 @@ public sealed class ServerWorkflowStore(HttpClient http) : IWorkflowStore
 }
 
 /// <summary>The library in this browser (IndexedDB, see <c>spawngenFiles</c> in index.html), for a Studio no server serves.</summary>
-public sealed class BrowserWorkflowStore(IJSRuntime js) : IWorkflowStore
+public sealed class BrowserWorkflowStore(SpawnJSRuntime js) : IWorkflowStore
 {
     public string Where => "in this browser";
+
+    // index.html's window.spawngenFiles (its functions return promises)
+    SpawnJSObject Files() => js.Get<SpawnJSObject>("spawngenFiles");
 
     public async Task<IReadOnlyList<WorkflowEntry>> ListAsync()
     {
         try
         {
-            var list = JsonNode.Parse(await js.InvokeAsync<string>("spawngenFiles.list")) as JsonArray ?? [];
+            using var files = Files();
+            var list = JsonNode.Parse(await files.JSRef!.CallAsync<string>("list")) as JsonArray ?? [];
             return list.OfType<JsonObject>()
                 .Select(o => new WorkflowEntry((string)o["path"]!, (long?)o["size"] ?? 0, (long?)(double?)o["modified"] ?? 0)).ToList();
         }
-        catch (JSException) { return []; }
+        catch (SpawnDev.SpawnJS.JSObjects.JSException) { return []; }
     }
 
     public async Task<string?> ReadAsync(string path)
     {
-        try { return await js.InvokeAsync<string?>("spawngenFiles.read", path); }
-        catch (JSException) { return null; }
+        try { using var files = Files(); return await files.JSRef!.CallAsync<string, string?>("read", path); }
+        catch (SpawnDev.SpawnJS.JSObjects.JSException) { return null; }
     }
 
-    public Task<StoreResult> WriteAsync(string path, string text, bool overwrite) => Call("spawngenFiles.write", path, text, overwrite);
-    public Task<StoreResult> MoveAsync(string from, string to, bool overwrite) => Call("spawngenFiles.move", from, to, overwrite);
-    public Task<StoreResult> DeleteAsync(string path) => Call("spawngenFiles.remove", path);
+    public Task<StoreResult> WriteAsync(string path, string text, bool overwrite) => Result(f => f.JSRef!.CallAsync<string, string, bool, string>("write", path, text, overwrite));
+    public Task<StoreResult> MoveAsync(string from, string to, bool overwrite) => Result(f => f.JSRef!.CallAsync<string, string, bool, string>("move", from, to, overwrite));
+    public Task<StoreResult> DeleteAsync(string path) => Result(f => f.JSRef!.CallAsync<string, string>("remove", path));
 
     // The user's other files live in the browser's storage (they are small: node templates).
-    public async Task<string?> ReadUserFileAsync(string name)
+    public Task<string?> ReadUserFileAsync(string name)
     {
-        try { return await js.InvokeAsync<string?>("spawngenStoreGet", "spawngen.user/" + name); }
-        catch (JSException) { return null; }
+        try { return Task.FromResult(js.Call<string, string?>("spawngenStoreGet", "spawngen.user/" + name)); }
+        catch (SpawnDev.SpawnJS.JSObjects.JSException) { return Task.FromResult<string?>(null); }
     }
 
-    public async Task<bool> WriteUserFileAsync(string name, string text)
+    public Task<bool> WriteUserFileAsync(string name, string text)
     {
-        try { return await js.InvokeAsync<bool>("spawngenStoreSet", "spawngen.user/" + name, text); }
-        catch (JSException) { return false; }
+        try { return Task.FromResult(js.Call<string, string, bool>("spawngenStoreSet", "spawngen.user/" + name, text)); }
+        catch (SpawnDev.SpawnJS.JSObjects.JSException) { return Task.FromResult(false); }
     }
 
-    async Task<StoreResult> Call(string function, params object?[] args)
+    async Task<StoreResult> Result(Func<SpawnJSObject, Task<string>> call)
     {
         try
         {
-            return await js.InvokeAsync<string>(function, args) switch
+            using var files = Files();
+            return await call(files) switch
             {
                 "done" => StoreResult.Done, "exists" => StoreResult.Exists, "missing" => StoreResult.Missing, _ => StoreResult.Failed,
             };
         }
-        catch (JSException) { return StoreResult.Failed; }
+        catch (SpawnDev.SpawnJS.JSObjects.JSException) { return StoreResult.Failed; }
     }
 }

@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 using SpawnGen.Editor;
 
 namespace SpawnGen.Studio.Pages;
@@ -117,26 +116,28 @@ public partial class Studio
 
     /// <summary>Export: every template as a comfy.templates.json file (what ComfyUI reads too).</summary>
     async Task ExportTemplatesAsync() =>
-        await Interop.InvokeVoidAsync("spawngenDownload", NodeTemplates.FileName, NodeTemplates.Serialize(_nodeTemplates));
+        JS.CallVoid("spawngenDownload", NodeTemplates.FileName, NodeTemplates.Serialize(_nodeTemplates));
 
     /// <summary>Import: the templates of a templates file are added (a name that is taken gets a number).</summary>
-    async Task OnTemplatesImportAsync(InputFileChangeEventArgs e)
+    async Task OnTemplatesImportAsync(ChangeEventArgs e)
     {
         try
         {
-            await using var stream = e.File.OpenReadStream(16 * 1024 * 1024);
-            using var reader = new StreamReader(stream);
-            var added = NodeTemplates.Parse(await reader.ReadToEndAsync());
-            if (added.Count == 0) { ShowMessage($"{e.File.Name} has no node templates."); return; }
+            using var file = ChosenFile(_templatesInput);
+            if (file is null) return;
+            if (file.Size > 16 * 1024 * 1024) { ShowMessage($"{file.Name} is too large for a templates file."); return; }
+            var name0 = file.Name;
+            var added = NodeTemplates.Parse(await file.Text());   // a small JSON file the .NET side parses anyway
+            if (added.Count == 0) { ShowMessage($"{name0} has no node templates."); return; }
             foreach (var t in added)
             {
                 var name = t.Name;
                 for (int i = 2; _nodeTemplates.Any(x => x.Name == name); i++) name = $"{t.Name} ({i})";
                 _nodeTemplates.Add(t with { Name = name });
             }
-            if (await SaveNodeTemplatesAsync()) ShowMessage($"Imported {added.Count} template(s) from {e.File.Name}.");
+            if (await SaveNodeTemplatesAsync()) ShowMessage($"Imported {added.Count} template(s) from {name0}.");
         }
-        catch (IOException ex) { ShowMessage($"Could not read {e.File.Name}: {ex.Message}"); }
+        catch (SpawnDev.SpawnJS.JSObjects.JSException ex) { ShowMessage($"Could not read the templates file: {ex.Message}"); }
         finally { _fileInputs++; }
     }
 }

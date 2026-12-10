@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using SpawnGen.Editor;
-using Microsoft.JSInterop;
 using SpawnDev.SpawnJS.JSObjects;
 using SpawnGen.Engine.Types;
 
@@ -85,7 +84,7 @@ public partial class Studio
             var bytes = await SpawnGen.Nodes.ML.CompositorPsd.EncodeAsync(runtime.Accelerator, export);
             using var blob = new Blob(new[] { bytes }, new BlobOptions { Type = "image/vnd.adobe.photoshop" });
             var link = URL.CreateObjectURL(blob);
-            await Interop.InvokeVoidAsync("spawngenDownloadUrl", SpawnGen.Nodes.ML.CompositorPsd.FileName(DateTime.Now), link);
+            JS.CallVoid("spawngenDownloadUrl", SpawnGen.Nodes.ML.CompositorPsd.FileName(DateTime.Now), link);
             _ = Task.Delay(5000).ContinueWith(_ => URL.RevokeObjectURL(link));
             ShowMessage($"Exported a PSD with {export.Layers.Count} layers ({bytes.Length / 1024.0:0} KB).");
         }

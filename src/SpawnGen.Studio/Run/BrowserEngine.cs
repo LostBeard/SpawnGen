@@ -579,7 +579,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
             var downloads = Hub.ActiveDownloads.Select(d => new SpawnGen.Runtime.ModelDownload(d.Key, d.BytesReceived, d.TotalBytes, d.BytesPerSecond)).ToList();
             return new(files, files.Sum(f => f.Size), downloads);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException or NotSupportedException) { return new([], 0, []); }
+        catch (Exception ex) when (ex is InvalidOperationException or SpawnDev.SpawnJS.JSObjects.JSException or NotSupportedException) { return new([], 0, []); }
     }
 
     public Task RemoveCachedModelAsync(string key) => Hub.Store.RemoveAsync(key);

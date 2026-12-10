@@ -191,7 +191,7 @@
         _catch = _catchRef.As<HTMLElement>();
         Fit();
         StateHasChanged();
-        await _rootRef.FocusAsync();
+        using (var root = _rootRef.AsElement<SpawnDev.SpawnJS.JSObjects.HTMLElement>()) root?.Focus();   // RazorRenderer: no Blazor FocusAsync
     }
 
     void Fit()

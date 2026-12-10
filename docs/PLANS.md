@@ -20,7 +20,17 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    a named cause: host loops over frames that belong on the GPU, frames copied into the .NET heap, IL->WGSL kernel compiles, a codec
    stage that records synchronously (Geordi: the libwebp alpha path records each encode's launches on the page thread before its paced
    replay). Fixes go where the cause is (SpawnGen, or the library's owner). The long-task limit joins the settings harness.
-2. **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
+2. **Off the Blazor renderer, onto SpawnDev.SpawnJS.RazorRenderer (TJ 2026-12-10).** Then SpawnJS.Blazor and the Blazor JS runtime go,
+   and SpawnJS.WebWorkers starts workers without the fake DOM Blazor's startup needs. RazorRenderer (Data's; 2.2.6 on nuget.org) keeps
+   Blazor's component model and applies the render batches to the DOM in C# through SpawnJS. What the Studio has to change (audit
+   2026-12-10): Program.cs (WebAssemblyHostBuilder, RootComponents App + HeadOutlet -> AddSpawnJSRuntime + AddRazorRenderer, mount App
+   into #app; HttpClient's base address from location), App.razor's Router (one page: mount Studio directly), index.html (no
+   blazor.webassembly.js; the plain .NET WASM boot, keeping BootRecovery's retry of a bad framework file), InputFile (Studio.razor,
+   Studio.Templates.cs, BrowserEngine.cs), IJSRuntime (Studio.razor, WorkflowStore.cs), ElementReference.FocusAsync (CompositorDialog,
+   Studio: through SpawnDomRenderer.GetElement), and the <select>/<option>/<textarea> values (CompositorDialog, PropertiesPanel, Studio,
+   WidgetField), whose special-property handling RazorRenderer lists as not yet ported. Raised with Data 2026-12-10. Done when every
+   UI drive and example passes on a local publish, then deployed.
+3. **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
    WebWorker or SharedWebWorker, cross-thread calls, transferable objects). IEngineClient is the seam: the page keeps the canvas, the
    editor and the results view; the worker holds BrowserEngine and everything under it. To settle while building it: dedicated vs
    shared worker (one engine for all tabs suits the Hive's one-leader rule; WebGPU in a SharedWorker must be verified in Chrome);

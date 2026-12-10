@@ -162,6 +162,9 @@ const variants = all.filter(v => {
   const failed = results.filter(r => !(r.outcome === 'ran' && r.errors.length === 0));
   console.log(`${results.length - failed.length} of ${results.length} variants ran clean${failed.length ? '; FAILED: ' + failed.map(f => f.variant).join(' | ') : ''}`);
   for (const f of fs.readdirSync(OUT).filter(f => /^variant-prompt-\d+\.json$/.test(f))) fs.rmSync(path.join(OUT, f), { force: true });
+  // console messages a long main-thread block held back arrive after it ends: give them time before the browser closes (2026-12-10: a 154 s
+  // block at the end of a run lost every line of that run)
+  await page.waitForTimeout(+(process.env.FLUSH_SECONDS || 15) * 1000);
   await context.close();
   process.exit(failed.length ? 1 : 0);
 })().catch(e => { console.error('SCRIPT ERROR', e); process.exit(2); });

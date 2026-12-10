@@ -137,6 +137,19 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { SpawnGen.Nodes.ML.MlDiagnostics.PlainReplayKeepDrains = _js.Get<string>("location.search")?.Contains("unetreplaydrains=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.ReplayCheck = _js.Get<string>("location.search")?.Contains("unetreplaycheck=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.CaptureUNet = _js.Get<string>("location.search")?.Contains("unetcapture=1") == true; } catch (Exception) { }
+        // ?webpprofile=1 and ?webppace=flush,wait: SpawnDev.Codecs' libwebp alpha path diagnostics (Geordi, 2026-12-09)
+        try
+        {
+            var search = _js.Get<string>("location.search") ?? "";
+            SpawnGen.Nodes.ML.MlDiagnostics.WebpProfile = search.Contains("webpprofile=1");
+            var pace = System.Text.RegularExpressions.Regex.Match(search, @"webppace=(\d+),(\d+)");
+            if (pace.Success)
+            {
+                SpawnDev.Codecs.Images.WebP.WebPLosslessEncoderGpu.LibwebpReplayPacing = (int.Parse(pace.Groups[1].Value), int.Parse(pace.Groups[2].Value));
+                Console.WriteLine($"[webpprofile] LibwebpReplayPacing = {SpawnDev.Codecs.Images.WebP.WebPLosslessEncoderGpu.LibwebpReplayPacing}");
+            }
+        }
+        catch (Exception) { }
         // ?convlargemin=N: SpawnDev.ILGPU.ML's tile count from which a conv takes the 128x128 kernel (its default 64; Tuvok's experiment, 12-08)
         try
         {
@@ -345,6 +358,10 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         // After a device loss the browser can refuse a new device for some seconds (the driver is still resetting): wait and try again
         // before failing the run. A first open is tried once, so a browser without WebGPU says so at once.
         int tries = _reopening ? ReopenTries : 1;
+        // SpawnDev.ILGPU's shader store (OPFS): the WGSL this page generates is kept for the next visit, for every library on the page (Codecs'
+        // warm-up has no ML session, so ML's own store, which imports at a session's creation, never covered it). Set before the accelerator
+        // is created; ?shadercache=off for comparisons.
+        try { SpawnDev.ILGPU.PersistentShaderCache.Enabled = _js.Get<string>("location.search")?.Contains("shadercache=off") != true; } catch (Exception) { }
         ILGPU.Runtime.Accelerator accelerator;
         for (int attempt = 1; ; attempt++)
         {

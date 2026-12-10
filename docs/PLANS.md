@@ -57,6 +57,12 @@ Plan, in order:
   CUDA and the browser; (b) drive-example-variants.js: every Examples entry with each option of every combo once and one "large corner"
   (largest sizes and lengths the node offers), decoding every result, real GPU; part of the live check. A node's widget range is a promise:
   every value it offers runs.
+- **2026-12-10: big-clips ready to deploy (released packages only: Codecs 1.1.9, ILGPU.ML 5.8.62, ILGPU 5.4.69, RTC 2.5.15).** Save
+  Animated WEBP lossy files are ComfyUI's byte for byte (libwebp's alpha coding, whole-file test on a real LTX clip, red-checked);
+  Codecs' own warm-up prepares that path; ILGPU's PersistentShaderCache keeps every library's shaders for the next visit (261 kernels,
+  11.7 MB, 0.88 s). Chrome on the RTX 2060: m4 save first 17.3 s / warm 15.8 (was 25.7 / 14.9), m0 7.1 (11.9); SD 1.5 768 b2 131 s;
+  CUDA 79 s first after the bump. All 6 test projects + GPU parity green. Next after deploy: Codecs 1.1.10 (m4 warm 14.1-14.5 s) and
+  ML 5.8.63 (register-blocked D40 + 3x3 conv: a 768 UNet call 999 -> 920 ms in Chrome) when released.
 - **2026-12-09: deployed (TJ's go-ahead).** big-clips fast-forwarded into main (51d73d1), Pages run 48277004414 (AOT), HF Space published
   (tag clips1209). Live check: Pages examples 17/17, Space 5/5, every UI drive on both sites, hive-live-sessions 4/4 on both (REOPEN 1
   and 0). One Pages boot-retry miss in the first pass (BootRecovery recovered the file; the page came up late right after the CDN

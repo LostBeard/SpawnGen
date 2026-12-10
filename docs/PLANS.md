@@ -7,6 +7,26 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
+## NOW (2026-12-10): the UI freezes during big runs; the engine moves into a worker (TJ)
+
+TJ: LTX-Video 2B at 1024x768, 257 frames, upscale, bf16 on the Space shows Chrome's "Page Unresponsive" again and again. The browser
+engine (BrowserEngine, PromptExecutor, MlRuntime, the codecs) runs on the page's main thread: no worker exists. TJ: "moving data around
+properly does not lock up the UI"; a lockup means .NET in WebAssembly is processing too much data that the accelerator should, or data is
+being copied into the .NET heap that should not be. "But yes, we can move the backend to a worker or shared worker."
+
+1. **Find what blocks, and fix it at the source.** drive-example-variants.js now records every main-thread long task of 1 s or more
+   ('[longtask]' lines, beside the [stage] lines) and fails a variant above LONGTASK_FAIL_MS (default 5000). Run TJ's settings on the
+   Space and locally with ?heap=1 (PromptExecutor.ReportHostTensors: every node that brings tensors into the .NET heap). Each block gets
+   a named cause: host loops over frames that belong on the GPU, frames copied into the .NET heap, IL->WGSL kernel compiles, a codec
+   stage that records synchronously (Geordi: the libwebp alpha path records each encode's launches on the page thread before its paced
+   replay). Fixes go where the cause is (SpawnGen, or the library's owner). The long-task limit joins the settings harness.
+2. **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
+   WebWorker or SharedWebWorker, cross-thread calls, transferable objects). IEngineClient is the seam: the page keeps the canvas, the
+   editor and the results view; the worker holds BrowserEngine and everything under it. To settle while building it: dedicated vs
+   shared worker (one engine for all tabs suits the Hive's one-leader rule; WebGPU in a SharedWorker must be verified in Chrome);
+   results and previews cross as transferable JS objects, never through the .NET heap; the Hive membership moves from localStorage to
+   IndexedDB (Seven's note); the shader store (OPFS) and model cache work in a worker.
+
 ## NOW (2026-12-07, TJ's two reports; NV1080 now has an RTX 2060 12 GB in place of the RX 590)
 
 **Report 1, the hive does nothing visible.** TJ, on the HF Space with two devices: nothing used the hive that he could see, and one device

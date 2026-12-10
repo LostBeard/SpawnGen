@@ -42,6 +42,14 @@ const variants = all.filter(v => {
   const page = context.pages()[0] || await context.newPage();
   await page.addInitScript(() => {
     window.__resultBlobs = [];
+    // Main-thread blocks (TJ 2026-12-10: Chrome's "Page Unresponsive" during LTX 1024x768 x 257; a headless drive never shows that dialog):
+    // every long task of 1 s or more is kept and printed as '[longtask] <ms>'; the drive fails a variant above LONGTASK_FAIL_MS
+    window.__longTasks = [];
+    try {
+      new PerformanceObserver(list => {
+        for (const e of list.getEntries()) if (e.duration >= 1000) { window.__longTasks.push(Math.round(e.duration)); console.log('[longtask] ' + Math.round(e.duration) + ' ms'); }
+      }).observe({ type: 'longtask', buffered: true });
+    } catch (e) { console.log('[longtask] observer unavailable: ' + e.message); }
     const orig = URL.createObjectURL;
     URL.createObjectURL = function (b) { if (b instanceof Blob) window.__resultBlobs.push(b); return orig.apply(this, arguments); };
   });
@@ -126,6 +134,13 @@ const variants = all.filter(v => {
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }
+    // the page's main thread must not be blocked longer than LONGTASK_FAIL_MS (default 5000: Chrome shows "Page Unresponsive" after a few seconds)
+    const longTasks = await page.evaluate(() => window.__longTasks.splice(0));
+    if (longTasks.length) {
+      const worst = Math.max(...longTasks), limit = +(process.env.LONGTASK_FAIL_MS || 5000);
+      console.log(`  main thread: ${longTasks.length} long tasks >= 1 s, worst ${worst} ms, total ${longTasks.reduce((a, b) => a + b, 0)} ms`);
+      if (worst > limit) problems.push(`MAIN THREAD BLOCKED ${worst} ms (limit ${limit}; ${longTasks.length} long tasks >= 1 s)`);
+    }
     if (outcome === 'ran' && process.env.KEEP_RESULTS === '1') await keep(blobsBefore, n + 1);
     // a flat picture that is ComfyUI's own result is not a failure (each entry says where that is recorded)
     const FLAT_IS_COMFYUI = { 'KSampler.scheduler = "ddim_uniform"': 'one ddim_uniform step starts at the lowest noise level, as in ComfyUI (SamplingSetupTests)',

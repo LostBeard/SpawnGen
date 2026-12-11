@@ -57,6 +57,9 @@ const variants = all.filter(v => {
   let trace = [];
   // NODETIMES=1: the engine prints one '[nodetimes] run: N ms (execution_...)' line per finished prompt, also one that ran nothing new
   let runsLogged = 0, lastRunMs = -1;
+  // TRACE_UNTIL=<regex>: a console line matching it ends a TRACE recording early (keeps the trace to the part that matters)
+  let traceUntilSeen = false;
+  if (process.env.TRACE_UNTIL) { const until = new RegExp(process.env.TRACE_UNTIL); page.on('console', m => { if (until.test(m.text())) traceUntilSeen = true; }); }
   page.on('console', m => { if (/^\[nodetimes\] run: .*\(execution_/.test(m.text())) { runsLogged++; lastRunMs = +(m.text().match(/run: (\d+) ms/) || [])[1]; } });
   // NODETIMES=1: every console line goes to out/variants-console.log too (a failure's whole stack)
   if (process.env.NODETIMES === '1') { fs.writeFileSync(path.join(OUT, 'variants-console.log'), ''); page.on('console', m => fs.appendFileSync(path.join(OUT, 'variants-console.log'), new Date().toISOString().slice(11, 23) + ' ' + m.type() + ' ' + m.text() + String.fromCharCode(10))); }
@@ -126,10 +129,35 @@ const variants = all.filter(v => {
       await cdp.send('Profiler.start');
       console.log('  cpu profile started at ' + new Date().toISOString().slice(11, 23));
     }
+    // TRACE=<variant number, 1-based>: a Chrome trace of that variant's run through CDP (every process, the GPU process included), with
+    // TRACE_CATEGORIES (default gpu, dawn and the GPU process's disabled-by-default ones), saved as out/variant-N.trace.json for
+    // chrome://tracing or Perfetto; TRACE_UNTIL ends it early (Tuvok 2026-12-11: what the first UNet call waits ~4 s on outside any kernel)
+    let traceCdp = null;
+    const stopTrace = async () => {
+      if (!traceCdp) return;
+      const done = new Promise(resolve => traceCdp.once('Tracing.tracingComplete', resolve));
+      await traceCdp.send('Tracing.end');
+      const { stream } = await done;
+      const file = path.join(OUT, 'variant-' + (n + 1) + '.trace.json');
+      const out = fs.openSync(file, 'w');
+      for (;;) { const chunk = await traceCdp.send('IO.read', { handle: stream, size: 1 << 20 }); fs.writeSync(out, chunk.base64Encoded ? Buffer.from(chunk.data, 'base64') : chunk.data); if (chunk.eof) break; }
+      fs.closeSync(out);
+      await traceCdp.send('IO.close', { handle: stream });
+      console.log('  trace saved: ' + file + ' (' + Math.round(fs.statSync(file).size / 1048576) + ' MB) at ' + new Date().toISOString().slice(11, 23));
+      await traceCdp.detach(); traceCdp = null;
+    };
+    if (+process.env.TRACE === n + 1) {
+      traceCdp = await page.context().newCDPSession(page);
+      const categories = (process.env.TRACE_CATEGORIES || 'gpu,dawn,disabled-by-default-gpu.dawn,disabled-by-default-gpu.service,disabled-by-default-gpu.device,toplevel,v8').split(',');
+      await traceCdp.send('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { recordMode: 'recordContinuously', includedCategories: categories } });
+      traceUntilSeen = false;
+      console.log('  trace started at ' + new Date().toISOString().slice(11, 23) + ': ' + categories.join(','));
+    }
     await page.click('button:has-text("Queue")');
     let outcome = 'timed out', detail = '', lastStatus = '';
     while (Date.now() - t0 < MAX) {
       await page.waitForTimeout(2000);
+      if (traceCdp && traceUntilSeen) await stopTrace();
       const toast = await read('.toast', 300);
       const status = await read('.status');
       if (status && status !== lastStatus) { trace.push(new Date().toISOString().slice(11, 19) + ' status: ' + status.slice(0, 200)); lastStatus = status; }
@@ -145,6 +173,7 @@ const variants = all.filter(v => {
       const finished = process.env.NODETIMES === '1' ? runsLogged > loggedBefore : ((await runs()) > before || newResults || runsLogged > loggedBefore);
       if (finished && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
     }
+    await stopTrace();
     if (cdp) {
       const { profile } = await cdp.send('Profiler.stop');
       const file = path.join(OUT, 'variant-' + (n + 1) + '.cpuprofile');

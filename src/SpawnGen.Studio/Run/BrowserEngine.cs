@@ -167,6 +167,8 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         {
             var search = _js.Get<string>("location.search") ?? "";
             SpawnGen.Nodes.ML.MlDiagnostics.WebpProfile = search.Contains("webpprofile=1");
+            var alpha = System.Text.RegularExpressions.Regex.Match(search, @"webpalpha=(m0|exact)");
+            SpawnGen.Nodes.ML.MlDiagnostics.WebpAlpha = alpha.Success ? alpha.Groups[1].Value : null;
             var pace = System.Text.RegularExpressions.Regex.Match(search, @"webppace=(\d+),(\d+)");
             if (pace.Success)
             {

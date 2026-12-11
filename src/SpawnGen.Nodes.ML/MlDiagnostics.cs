@@ -46,6 +46,9 @@ public static class MlDiagnostics
     /// <summary>?ltxrgba=1 / 0: LTX-Video always / never returns packed RGBA8 frames (LtxRequest.DeviceRgbaFrames); unset: when only savers read them.</summary>
     public static bool? LtxRgba { get; set; }
 
+    /// <summary>?webpalpha=m0 / exact: Save Animated WEBP's lossy alpha coding at libwebp method 0, or Codecs' exact-75 coder (diagnostics only).</summary>
+    public static string? WebpAlpha { get; set; }
+
     /// <summary>?ltxdecodets=1: LTX's decode runs with SpawnDev.ILGPU's eager per-dispatch GPU timestamps ([decodets] lines).</summary>
     public static bool DecodeTimestamps { get; set; }
 

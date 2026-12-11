@@ -30,6 +30,10 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    Studio: through SpawnDomRenderer.GetElement), and the <select>/<option>/<textarea> values (CompositorDialog, PropertiesPanel, Studio,
    WidgetField), whose special-property handling RazorRenderer lists as not yet ported. Raised with Data 2026-12-10. Done when every
    UI drive and example passes on a local publish, then deployed.
+   **DEPLOYED 2026-12-11** (razor-renderer merged to main) on SpawnJS 3.0.14, RazorRenderer 2.2.7, WebWorkers 2.2.10, ILGPU 5.4.71: full
+   suite green; UI drives and 17/17 examples on a local publish, and on an AOT build laid out as Pages serves it (gz-only runtime under
+   /SpawnGen/). One regression found and fixed first: tab rename (the change event after Enter is lost under RazorRenderer; Data will
+   match Blazor). ILGPU 5.4.71 keys the shader store by the app's name, so deploys no longer start every visitor cold.
    **Found and fixed (2026-12-10):** the 146 s blocks were Chrome holding GPUQueue.submit on the page thread (97% of a CPU profile)
    while LTX's DiT queued ~2800 attention chunks per step without a wait; ML 5.8.64-local.1's LtxDiT.ForwardAsync waits for the GPU
    between block groups: worst block in TJ's run 149 s -> 3.4 s. LTX's decode at that size is still slow (17+ min, page responsive;

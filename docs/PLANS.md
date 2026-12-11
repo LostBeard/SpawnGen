@@ -41,6 +41,9 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    decode: no long tasks during it now. Plan with Tuvok: (a) LtxRequest.DeviceRgbaFrames (RGBA8 frame parts on the device, the sink
    1,264 MiB: 108 tiles, ~5.6x faster), SpawnGen's video savers take the parts directly and IMAGE converts a part to float lazily;
    then (b) ML holds checkpoint activations in frame parts, so this size tiles from checkpoint 2 and recomputes only the last stage.
+   (a) DONE 2026-12-10 (82b64c4, ML 5.8.64-local.5): packed RGBA8 frames when only savers read them (Truncate01 = ComfyUI's bytes; the
+   65-frame file is identical float vs packed). TJ's 257 now finishes in Chrome: 2,172 s, decode 13.5 min at 108 tiles, one 2.6 s long
+   task. Left: decode per frame still ~7x the 65-frame rate (Tuvok's (b)), and Save Animated WEBP takes 639 s (2.5 s/frame; Geordi).
    Not done: passing Settings' "GPU memory" as DeviceMemoryBudgetBytes. That setting is what kept MODELS may hold, not the card, and
    a budget under ~7.9 GB plans worse than the fallback (18,480 tiles at 7.4 GB); revisit after (a)+(b). Also asked TJ whether
    width/height should mean the final size with upscale on.

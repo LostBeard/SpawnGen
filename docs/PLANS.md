@@ -48,7 +48,7 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    58 s (was 13.5), the whole run 1,435 s (LTX 915 s, save 516 s); 9 long tasks, worst 3.1 s.
    WebP: the libwebp alpha coder is ~75% of a save (ALPH on every blended sub-frame). Codecs 1.1.12-local.2 (parallel palette + box):
    65 frames 188 -> 154 s, same bytes; trace backwards (libwebp's serial cost-model DP) is what is left, a planned Codecs project
-   (candidates side by side). Take the 1.1.12 release when Geordi ships it.
+   (candidates side by side). Codecs 1.1.12 deployed on main 2026-12-11 (055156d; live check 17/17 examples).
    Not done: passing Settings' "GPU memory" as DeviceMemoryBudgetBytes. That setting is what kept MODELS may hold, not the card, and
    a budget under ~7.9 GB plans worse than the fallback (18,480 tiles at 7.4 GB); revisit after (a)+(b). Also asked TJ whether
    width/height should mean the final size with upscale on.

@@ -54,6 +54,11 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    Not done: passing Settings' "GPU memory" as DeviceMemoryBudgetBytes. That setting is what kept MODELS may hold, not the card, and
    a budget under ~7.9 GB plans worse than the fallback (18,480 tiles at 7.4 GB); revisit after (a)+(b). Also asked TJ whether
    width/height should mean the final size with upscale on.
+   **Cold-start block (found 2026-12-11):** on a cold start (no stored shaders) generating the kernels (IL -> WGSL in .NET) blocks the page
+   in one stretch: SD 1.5 768, CLIP's first run 4.8 s, the UNet's first call 8.2 s (local interpreter build; warm stores: worst 1.6 s).
+   Every deploy is a cold start for every visitor (SpawnDev.ILGPU's store file is keyed by the app's build id). Asked Data (yield between
+   kernels; key the store by the ILGPU build only) and Tuvok (ML's ShaderCacheStore key; yield). The worker move (step 3) takes it off the
+   page for good. Repro: ?shadercache=none|clear, ?shaderexportms=N; drive-example-variants fails a variant above 5 s.
    **Hive liveness (TJ 2026-12-10):** a blocked page thread also takes a browser peer offline. Its Swarm sessions beat every 1 s and close
    after 6 missed beats, and the hive's coordinator lease is 6 s, so a block over ~6 s drops the device doing the work. Rule: no
    main-thread block may come near 6 s (the drive's LONGTASK_FAIL_MS default of 5000 holds that line). Test to add: a two-device hive

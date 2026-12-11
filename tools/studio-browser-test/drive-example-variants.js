@@ -65,6 +65,31 @@ const variants = all.filter(v => {
   if (process.env.NODETIMES === '1') { fs.writeFileSync(path.join(OUT, 'variants-console.log'), ''); page.on('console', m => fs.appendFileSync(path.join(OUT, 'variants-console.log'), new Date().toISOString().slice(11, 23) + ' ' + m.type() + ' ' + m.text() + String.fromCharCode(10))); }
   page.on('console', m => { const t = m.text(); if (m.type() === 'error') problems.push(t.slice(0, 300)); if (/^\[(stage|gpu|models|nodetimes)\]|LTX-Video:/.test(t)) trace.push(new Date().toISOString().slice(11, 19) + ' ' + t.slice(0, 220)); });
   page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
+  // GPU_COUNT=1: counts the page's WebGPU calls (device create*, queue writeBuffer / submit, pass setBindGroup / dispatchWorkgroups) and
+  // prints the counts since the last snapshot after every '[unetwall] call' line ([gpucount] lines; Tuvok 2026-12-11: UNet call 1's 1.7 s
+  // of host time)
+  if (process.env.GPU_COUNT === '1') await page.addInitScript(() => {
+    if (!self.GPUDevice) return;
+    const counts = {}, last = {};
+    const wrap = (proto, names, prefix) => { for (const n of names) { const f = proto && proto[n]; if (typeof f !== 'function') continue;
+      proto[n] = function (...a) { counts[prefix + n] = (counts[prefix + n] || 0) + 1; return f.apply(this, a); }; } };
+    wrap(GPUDevice.prototype, ['createBindGroup', 'createBuffer', 'createBindGroupLayout', 'createPipelineLayout', 'createComputePipeline',
+      'createComputePipelineAsync', 'createShaderModule', 'createCommandEncoder'], '');
+    wrap(self.GPUQueue && GPUQueue.prototype, ['writeBuffer', 'submit', 'onSubmittedWorkDone'], 'queue.');
+    wrap(self.GPUComputePassEncoder && GPUComputePassEncoder.prototype, ['setBindGroup', 'setPipeline', 'dispatchWorkgroups'], 'pass.');
+    wrap(self.GPUCommandEncoder && GPUCommandEncoder.prototype, ['beginComputePass', 'copyBufferToBuffer', 'clearBuffer'], 'enc.');
+    wrap(self.GPUBuffer && GPUBuffer.prototype, ['mapAsync', 'destroy'], 'buffer.');
+    const log = console.log;
+    console.log = function (...a) {
+      log.apply(console, a);
+      if (typeof a[0] === 'string' && a[0].startsWith('[nodetimes] node')) Object.assign(last, counts);   // a node finished: count afresh
+      if (typeof a[0] === 'string' && a[0].startsWith('[unetwall] call')) {
+        const d = Object.keys(counts).sort().map(k => k + ' ' + (counts[k] - (last[k] || 0))).filter(x => !x.endsWith(' 0'));
+        Object.assign(last, counts);
+        log.call(console, '[gpucount] ' + a[0].slice(11, 20).trim() + ': ' + d.join(', '));
+      }
+    };
+  });
   await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
   const adapter = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a ? `${a.info.vendor} ${a.info.description} ${a.info.backend || ''}` : 'none'; });
   console.log(`ADAPTER ${adapter} | ${URL} | ${variants.length} of ${all.length} variants`);

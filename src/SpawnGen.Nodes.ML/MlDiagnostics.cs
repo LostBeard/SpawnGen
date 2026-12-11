@@ -43,6 +43,9 @@ public static class MlDiagnostics
     /// <summary>?ltxbudget=MB: the accelerator's DeviceMemoryBudgetBytes, set before an LTX run (Tuvok's A/B: a smaller decode working set).</summary>
     public static long? DeviceBudgetBytes { get; set; }
 
+    /// <summary>?ltxrgba=1 / 0: LTX-Video always / never returns packed RGBA8 frames (LtxRequest.DeviceRgbaFrames); unset: when only savers read them.</summary>
+    public static bool? LtxRgba { get; set; }
+
     /// <summary>?ltxdecodets=1: LTX's decode runs with SpawnDev.ILGPU's eager per-dispatch GPU timestamps ([decodets] lines).</summary>
     public static bool DecodeTimestamps { get; set; }
 

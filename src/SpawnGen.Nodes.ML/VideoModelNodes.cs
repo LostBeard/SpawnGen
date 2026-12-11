@@ -79,6 +79,38 @@ sealed class DisposeAll(List<IDisposable> items) : IDisposable
 
 static class VideoFrames
 {
+    /// <summary>The nodes that read a packed RGBA IMAGE as it is (its bytes are what they save); any other node needs the float values.</summary>
+    static readonly HashSet<string> PackedReaders = ["SaveAnimatedWEBP", "SaveImage", "PreviewImage"];
+
+    /// <summary>
+    /// Whether every node in the prompt that takes this node's first output (its frames) is a saver that reads packed RGBA8 as it is, and
+    /// there is at least one. Unknown prompt text answers false (float frames, always right).
+    /// </summary>
+    public static bool OnlySaversRead(NodeContext context)
+    {
+        try
+        {
+            using var prompt = System.Text.Json.JsonDocument.Parse(context.PromptJson);
+            int readers = 0;
+            foreach (var node in prompt.RootElement.EnumerateObject())
+            {
+                if (!node.Value.TryGetProperty("inputs", out var inputs) || inputs.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                foreach (var input in inputs.EnumerateObject())
+                {
+                    var v = input.Value;
+                    if (v.ValueKind != System.Text.Json.JsonValueKind.Array || v.GetArrayLength() != 2) continue;
+                    var from = v[0].ValueKind == System.Text.Json.JsonValueKind.String ? v[0].GetString() : v[0].ToString();
+                    if (from != context.NodeId || v[1].ValueKind != System.Text.Json.JsonValueKind.Number || v[1].GetInt32() != 0) continue;
+                    var type = node.Value.TryGetProperty("class_type", out var t) ? t.GetString() : null;
+                    if (type is null || !PackedReaders.Contains(type)) return false;
+                    readers++;
+                }
+            }
+            return readers > 0;
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
     /// <summary>A picture of a batch as packed 8-bit RGB (how the library's pipelines take a start picture).</summary>
     public static byte[] Rgb(ImageBatch image, int index = 0)
     {
@@ -97,6 +129,9 @@ static class VideoFrames
     {
         using (video)
         {
+            // packed RGBA8 frames (LTX's DeviceRgbaFrames): the IMAGE takes the parts over; savers read them as they are
+            if (video.DeviceRgbaParts is { Count: > 0 })
+                return ImageBatch.FromDeviceRgbaParts(video.Height, video.Width, video.TakeDeviceRgbaParts()!);
             // a clip larger than one GPU buffer comes in parts of whole frames (ML 5.8.59: DeviceFrameParts; 2026-12-07, TJ's 1344x960 x 185)
             if (video.DeviceFrameParts is { Count: > 1 })
                 return ImageBatch.FromDeviceParts(video.Height, video.Width, 3, video.TakeDeviceFrameParts()!);
@@ -178,6 +213,12 @@ public sealed class LtxVideo
         {
             Prompt = prompt, Width = width, Height = height, Frames = length, FrameRate = (float)frameRate, Seed = seed, Upscale = upscale, DeviceFrames = true,
             Conditions = conditions.Count > 0 ? conditions : null,
+            // packed RGBA8 frames on the device when every node that reads the frames saves them as they are: a quarter of the float frames'
+            // memory, so a big clip's decode plans far fewer tiles (Tuvok 2026-12-10: 1344x960 x 257 from 3,080 tiles to 108). Truncate01 is
+            // ComfyUI's bytes exactly (trunc(255 * clamp((v + 1) / 2, 0, 1)), what the savers make of the float frames). Any other reader keeps
+            // the float frames' full precision. ?ltxrgba=0 / 1 forces either way.
+            DeviceRgbaFrames = MlDiagnostics.LtxRgba ?? VideoFrames.OnlySaversRead(context),
+            RgbaRounding = RgbaRounding.Truncate01,
         };
         if (MlDiagnostics.DeviceBudgetBytes is long budget)
         {

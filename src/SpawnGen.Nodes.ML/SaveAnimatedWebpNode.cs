@@ -73,7 +73,14 @@ public sealed class SaveAnimatedWEBP
         var rgbaParts = new List<MemoryBuffer1D<int, Stride1D.Dense>>();
         using var release = new Releaser(rgbaParts);
         var frames = new List<ArrayView1D<byte, Stride1D.Dense>>(n);
-        foreach (var (_, items, view) in await images.DevicePartsAsync(accelerator))
+        // a clip held as packed RGBA8 (LTX's DeviceRgbaFrames, in ComfyUI's truncation) is the saved bytes already
+        if (images.PackedRgbaParts is { } packed && images.DeviceAccelerator == accelerator)
+            foreach (var (_, items, view) in packed)
+            {
+                ArrayView1D<byte, Stride1D.Dense> bytes = view.BaseView.Cast<byte>();
+                for (int i = 0; i < items; i++) frames.Add(bytes.SubView(i * pixels * 4, pixels * 4));
+            }
+        else foreach (var (_, items, view) in await images.DevicePartsAsync(accelerator))
         {
             var rgba = accelerator.Allocate1D<int>(pixels * items);
             rgbaParts.Add(rgba);

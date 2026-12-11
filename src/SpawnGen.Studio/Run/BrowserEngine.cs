@@ -135,6 +135,12 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { SpawnGen.Nodes.ML.MlDiagnostics.DecodeTimestamps = _js.Get<string>("location.search")?.Contains("ltxdecodets=1") == true; } catch (Exception) { }
         try
         {
+            var q = _js.Get<string>("location.search") ?? "";
+            SpawnGen.Nodes.ML.MlDiagnostics.LtxRgba = q.Contains("ltxrgba=1") ? true : q.Contains("ltxrgba=0") ? false : null;
+        }
+        catch (Exception) { }
+        try
+        {
             var mb = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"ltxbudget=(\d+)");
             if (mb.Success) SpawnGen.Nodes.ML.MlDiagnostics.DeviceBudgetBytes = long.Parse(mb.Groups[1].Value) * 1048576L;
         }

@@ -22,12 +22,21 @@ public sealed class GpuPictureEncoder(IServiceProvider services) : IPictureEncod
         int w = images.Width, h = images.Height, ch = images.Channels;
         long pixels = (long)w * h;
         var clock = MlRuntime.ReportWarmUps ? System.Diagnostics.Stopwatch.StartNew() : null;   // ?nodetimes=1: where a save's time goes
-        var picture = await images.ItemViewAsync(accelerator, index);   // one picture, also of a batch held in parts
-        using var rgba = accelerator.Allocate1D<int>(pixels);
-        ImageKernels.ToRgba8(accelerator, picture, ch, rgba.View);
+        MemoryBuffer1D<int, Stride1D.Dense>? rgba = null;
+        ArrayView1D<byte, Stride1D.Dense> bytes;
+        // a clip held as packed RGBA8 (LTX's DeviceRgbaFrames, in ComfyUI's truncation): the picture's bytes as they are
+        var packed = images.DeviceAccelerator == accelerator ? images.PackedRgbaParts?.FirstOrDefault(p => index < p.FirstItem + p.Items) : null;
+        if (packed is { Items: > 0 } part) bytes = part.View.SubView((index - part.FirstItem) * pixels, pixels).BaseView.Cast<byte>();
+        else
+        {
+            var picture = await images.ItemViewAsync(accelerator, index);   // one picture, also of a batch held in parts
+            rgba = accelerator.Allocate1D<int>(pixels);
+            ImageKernels.ToRgba8(accelerator, picture, ch, rgba.View);
+            bytes = rgba.View.BaseView.Cast<byte>();
+        }
+        using var ownedRgba = rgba;
         double toRgba = 0;
         if (clock is not null) { await accelerator.SynchronizeAsync(); toRgba = clock.Elapsed.TotalMilliseconds; }
-        ArrayView1D<byte, Stride1D.Dense> bytes = rgba.View.BaseView.Cast<byte>();
         var options = new PngEncodeOptions
         {
             ColorMode = ch == 3 ? PngColorMode.Rgb : PngColorMode.Rgba, // never Auto: Pillow writes RGB / RGBA for ComfyUI, even for a grey picture

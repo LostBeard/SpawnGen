@@ -80,12 +80,12 @@
         @foreach (var tab in _tabs.Tabs)
         {
             var current = tab;
-            <div class="tab @(current.Id == _tabs.ActiveId ? "active" : "")" title="Double-click to rename" @onclick="() => SwitchTab(current.Id)" @ondblclick="() => _renamingTab = current.Id">
+            <div class="tab @(current.Id == _tabs.ActiveId ? "active" : "")" title="Double-click to rename" @onclick="() => SwitchTab(current.Id)" @ondblclick="() => { _renamingTab = current.Id; _tabRenameText = null; }">
                 @if (_renamingTab == current.Id)
                 {
                     <input value="@current.Name" @onclick:stopPropagation="true" @ondblclick:stopPropagation="true"
-                           @onchange="e => { RenameTab(current.Id, e.Value?.ToString()); }" @onblur="() => _renamingTab = null"
-                           @onkeydown="RenameKey" />
+                           @oninput="e => _tabRenameText = e.Value?.ToString()" @onblur="() => CommitRename(current.Id)"
+                           @onkeydown="e => RenameKey(e, current.Id)" />
                 }
                 else
                 {
@@ -1940,9 +1940,22 @@
         _studio?.Focus();
     }
 
-    void RenameKey(KeyboardEventArgs e)
+    // the typed name is kept as it changes and saved on Enter or when the box loses focus: the box's change event is not relied on, as it
+    // can come after the Enter that closes the box (SpawnJS.RazorRenderer removes the box at once; 2026-12-11, drive-tabs' rename failed)
+    string? _tabRenameText;
+
+    void RenameKey(KeyboardEventArgs e, string id)
     {
-        if (e.Key is "Enter" or "Escape") _renamingTab = null;
+        if (e.Key == "Enter") CommitRename(id);
+        else if (e.Key == "Escape") { _renamingTab = null; _tabRenameText = null; }
+    }
+
+    void CommitRename(string id)
+    {
+        if (_renamingTab != id) return;
+        if (_tabRenameText is { } name) RenameTab(id, name);
+        else _renamingTab = null;
+        _tabRenameText = null;
     }
 
     void RenameTab(string id, string? name)

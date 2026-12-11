@@ -395,6 +395,41 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         // warm-up has no ML session, so ML's own store, which imports at a session's creation, never covered it). Set before the accelerator
         // is created; ?shadercache=off for comparisons.
         try { SpawnDev.ILGPU.PersistentShaderCache.Enabled = _js.Get<string>("location.search")?.Contains("shadercache=off") != true; } catch (Exception) { }
+        // ?shadercache=clear: the store is emptied first, so this visit is a cold start with the store on (what every visitor gets after a deploy:
+        // the store's name includes the app's build id)
+        try
+        {
+            if (_js.Get<string>("location.search")?.Contains("shadercache=clear") == true)
+            {
+                await SpawnDev.ILGPU.PersistentShaderCache.ClearAsync();
+                Console.WriteLine("[shadercache] cleared");
+            }
+        }
+        catch (Exception ex) { Console.WriteLine("[shadercache] clear failed: " + ex.Message); }
+        // ?shadercache=none: neither SpawnDev.ILGPU's store nor SpawnDev.ILGPU.ML's own (ShaderCacheStore) is used: every kernel is generated
+        try
+        {
+            if (_js.Get<string>("location.search")?.Contains("shadercache=none") == true)
+            {
+                SpawnDev.ILGPU.PersistentShaderCache.Enabled = false;
+                SpawnDev.ILGPU.ML.ShaderCacheStore.Enabled = false;
+                Console.WriteLine("[shadercache] none: both stores off");
+            }
+        }
+        catch (Exception ex) { Console.WriteLine("[shadercache] none failed: " + ex.Message); }
+        // ?shaderexportms=N: the store waits N ms of quiet before writing (first and later writes), to tell its write from the shader generation
+        try
+        {
+            var q = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"shaderexportms=(\d+)");
+            if (q.Success)
+            {
+                int ms = int.Parse(q.Groups[1].Value);
+                SpawnDev.ILGPU.PersistentShaderCache.FirstExportQuietMs = ms;
+                SpawnDev.ILGPU.PersistentShaderCache.ExportQuietMs = ms;
+                Console.WriteLine($"[shadercache] export after {ms} ms of quiet");
+            }
+        }
+        catch (Exception ex) { Console.WriteLine("[shadercache] export delay failed: " + ex.Message); }
         ILGPU.Runtime.Accelerator accelerator;
         for (int attempt = 1; ; attempt++)
         {

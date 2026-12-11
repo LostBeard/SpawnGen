@@ -11,6 +11,16 @@ public static class MlDiagnostics
     public static bool ProfileNextUNetCall { get; set; }
 
     /// <summary>
+    /// ?unetts=N: the Nth UNet call from now (1 = the next) runs eagerly with SpawnDev.ILGPU's per-dispatch GPU timestamps; the per-kernel
+    /// table prints, then every dispatch of <see cref="UNetTimestampKernels"/> in order with its time and grid ([unetts] lines; Tuvok
+    /// 2026-12-11: the per-shape rate of the 3x3 conv and the D40 attention). 0 = off.
+    /// </summary>
+    public static int UNetTimestampsAtCall { get; set; }
+
+    /// <summary>The kernels whose every dispatch ?unetts lists (a kernel name containing any of these).</summary>
+    public static string[] UNetTimestampKernels { get; set; } = ["Conv2DImplicitGemmLarge3x3", "CrossD40Rb"];
+
+    /// <summary>
     /// ?unetreplay=1 (with ?unetprofile=1): no timestamps; the call is captured WITHOUT KeepDrains and replayed plainly twice, the output read
     /// after each, so a replay that hangs the device shows there and not in the profiler (Tuvok 2026-12-08: does a plain replay of a big graph
     /// submit everything at once?).
@@ -74,20 +84,35 @@ public static class MlDiagnostics
             _timer = new System.Threading.Timer(_ => _ = DrainAsync(true, waitForPending: false), null, 180_000, 180_000);
         }
 
-        public static TimestampCollector? Start(ILGPU.Runtime.Accelerator acc, string label)
+        public static TimestampCollector? Start(ILGPU.Runtime.Accelerator acc, string label, bool periodic = true)
         {
             if (acc is not SpawnDev.ILGPU.WebGPU.WebGPUAccelerator webgpu) { Console.WriteLine("[decodets] not a WebGPU accelerator: no timestamps"); return null; }
             SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.EnableDispatchTimestamps = true;
             Console.WriteLine($"[decodets] {label}: timestamps on");
-            return new TimestampCollector(webgpu, label);
+            var collector = new TimestampCollector(webgpu, label);
+            if (!periodic) collector._timer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            return collector;
         }
 
-        public async Task StopAsync()
+        /// <summary>The last drain, the per-kernel table, and (when given) every dispatch of the kernels named, in order, with time and grid.</summary>
+        public async Task StopAsync(string[]? listKernels = null)
         {
             _timer.Dispose();
             SpawnDev.ILGPU.WebGPU.Backend.WebGPUBackend.EnableDispatchTimestamps = false;
             await DrainAsync(false, waitForPending: true);
             Print("final");
+            if (listKernels is null) return;
+            try
+            {
+                int index = 0;
+                foreach (var d in _all)
+                {
+                    index++;
+                    if (listKernels.Any(k => d.Kernel.Contains(k, StringComparison.Ordinal)))
+                        Console.WriteLine($"[decodets] #{index,5} {d.GpuNs / 1e6,8:F3} ms  grid {d.WorkgroupsX}x{d.WorkgroupsY}x{d.WorkgroupsZ} group {d.GroupSize}  {d.Kernel}");
+                }
+            }
+            catch (Exception e) { Console.WriteLine($"[decodets] list failed: {e.GetType().Name}: {e.Message}"); }
         }
 
         async Task DrainAsync(bool print, bool waitForPending)

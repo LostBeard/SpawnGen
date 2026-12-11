@@ -94,7 +94,12 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 Dictionary<string, Tensor> outputs;
                 var shapes = string.Join(";", inputs.Values.Select(t => string.Join("x", t.Shape)));
-                if (MlDiagnostics.CaptureUNet && OperatingSystem.IsBrowser() && !_captureOff && (_captureShapes is null || _captureShapes == shapes))
+                // ?unetts=N: the Nth call from now runs eagerly with per-dispatch timestamps (the capture is left as it is for the other calls)
+                MlDiagnostics.TimestampCollector? unetTimes = null;
+                if (MlDiagnostics.UNetTimestampsAtCall > 0 && OperatingSystem.IsBrowser() && --MlDiagnostics.UNetTimestampsAtCall == 0)
+                    unetTimes = MlDiagnostics.TimestampCollector.Start(acc, $"UNet call {shapes}", periodic: false);
+                if (unetTimes is not null) outputs = await unet.RunAsync(inputs);
+                else if (MlDiagnostics.CaptureUNet && OperatingSystem.IsBrowser() && !_captureOff && (_captureShapes is null || _captureShapes == shapes))
                 {
                     _captureShapes = shapes;
                     _capture ??= new SpawnDev.ILGPU.ML.Graph.SessionGraphCapture(unet, acc) { KeepDrains = true };
@@ -106,6 +111,7 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                     outputs = await unet.RunAsync(inputs);
                 }
                 var noise = await GpuHelpers.ReadAsync(acc, outputs[unet.OutputNames[0]], input.Length);
+                if (unetTimes is not null) await unetTimes.StopAsync(MlDiagnostics.UNetTimestampKernels);
                 if (MlDiagnostics.ProfileNextUNetCall)
                 {
                     MlDiagnostics.ProfileNextUNetCall = false;

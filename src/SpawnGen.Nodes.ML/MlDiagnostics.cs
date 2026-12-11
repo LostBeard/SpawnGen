@@ -36,4 +36,45 @@ public static class MlDiagnostics
 
     /// <summary>?webpprofile=1: Save Animated WEBP prints SpawnDev.Codecs' per-stage times of its libwebp alpha path ([webpprofile] lines).</summary>
     public static bool WebpProfile { get; set; }
+
+    /// <summary>?nodetimes=1: nodes that report stages print them with the wall clock at the report ([ltx] lines).</summary>
+    public static bool StageLog { get; set; }
+
+    /// <summary>?ltxbudget=MB: the accelerator's DeviceMemoryBudgetBytes, set before an LTX run (Tuvok's A/B: a smaller decode working set).</summary>
+    public static long? DeviceBudgetBytes { get; set; }
+
+    /// <summary>?ltxrgba=1 / 0: LTX-Video always / never returns packed RGBA8 frames (LtxRequest.DeviceRgbaFrames); unset: when only savers read them.</summary>
+    public static bool? LtxRgba { get; set; }
+
+    /// <summary>?webpalpha=m0 / exact: Save Animated WEBP's lossy alpha coding at libwebp method 0, or Codecs' exact-75 coder (diagnostics only).</summary>
+    public static string? WebpAlpha { get; set; }
+
+    /// <summary>
+    /// The device's memory as the libraries see it (for a planner's budget): free memory, the budget and what is allocated, the buffer limit.
+    /// By reflection, so a member a backend or package version lacks prints "n/a" instead of failing the build.
+    /// </summary>
+    public static string MemoryReport(ILGPU.Runtime.Accelerator acc)
+    {
+        // never throws: it runs inside a node's progress handler, where an exception fails the run (2026-12-10: a property with no getter did)
+        static string Prop(object? o, string name)
+        {
+            try
+            {
+                var prop = o?.GetType().GetProperty(name);
+                if (prop is null || !prop.CanRead || prop.GetIndexParameters().Length > 0) return "n/a";
+                return prop.GetValue(o) is { } v ? (v is long l ? Mib(l) : v.ToString()!) : "null";
+            }
+            catch (Exception e) { return "(" + e.GetType().Name + ")"; }
+        }
+        static string Mib(long bytes) => $"{bytes / 1048576.0:F0} MiB";
+        try
+        {
+            bool reports = acc.TryGetFreeMemory(out long free);
+            object? native = null;
+            try { native = acc.GetType().GetProperty("NativeAccelerator") is { CanRead: true } np ? np.GetValue(acc) : null; } catch (Exception) { }
+            return $"TryGetFreeMemory {reports} {(reports ? Mib(free) : "")}; DeviceMemoryBudgetBytes {Prop(acc, "DeviceMemoryBudgetBytes")}; "
+                + $"AllocatedDeviceBytes {Prop(acc, "AllocatedDeviceBytes")}; MaxBufferLengthInBytes {Prop(acc, "MaxBufferLengthInBytes")} / native {Prop(native, "MaxBufferLengthInBytes")}";
+        }
+        catch (Exception e) { return "memory report failed: " + e.GetType().Name + ": " + e.Message; }
+    }
 }

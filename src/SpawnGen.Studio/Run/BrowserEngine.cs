@@ -131,6 +131,30 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { _warmCodecsOff = _js.Get<string>("location.search")?.Contains("warmcodecs=off") == true; } catch (Exception) { }
         // ?heap=1: each node that brings tensors into the .NET heap prints a [heap] line (PLANS S5: none should)
         try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }
+        try { SpawnGen.Nodes.ML.MlDiagnostics.StageLog = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
+        try
+        {
+            var q = _js.Get<string>("location.search") ?? "";
+            SpawnGen.Nodes.ML.MlDiagnostics.LtxRgba = q.Contains("ltxrgba=1") ? true : q.Contains("ltxrgba=0") ? false : null;
+        }
+        catch (Exception) { }
+        try
+        {
+            var mb = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"ltxbudget=(\d+)");
+            if (mb.Success) SpawnGen.Nodes.ML.MlDiagnostics.DeviceBudgetBytes = long.Parse(mb.Groups[1].Value) * 1048576L;
+        }
+        catch (Exception) { }
+        // ?ltxpairs=N: SpawnDev.ILGPU.ML's DiTKernels.MaxAttentionPairsPerDispatch = 2^N (default 2^28; Tuvok's A/B for the LTX page block, 12-10)
+        try
+        {
+            var pairs = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"ltxpairs=(\d+)");
+            if (pairs.Success)
+            {
+                SpawnDev.ILGPU.ML.Trellis2.DiTKernels.MaxAttentionPairsPerDispatch = 1L << int.Parse(pairs.Groups[1].Value);
+                Console.WriteLine($"[ml] DiTKernels.MaxAttentionPairsPerDispatch = 2^{pairs.Groups[1].Value}");
+            }
+        }
+        catch (Exception) { }
         // ?unetprofile=1: the first UNet call of an ONNX checkpoint prints its GPU time by kernel ([unetprofile] lines)
         try { SpawnGen.Nodes.ML.MlDiagnostics.ProfileNextUNetCall = _js.Get<string>("location.search")?.Contains("unetprofile=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.PlainReplayOnly = _js.Get<string>("location.search")?.Contains("unetreplay=1") == true; } catch (Exception) { }
@@ -142,6 +166,8 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         {
             var search = _js.Get<string>("location.search") ?? "";
             SpawnGen.Nodes.ML.MlDiagnostics.WebpProfile = search.Contains("webpprofile=1");
+            var alpha = System.Text.RegularExpressions.Regex.Match(search, @"webpalpha=(m0|exact)");
+            SpawnGen.Nodes.ML.MlDiagnostics.WebpAlpha = alpha.Success ? alpha.Groups[1].Value : null;
             var pace = System.Text.RegularExpressions.Regex.Match(search, @"webppace=(\d+),(\d+)");
             if (pace.Success)
             {

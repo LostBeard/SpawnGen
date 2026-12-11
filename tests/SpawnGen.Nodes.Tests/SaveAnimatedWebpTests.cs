@@ -168,6 +168,41 @@ public class SaveAnimatedWebpTests
         await Check(accelerator, name, 3, lossless, split: true);
     }
 
+    /// <summary>
+    /// A clip held as packed RGBA8 frames on the device (LTX's DeviceRgbaFrames, 2026-12-10: a quarter of the float frames' memory) saves
+    /// ComfyUI's file: the packed bytes are ComfyUI's truncated bytes, and the saver encodes them as they are. A node that needs floats gets
+    /// byte / 255, unpacked on the device.
+    /// </summary>
+    [TestCase("anim_lossy", false)]
+    [TestCase("anim_lossless", true)]
+    public async Task A_clip_held_as_packed_rgba_saves_the_same_file(string name, bool lossless)
+    {
+        using var ilgpu = ILGPU.Context.Create(b => b.CPU());
+        using var accelerator = ilgpu.CreateCPUAccelerator(0);
+        await Check(accelerator, name, 3, lossless, packed: true);
+    }
+
+    // ComfyUI's IMAGE -> bytes, np.clip(255 * x, 0, 255).astype(uint8), packed R | G << 8 | B << 16 | 255 << 24 (test-side reference)
+    static ImageBatch Packed(Accelerator accelerator, ImageBatch whole, params int[] items)
+    {
+        long pixels = (long)whole.Height * whole.Width;
+        static int B(float v) { float x = 255f * v; x = x > 0f ? x : 0f; x = x < 255f ? x : 255f; return (int)x; }
+        var parts = new List<MemoryBuffer1D<int, Stride1D.Dense>>();
+        int first = 0;
+        foreach (var n in items)
+        {
+            var rgba = new int[pixels * n];
+            for (long p = 0; p < rgba.Length; p++)
+            {
+                long o = (first * pixels + p) * 3;
+                rgba[p] = B(whole.Data[o]) | (B(whole.Data[o + 1]) << 8) | (B(whole.Data[o + 2]) << 16) | (255 << 24);
+            }
+            parts.Add(accelerator.Allocate1D(rgba));
+            first += n;
+        }
+        return ImageBatch.FromDeviceRgbaParts(whole.Height, whole.Width, parts);
+    }
+
     static ImageBatch Split(Accelerator accelerator, ImageBatch whole, params int[] items)
     {
         long item = (long)whole.Height * whole.Width * whole.Channels;
@@ -181,7 +216,7 @@ public class SaveAnimatedWebpTests
         return ImageBatch.FromDeviceParts(whole.Height, whole.Width, whole.Channels, parts);
     }
 
-    static async Task Check(Accelerator accelerator, string name, int count, bool lossless, bool split = false, string method = "default")
+    static async Task Check(Accelerator accelerator, string name, int count, bool lossless, bool split = false, string method = "default", bool packed = false)
     {
         using var runtime = new MlRuntime(new FolderModelSource(Path.GetTempPath()), accelerator);
         var store = new MemoryResultStore();
@@ -198,6 +233,19 @@ public class SaveAnimatedWebpTests
             using var copy = Split(accelerator, whole, 2, 1);
             await copy.ToHostAsync();
             Assert.That(copy.Data, Is.EqualTo(whole.Data), "a split clip comes to the host whole, in order");
+        }
+        if (packed)
+        {
+            var whole = images;
+            images = Packed(accelerator, whole, 1, 2);
+            Assert.That(images.PackedRgbaParts!.Select(p => (p.FirstItem, p.Items)), Is.EqualTo(new[] { (0, 1), (1, 2) }), "three frames in two packed parts");
+            Assert.That(images.OnDevice && !images.OnHost && images.Channels == 3, Is.True);
+            Assert.That(() => images.View, Throws.InvalidOperationException.With.Message.Contains("packed RGBA"));
+            using var copy = Packed(accelerator, whole, 2, 1);
+            await copy.ToHostAsync();
+            var expected = whole.Data.Select(v => (float)Math.Clamp((int)Math.Clamp(255f * v, 0f, 255f), 0, 255) / 255f).ToArray();
+            Assert.That(copy.Data, Is.EqualTo(expected), "packed frames unpack to byte / 255, in order");
+            Assert.That(copy.PackedRgbaParts, Is.Not.Null, "the packed form stays after unpacking");
         }
         var (passed, ui) = await new SaveAnimatedWEBP().ExecuteAsync(images, Context(services), services, "anim", 6.0, lossless, 80, method);
         Assert.That(passed, Is.SameAs(images));

@@ -42,6 +42,14 @@ const variants = all.filter(v => {
   const page = context.pages()[0] || await context.newPage();
   await page.addInitScript(() => {
     window.__resultBlobs = [];
+    // Main-thread blocks (TJ 2026-12-10: Chrome's "Page Unresponsive" during LTX 1024x768 x 257; a headless drive never shows that dialog):
+    // every long task of 1 s or more is kept and printed as '[longtask] <ms>'; the drive fails a variant above LONGTASK_FAIL_MS
+    window.__longTasks = [];
+    try {
+      new PerformanceObserver(list => {
+        for (const e of list.getEntries()) if (e.duration >= 1000) { window.__longTasks.push(Math.round(e.duration)); console.log('[longtask] ' + Math.round(e.duration) + ' ms'); }
+      }).observe({ type: 'longtask', buffered: true });
+    } catch (e) { console.log('[longtask] observer unavailable: ' + e.message); }
     const orig = URL.createObjectURL;
     URL.createObjectURL = function (b) { if (b instanceof Blob) window.__resultBlobs.push(b); return orig.apply(this, arguments); };
   });
@@ -108,6 +116,16 @@ const variants = all.filter(v => {
     // IDLE_SECONDS: time between opening the workflow and Queue, as a person reading the page gives (the page prepares encoders meanwhile)
     if (process.env.IDLE_SECONDS) await page.waitForTimeout(parseFloat(process.env.IDLE_SECONDS) * 1000);
     if (process.env.SHOT_BEFORE === '1') await page.screenshot({ path: path.join(OUT, 'variant-before-' + (n + 1) + '.png') });
+    // CPU_PROFILE=<variant number, 1-based>: that variant's run is sampled by V8's profiler through CDP (CPU_PROFILE_US sampling interval,
+    // default 5000 us) and saved as out/variant-N.cpuprofile, for a main-thread block's cause (Tuvok 2026-12-10: WebGPU calls vs .NET frames)
+    let cdp = null;
+    if (+process.env.CPU_PROFILE === n + 1) {
+      cdp = await page.context().newCDPSession(page);
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: +(process.env.CPU_PROFILE_US || 5000) });
+      await cdp.send('Profiler.start');
+      console.log('  cpu profile started at ' + new Date().toISOString().slice(11, 23));
+    }
     await page.click('button:has-text("Queue")');
     let outcome = 'timed out', detail = '', lastStatus = '';
     while (Date.now() - t0 < MAX) {
@@ -122,10 +140,27 @@ const variants = all.filter(v => {
       const newResults = (await page.evaluate(() => window.__resultBlobs.length)) > blobsBefore;
       // a changed setting that makes nothing run again was not applied, or the node ignores it: a failure, not a pass
       if (runsLogged > loggedBefore && !newResults && (await runs()) <= before && lastRunMs >= 0 && lastRunMs < 20 && !/Running|Queued/.test(status)) { outcome = 'ERROR'; detail = 'the change ran nothing (all cached: ' + lastRunMs + ' ms)'; break; }
-      if (((await runs()) > before || newResults || runsLogged > loggedBefore) && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
+      // with NODETIMES=1 the run's own '[nodetimes] run:' line is the proof it finished: a blob alone is not (2026-12-10: LTX's progress
+      // previews are blob URLs too, and a run frozen in a main-thread block was taken as done)
+      const finished = process.env.NODETIMES === '1' ? runsLogged > loggedBefore : ((await runs()) > before || newResults || runsLogged > loggedBefore);
+      if (finished && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
+    }
+    if (cdp) {
+      const { profile } = await cdp.send('Profiler.stop');
+      const file = path.join(OUT, 'variant-' + (n + 1) + '.cpuprofile');
+      fs.writeFileSync(file, JSON.stringify(profile));
+      console.log('  cpu profile saved: ' + file + ' (' + profile.samples.length + ' samples)');
+      await cdp.detach();
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }
+    // the page's main thread must not be blocked longer than LONGTASK_FAIL_MS (default 5000: Chrome shows "Page Unresponsive" after a few seconds)
+    const longTasks = await page.evaluate(() => window.__longTasks.splice(0));
+    if (longTasks.length) {
+      const worst = Math.max(...longTasks), limit = +(process.env.LONGTASK_FAIL_MS || 5000);
+      console.log(`  main thread: ${longTasks.length} long tasks >= 1 s, worst ${worst} ms, total ${longTasks.reduce((a, b) => a + b, 0)} ms`);
+      if (worst > limit) problems.push(`MAIN THREAD BLOCKED ${worst} ms (limit ${limit}; ${longTasks.length} long tasks >= 1 s)`);
+    }
     if (outcome === 'ran' && process.env.KEEP_RESULTS === '1') await keep(blobsBefore, n + 1);
     // a flat picture that is ComfyUI's own result is not a failure (each entry says where that is recorded)
     const FLAT_IS_COMFYUI = { 'KSampler.scheduler = "ddim_uniform"': 'one ddim_uniform step starts at the lowest noise level, as in ComfyUI (SamplingSetupTests)',
@@ -147,6 +182,9 @@ const variants = all.filter(v => {
   const failed = results.filter(r => !(r.outcome === 'ran' && r.errors.length === 0));
   console.log(`${results.length - failed.length} of ${results.length} variants ran clean${failed.length ? '; FAILED: ' + failed.map(f => f.variant).join(' | ') : ''}`);
   for (const f of fs.readdirSync(OUT).filter(f => /^variant-prompt-\d+\.json$/.test(f))) fs.rmSync(path.join(OUT, f), { force: true });
+  // console messages a long main-thread block held back arrive after it ends: give them time before the browser closes (2026-12-10: a 154 s
+  // block at the end of a run lost every line of that run)
+  await page.waitForTimeout(+(process.env.FLUSH_SECONDS || 15) * 1000);
   await context.close();
   process.exit(failed.length ? 1 : 0);
 })().catch(e => { console.error('SCRIPT ERROR', e); process.exit(2); });

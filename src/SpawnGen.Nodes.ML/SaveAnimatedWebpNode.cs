@@ -73,7 +73,14 @@ public sealed class SaveAnimatedWEBP
         var rgbaParts = new List<MemoryBuffer1D<int, Stride1D.Dense>>();
         using var release = new Releaser(rgbaParts);
         var frames = new List<ArrayView1D<byte, Stride1D.Dense>>(n);
-        foreach (var (_, items, view) in await images.DevicePartsAsync(accelerator))
+        // a clip held as packed RGBA8 (LTX's DeviceRgbaFrames, in ComfyUI's truncation) is the saved bytes already
+        if (images.PackedRgbaParts is { } packed && images.DeviceAccelerator == accelerator)
+            foreach (var (_, items, view) in packed)
+            {
+                ArrayView1D<byte, Stride1D.Dense> bytes = view.BaseView.Cast<byte>();
+                for (int i = 0; i < items; i++) frames.Add(bytes.SubView(i * pixels * 4, pixels * 4));
+            }
+        else foreach (var (_, items, view) in await images.DevicePartsAsync(accelerator))
         {
             var rgba = accelerator.Allocate1D<int>(pixels * items);
             rgbaParts.Add(rgba);
@@ -104,10 +111,15 @@ public sealed class SaveAnimatedWEBP
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var animation = await enc.EncodeAnimationToDeviceAsync(frames, w, h, durations, AnimationOptions(quality, m),
                     new WebPAnimEncoderOptions { Exif = exif });
-                if (MlDiagnostics.WebpProfile)
+                if (MlDiagnostics.WebpProfile || MlDiagnostics.WebpAlpha is not null)
                 {
                     WebPLosslessEncoderGpu.LibwebpProfiling = false;
-                    Console.WriteLine($"[webpprofile] {n} frames {w}x{h} method {m}: {clock.ElapsedMilliseconds} ms encode");
+                    Console.WriteLine($"[webpprofile] {n} frames {w}x{h} method {m}, alpha {MlDiagnostics.WebpAlpha ?? "libwebp"}: {clock.ElapsedMilliseconds} ms encode");
+                    // the encoder's own counters (Geordi 2026-12-10: how many lossy and ALPH encodes a save runs), read whatever their access
+                    foreach (var f in typeof(WebPLossyEncoderGpu).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static))
+                        if (f.Name.StartsWith("Stat", StringComparison.Ordinal))
+                            try { Console.WriteLine($"[webpprofile] {f.Name} = {f.GetValue(f.IsStatic ? null : enc)}"); } catch (Exception) { }
                     foreach (var line in WebPLosslessEncoderGpu.LibwebpProfileLines()) Console.WriteLine($"[webpprofile] {line}");
                 }
                 return await consume(animation);
@@ -126,7 +138,17 @@ public sealed class SaveAnimatedWEBP
     /// the exact filter trial at effort 75, decodes the same but its ALPH bytes differ). <see cref="WarmUpLossyAsync"/> prepares exactly these.
     /// </summary>
     static WebPLossyEncodeOptions AnimationOptions(int quality, int method) =>
-        new() { Quality = quality, Method = method, Alpha = new WebPAlphaEncodeOptions { Method = method, Filter = WebPAlphaFilter.Fast } };
+        new()
+        {
+            Quality = quality, Method = method,
+            // ?webpalpha=m0 / exact: Geordi's cost split (2026-12-10); m0's and exact's files are not ComfyUI's
+            Alpha = MlDiagnostics.WebpAlpha switch
+            {
+                "m0" => new WebPAlphaEncodeOptions { Method = 0, Filter = WebPAlphaFilter.Fast },
+                "exact" => new WebPAlphaEncodeOptions(),
+                _ => new WebPAlphaEncodeOptions { Method = method, Filter = WebPAlphaFilter.Fast },
+            },
+        };
 
     /// <summary>
     /// Prepares what a lossy animation at <paramref name="method"/> uses, the libwebp alpha path included (Codecs' WarmUpAsync with the options

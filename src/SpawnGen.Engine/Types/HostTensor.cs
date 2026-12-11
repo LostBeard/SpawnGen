@@ -20,6 +20,11 @@ public class HostTensor : IDisposable
     // a tensor too big for one device buffer: consecutive buffers of whole items (axis 0), in order (then _device is null)
     MemoryBuffer1D<float, Stride1D.Dense>[]? _parts;
     int[]? _partItems;
+    // an IMAGE held as packed RGBA8 frames (one int per pixel; SpawnDev.ILGPU.ML's DeviceRgbaParts): a quarter of the float frames' memory, so a
+    // big clip's decode plans far fewer tiles (2026-12-10, TJ's LTX 1344x960 x 257: 3,080 tiles with float frames). The savers read it as it
+    // is; a node that needs float values gets them unpacked once (byte / 255) on first use, and both forms are kept from then on
+    MemoryBuffer1D<int, Stride1D.Dense>[]? _rgba;
+    int[]? _rgbaItems;
     Task? _toHost;
     bool _disposed;
 
@@ -61,6 +66,62 @@ public class HostTensor : IDisposable
         else { _parts = [.. parts]; _partItems = [.. itemsPerPart]; }
     }
 
+    /// <summary>
+    /// A 3-channel IMAGE whose pixels are packed RGBA8 in consecutive device buffers of whole items (owned from now on); see
+    /// <see cref="PackedRgbaParts"/>.
+    /// </summary>
+    protected HostTensor(int[] shape, IReadOnlyList<MemoryBuffer1D<int, Stride1D.Dense>> rgbaParts, IReadOnlyList<int> itemsPerPart)
+    {
+        Shape = shape;
+        Length = CheckedLength(shape);
+        if (shape.Length != 4 || shape[3] != 3) throw new ArgumentException("Packed RGBA frames make a 3-channel IMAGE [n, h, w, 3].", nameof(shape));
+        if (rgbaParts.Count == 0 || rgbaParts.Count != itemsPerPart.Count) throw new ArgumentException("Give one item count per part, and at least one part.", nameof(itemsPerPart));
+        if (itemsPerPart.Sum() != shape[0]) throw new ArgumentException($"The parts hold {itemsPerPart.Sum()} items; shape [{string.Join(",", shape)}] has {shape[0]}.", nameof(itemsPerPart));
+        long pixels = (long)shape[1] * shape[2];
+        for (int i = 0; i < rgbaParts.Count; i++)
+            if (rgbaParts[i].Length < pixels * itemsPerPart[i])
+                throw new ArgumentException($"Part {i} holds {rgbaParts[i].Length} pixels; its {itemsPerPart[i]} item(s) need {pixels * itemsPerPart[i]}.", nameof(rgbaParts));
+        _rgba = [.. rgbaParts]; _rgbaItems = [.. itemsPerPart];
+    }
+
+    /// <summary>
+    /// The pixels as packed RGBA8 device views of whole items (first item, item count, one int per pixel, little-endian R, G, B, A), when the
+    /// tensor was made from packed frames; else null. They are exactly ComfyUI's saved bytes, so a saver encodes them without a conversion.
+    /// </summary>
+    public IReadOnlyList<(int FirstItem, int Items, ArrayView1D<int, Stride1D.Dense> View)>? PackedRgbaParts
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_rgba is not { } parts) return null;
+            long pixels = (long)Shape[1] * Shape[2];
+            var list = new List<(int, int, ArrayView1D<int, Stride1D.Dense>)>();
+            int first = 0;
+            for (int i = 0; i < parts.Length; i++) { list.Add((first, _rgbaItems![i], parts[i].View.SubView(0, pixels * _rgbaItems[i]))); first += _rgbaItems[i]; }
+            return list;
+        }
+    }
+
+    /// <summary>Packed frames to float values on their own device (once): the float parts match the packed parts, item for item.</summary>
+    void UnpackRgba()
+    {
+        if (_rgba is not { } packed || _device is not null || _parts is not null) return;
+        long pixels = (long)Shape[1] * Shape[2];
+        var floats = new MemoryBuffer1D<float, Stride1D.Dense>[packed.Length];
+        try
+        {
+            for (int i = 0; i < packed.Length; i++)
+            {
+                var accelerator = packed[i].Accelerator;
+                floats[i] = accelerator.Allocate1D<float>(pixels * 3 * _rgbaItems![i]);
+                RgbaKernels.ToRgb(accelerator, packed[i].View.SubView(0, pixels * _rgbaItems[i]), floats[i].View);
+            }
+        }
+        catch { foreach (var f in floats) f?.Dispose(); throw; }
+        if (floats.Length == 1) _device = floats[0];
+        else { _parts = floats; _partItems = [.. _rgbaItems!]; }
+    }
+
     /// <summary>The values of one item (one picture of a batch, one frame of a clip).</summary>
     public long ItemLength => Shape[0] == 0 ? 0 : Length / Shape[0];
 
@@ -74,6 +135,7 @@ public class HostTensor : IDisposable
     public async Task<IReadOnlyList<(int FirstItem, int Items, ArrayView1D<float, Stride1D.Dense> View)>> DevicePartsAsync(Accelerator accelerator)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_rgba is { } packed && packed[0].Accelerator == accelerator) UnpackRgba();
         if (_parts is { } parts && parts[0].Accelerator == accelerator)
         {
             var list = new List<(int, int, ArrayView1D<float, Stride1D.Dense>)>();
@@ -143,10 +205,10 @@ public class HostTensor : IDisposable
     public bool OnHost => _data is not null;
 
     /// <summary>Whether the values are on an accelerator.</summary>
-    public bool OnDevice => _device is not null || _parts is not null;
+    public bool OnDevice => _device is not null || _parts is not null || _rgba is not null;
 
     /// <summary>The accelerator holding the values, or null.</summary>
-    public Accelerator? DeviceAccelerator => _device?.Accelerator ?? _parts?[0].Accelerator;
+    public Accelerator? DeviceAccelerator => _device?.Accelerator ?? _parts?[0].Accelerator ?? _rgba?[0].Accelerator;
 
     /// <summary>
     /// The values on the device (exactly <see cref="Length"/> long); throws when the tensor is not on a device (see <see cref="ToDeviceAsync"/>), or when
@@ -155,6 +217,7 @@ public class HostTensor : IDisposable
     public ArrayView1D<float, Stride1D.Dense> View =>
         _device is { } d ? d.View.SubView(0, Length)
         : _parts is { } parts ? throw SplitError(parts.Length)
+        : _rgba is not null ? throw new InvalidOperationException($"{this} is held as packed RGBA frames: await ToDeviceAsync(accelerator) or DevicePartsAsync(accelerator) for its float values.")
         : throw new InvalidOperationException($"{this} is not on a device: await ToDeviceAsync(accelerator) first.");
 
     InvalidOperationException SplitError(int count) => new(
@@ -171,6 +234,7 @@ public class HostTensor : IDisposable
 
     async Task CopyDownAsync()
     {
+        UnpackRgba();
         if (_parts is { } parts)
         {
             var data = new float[Length];
@@ -196,6 +260,7 @@ public class HostTensor : IDisposable
     public async Task<ArrayView1D<float, Stride1D.Dense>> ToDeviceAsync(Accelerator accelerator)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_rgba is { } packed && packed[0].Accelerator == accelerator) UnpackRgba();
         if (_device is { } d && d.Accelerator == accelerator) return View;
         if (_parts is { } parts && parts[0].Accelerator == accelerator) throw SplitError(parts.Length);
         if (_data is null) await ToHostAsync().ConfigureAwait(false);
@@ -214,8 +279,10 @@ public class HostTensor : IDisposable
     /// <summary>Frees the device buffer. The host values, when there are any, stay readable; a device-only tensor is gone.</summary>
     public void Dispose()
     {
-        if (_device is null && _parts is null) return;
+        if (_device is null && _parts is null && _rgba is null) return;
         DisposeDevice();
+        if (_rgba is { } packed) foreach (var p in packed) p.Dispose();
+        _rgba = null; _rgbaItems = null;
         if (_data is null) _disposed = true;
         GC.SuppressFinalize(this);
     }
@@ -260,6 +327,21 @@ public sealed class ImageBatch : HostTensor
         var items = parts.Select(p => (int)(p.Length / item)).ToList();
         return new(items.Sum(), height, width, channels, parts, items);
     }
+
+    /// <summary>
+    /// A 3-channel clip whose frames are packed RGBA8 (one int per pixel, little-endian R, G, B, A; alpha 255) in consecutive device buffers of
+    /// whole frames (owned from now on), as SpawnDev.ILGPU.ML's DeviceRgbaParts returns them: the savers read the bytes as they are, other nodes
+    /// get float values (byte / 255) unpacked on first use. Each buffer's frame count is its length / (height x width).
+    /// </summary>
+    public static ImageBatch FromDeviceRgbaParts(int height, int width, IReadOnlyList<MemoryBuffer1D<int, Stride1D.Dense>> parts)
+    {
+        long pixels = (long)height * width;
+        var items = parts.Select(p => (int)(p.Length / pixels)).ToList();
+        return new(items.Sum(), height, width, parts, items);
+    }
+
+    ImageBatch(int batch, int height, int width, IReadOnlyList<MemoryBuffer1D<int, Stride1D.Dense>> rgbaParts, IReadOnlyList<int> items)
+        : base([batch, height, width, 3], rgbaParts, items) { }
 
     public int Batch => Shape[0];
     public int Height => Shape[1];

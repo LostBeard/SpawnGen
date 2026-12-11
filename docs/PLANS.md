@@ -34,6 +34,16 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    while LTX's DiT queued ~2800 attention chunks per step without a wait; ML 5.8.64-local.1's LtxDiT.ForwardAsync waits for the GPU
    between block groups: worst block in TJ's run 149 s -> 3.4 s. LTX's decode at that size is still slow (17+ min, page responsive;
    Tuvok). drive-example-variants: CPU_PROFILE=<variant> saves a V8 profile.
+   **The slow decode, found (2026-12-10):** not the GPU (GemmVec 24.9 ms mean at 257 frames vs 28.7 at 65) but the tile plan. With
+   upscale on, 1024x768 comes out 1344x960 (first pass 2/3 size, then 2x), so the float frames on the device are 3,794 MiB; in Chrome
+   the planner's budget is the 6 GiB fallback (WebGPU reports no free memory), and it tiles from checkpoint 1: 3,080 tiles with
+   10-frame halos, ~140x recompute (ML 5.8.64-local.3's [LtxVae] line shows the inputs). ML 5.8.64-local.2 also put GPU waits in the
+   decode: no long tasks during it now. Plan with Tuvok: (a) LtxRequest.DeviceRgbaFrames (RGBA8 frame parts on the device, the sink
+   1,264 MiB: 108 tiles, ~5.6x faster), SpawnGen's video savers take the parts directly and IMAGE converts a part to float lazily;
+   then (b) ML holds checkpoint activations in frame parts, so this size tiles from checkpoint 2 and recomputes only the last stage.
+   Not done: passing Settings' "GPU memory" as DeviceMemoryBudgetBytes. That setting is what kept MODELS may hold, not the card, and
+   a budget under ~7.9 GB plans worse than the fallback (18,480 tiles at 7.4 GB); revisit after (a)+(b). Also asked TJ whether
+   width/height should mean the final size with upscale on.
    **Hive liveness (TJ 2026-12-10):** a blocked page thread also takes a browser peer offline. Its Swarm sessions beat every 1 s and close
    after 6 missed beats, and the hive's coordinator lease is 6 s, so a block over ~6 s drops the device doing the work. Rule: no
    main-thread block may come near 6 s (the drive's LONGTASK_FAIL_MS default of 5000 holds that line). Test to add: a two-device hive

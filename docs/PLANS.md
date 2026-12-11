@@ -46,6 +46,8 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    task. Left: decode per frame still ~7x the 65-frame rate (Tuvok's (b)), and Save Animated WEBP takes 639 s (2.5 s/frame; Geordi).
    (b) DONE 2026-12-10 (2a1379b, ML 5.8.64-local.6, two-level tiling): TJ's 257 decodes from checkpoint 2 (6 x 2 x 4 tiles) in 2 min
    58 s (was 13.5), the whole run 1,435 s (LTX 915 s, save 516 s); 9 long tasks, worst 3.1 s.
+   LIVE 2026-12-11 (main 258ea37, ML 5.8.64 on ILGPU 5.4.69, ahead of the renderer move): live check 17/17 examples, and TJ's 257 on the
+   live site in 1,490 s with one 1.9 s long task. The decode timestamp collector stays on razor-renderer until ILGPU 5.4.70 ships.
    WebP: the libwebp alpha coder is ~75% of a save (ALPH on every blended sub-frame). Codecs 1.1.12-local.2 (parallel palette + box):
    65 frames 188 -> 154 s, same bytes; trace backwards (libwebp's serial cost-model DP) is what is left, a planned Codecs project
    (candidates side by side). Codecs 1.1.12 deployed on main 2026-12-11 (055156d; live check 17/17 examples).

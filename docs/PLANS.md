@@ -44,6 +44,8 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    (a) DONE 2026-12-10 (82b64c4, ML 5.8.64-local.5): packed RGBA8 frames when only savers read them (Truncate01 = ComfyUI's bytes; the
    65-frame file is identical float vs packed). TJ's 257 now finishes in Chrome: 2,172 s, decode 13.5 min at 108 tiles, one 2.6 s long
    task. Left: decode per frame still ~7x the 65-frame rate (Tuvok's (b)), and Save Animated WEBP takes 639 s (2.5 s/frame; Geordi).
+   (b) DONE 2026-12-10 (2a1379b, ML 5.8.64-local.6, two-level tiling): TJ's 257 decodes from checkpoint 2 (6 x 2 x 4 tiles) in 2 min
+   58 s (was 13.5), the whole run 1,435 s (LTX 915 s, save 516 s); 9 long tasks, worst 3.1 s.
    WebP: the libwebp alpha coder is ~75% of a save (ALPH on every blended sub-frame). Codecs 1.1.12-local.2 (parallel palette + box):
    65 frames 188 -> 154 s, same bytes; trace backwards (libwebp's serial cost-model DP) is what is left, a planned Codecs project
    (candidates side by side). Take the 1.1.12 release when Geordi ships it.

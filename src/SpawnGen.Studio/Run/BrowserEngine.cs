@@ -158,6 +158,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         catch (Exception) { }
         // ?unetprofile=1: the first UNet call of an ONNX checkpoint prints its GPU time by kernel ([unetprofile] lines)
         try { SpawnGen.Nodes.ML.MlDiagnostics.ProfileNextUNetCall = _js.Get<string>("location.search")?.Contains("unetprofile=1") == true; } catch (Exception) { }
+        try { SpawnGen.Nodes.ML.MlDiagnostics.UNetWall = _js.Get<string>("location.search")?.Contains("unetwall=1") == true; } catch (Exception) { }
         try
         {
             var ts = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"unetts=(\d+)");

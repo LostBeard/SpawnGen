@@ -17,6 +17,15 @@ public static class MlDiagnostics
     /// </summary>
     public static int UNetTimestampsAtCall { get; set; }
 
+    /// <summary>
+    /// ?unetwall=1: each UNet call prints its host times ([unetwall] lines): how long RunAsync takes to return (the host queuing the call's
+    /// dispatches) and how long reading the output then waits (the GPU finishing), so host and GPU time can be told apart (Tuvok 2026-12-11:
+    /// a GPU saving of 31 ms per call did not show in the wall clock).
+    /// </summary>
+    public static bool UNetWall { get; set; }
+
+    internal static int UNetWallCalls;
+
     /// <summary>The kernels whose every dispatch ?unetts lists (a kernel name containing any of these).</summary>
     public static string[] UNetTimestampKernels { get; set; } = ["Conv2DImplicitGemmLarge3x3", "CrossD40Rb"];
 

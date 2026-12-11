@@ -110,7 +110,10 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
                     if (_capture is not null) { _capture.Dispose(); _capture = null; _captureOff = true; }
                     outputs = await unet.RunAsync(inputs);
                 }
+                long runMs = clock.ElapsedMilliseconds;
                 var noise = await GpuHelpers.ReadAsync(acc, outputs[unet.OutputNames[0]], input.Length);
+                if (MlDiagnostics.UNetWall)
+                    Console.WriteLine($"[unetwall] call {++MlDiagnostics.UNetWallCalls} {shapes}: run {runMs} ms, read {clock.ElapsedMilliseconds - runMs} ms, total {clock.ElapsedMilliseconds} ms");
                 if (unetTimes is not null) await unetTimes.StopAsync(MlDiagnostics.UNetTimestampKernels);
                 if (MlDiagnostics.ProfileNextUNetCall)
                 {

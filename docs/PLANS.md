@@ -66,10 +66,10 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    **SD 1.5 in the browser (2026-12-11/12, with Tuvok and Data; measured on the 2060, AOT):** first UNet call 7.3 s -> ~1.2 s (ML loads
    the heavy kernels specialized at 256; ILGPU prebuilds stored pipelines and records embedded hits, 5.4.73), Winograd 3x3 + all-heads
    + split-K: KSampler 768 b1 20 steps 41 s -> 28.1 s (ML 5.8.65). Open: the VAE decode's pool keeps ~6 GB after the decode (it runs
-   once a prompt, so planned reuse never engages) and fills the 12 GB card; the next prompt is slower. TO DO when ML ships
-   InferenceSession.ReleaseIdleMemory(): call it on the VAE session right after VAEDecode copies its output (one line in the checkpoint's
-   DecodeOnDeviceAsync), with a test that the next prompt still decodes; measure the card's memory across two prompts again (drive +
-   Windows GPU adapter counters). ML 5.8.65 deploys when it is on nuget.org.
+   once a prompt, so planned reuse never engages) and fills the 12 GB card; the next prompt is slower. DONE and DEPLOYED 2026-12-12
+   (53be8e3): Vae.Executor.ReleaseWorkingMemory() after each decode (ML 5.8.64 already had it): 7,840 MB released per decode, memory
+   after the second KSampler 5.0 GB (was 11.7), second decode 4.4 s (was 6.0), pictures bit-identical. ML 5.8.65 deploys when it is on
+   nuget.org.
    **Hive liveness (TJ 2026-12-10):** a blocked page thread also takes a browser peer offline. Its Swarm sessions beat every 1 s and close
    after 6 missed beats, and the hive's coordinator lease is 6 s, so a block over ~6 s drops the device doing the work. Rule: no
    main-thread block may come near 6 s (the drive's LONGTASK_FAIL_MS default of 5000 holds that line). Test to add: a two-device hive

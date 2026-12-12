@@ -24,6 +24,9 @@ public static class MlDiagnostics
     /// </summary>
     public static bool UNetWall { get; set; }
 
+    /// <summary>The ONNX VAE's working memory is released after each decode (default); ?vaerelease=0 keeps it (comparisons).</summary>
+    public static bool ReleaseVaePool { get; set; } = true;
+
     internal static int UNetWallCalls;
 
     /// <summary>The kernels whose every dispatch ?unetts lists (a kernel name containing any of these).</summary>

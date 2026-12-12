@@ -186,11 +186,27 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
         using (buf)
         {
             var outputs = await Vae.RunAsync(new Dictionary<string, Tensor> { [Vae.InputNames[0]] = tensor });
-            return await GpuHelpers.ReadAsync(acc, outputs[Vae.OutputNames[0]], 3 * h * 8 * w * 8);
+            var picture = await GpuHelpers.ReadAsync(acc, outputs[Vae.OutputNames[0]], 3 * h * 8 * w * 8);
+            ReleaseVaeWorkingMemory(h, w);
+            return picture;
         }
     }
 
     public bool DecodesOnDevice => true;
+
+    /// <summary>
+    /// The VAE runs once a prompt, so its pool's planned reuse never engages and its size buckets keep every activation of the decode: at
+    /// 768x768 about 6 GB stays allocated after the decode (measured 2026-12-12 on the RTX 2060: the card at 11.8 of 12 GB from the first
+    /// decode on, and every later prompt slower). After the picture is copied out, the decoder's free buffers go back to the device
+    /// (SpawnDev.ILGPU.ML's GraphExecutor.ReleaseWorkingMemory: pending work is flushed first, weights and live tensors stay); the next
+    /// decode allocates again, which costs far less than holding them. The UNet keeps its pool (it runs every step).
+    /// </summary>
+    void ReleaseVaeWorkingMemory(int h, int w)
+    {
+        if (!MlDiagnostics.ReleaseVaePool) return;
+        long freed = Vae.Executor.ReleaseWorkingMemory();
+        if (MlDiagnostics.StageLog) Console.WriteLine($"[vae] {w * 8}x{h * 8} decode: released {freed / 1048576} MB of working memory");
+    }
 
     /// <summary>The ONNX VAE on the device: the latent view goes in as it is, the picture is copied (x 1, exact) out of the session's pooled output.</summary>
     public async Task DecodeOnDeviceAsync(ILGPU.Runtime.ArrayView1D<float, ILGPU.Stride1D.Dense> latent, int h, int w, ILGPU.Runtime.ArrayView1D<float, ILGPU.Stride1D.Dense> image,
@@ -199,6 +215,7 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
         var outputs = await Vae.RunAsync(new Dictionary<string, Tensor> { [Vae.InputNames[0]] = new Tensor(latent, [1, Checkpoint.LatentChannels, h, w]) });
         int count = 3 * h * 8 * w * 8;
         GpuHelpers.CopyOut(_runtime.Accelerator, outputs[Vae.OutputNames[0]], image.SubView(0, count), count);
+        ReleaseVaeWorkingMemory(h, w);
     }
 
     public async Task<float[]> EncodeImageAsync(float[] image, int H, int W, CancellationToken cancellationToken)

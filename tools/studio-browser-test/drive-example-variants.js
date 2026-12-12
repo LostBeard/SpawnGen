@@ -90,7 +90,8 @@ const variants = all.filter(v => {
         // SpawnDev.ILGPU's bind-group cache: the last miss's key and the miss count (Data 2026-12-11: arena offsets vs buffer ids)
         const plan = self.ilgpuWebGPUPlan;
         if (plan) log.call(console, '[bgcache] ' + a[0].slice(11, 20).trim() + ': misses ' + plan.bgMisses + ', last key ' + JSON.stringify(plan.bgLastKey));
-        if (plan) log.call(console, '[deferred] ' + a[0].slice(11, 20).trim() + ': pipelines ' + plan.deferredPipelines + ', batches ' + plan.deferredBatches);
+        if (plan) log.call(console, '[deferred] ' + a[0].slice(11, 20).trim() + ': pipelines ' + plan.deferredPipelines + ', batches ' + plan.deferredBatches
+          + (plan.deferredPipelines && plan.deferredLabels ? ', labels ' + JSON.stringify(plan.deferredLabels) : ''));
         // Data's bind-group trace (SpawnDev.ILGPU 5.4.73): on after call 2; the miss keys of call 3, then of call 4, each printed and cleared
         const callNo = +(a[0].match(/^\[unetwall\] call (\d+)/) || [])[1];
         if (plan && callNo === 2) { plan.bgTrace = true; if (plan.bgMissKeys) plan.bgMissKeys.length = 0; }

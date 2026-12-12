@@ -15,7 +15,7 @@ SpawnGen.Runtime         run queue + run events (ComfyUI's event shapes), shared
 SpawnGen.Nodes.Core      primitives, image nodes (Load/Save/Preview, PNG codec); result and input stores (disk or memory)
 SpawnGen.Nodes.ML        nodes backed by SpawnDev.ILGPU.ML (checkpoint loader, CLIP encode, KSampler, VAE encode/decode)
 SpawnGen.Editor          UI-independent editor core: document, undo/redo, layout, hit testing, interaction, ComfyUI workflow I/O, compiler
-SpawnGen.Studio          Blazor WASM UI: C#-drawn canvas (SpawnJS), toolbar, search, widgets, run visuals, engine selector
+SpawnGen.Studio          WASM UI (Razor components rendered by SpawnJS.RazorRenderer): C#-drawn canvas, toolbar, search, widgets, run visuals, engine selector
 SpawnGen.Server          ASP.NET Core host: ComfyUI-shaped HTTP + WebSocket API, native CUDA/OpenCL engine, also serves the Studio
 SpawnGen.Desktop         Photino window opening the Studio from an in-process Server (same UI, native engine)
 SpawnGen.Hive            the hive (SpawnDev.Hive / Swarm): slices over WebRTC sessions (SlicePeer / SliceClient / SliceWire), the skill host,
@@ -30,6 +30,16 @@ SpawnGen.Scripting       (planned) Roslyn C# scripting / user node assemblies
 | Browser (any, static files) | `BrowserEngine`: `PromptQueue` inside the WASM app | WebGPU through SpawnDev.ILGPU; models stream into OPFS |
 | Desktop app (Photino) | `ServerClient` to the in-process server | CUDA / OpenCL natively |
 | A server (headless, API) | `ServerClient` over HTTP + WebSocket | CUDA / OpenCL natively; also usable by ComfyUI-API tools |
+
+**The Studio in the browser** (since 2026-12-11) is Razor components rendered by SpawnDev.SpawnJS.RazorRenderer, not Blazor's renderer:
+`Program.cs` builds a `SpawnJSAppBuilder`, mounts `App` into `#app` and adds the renderer and SpawnJS.WebWorkers; `index.html` loads
+WebWorkers' bundle (`main.classic.js`) instead of `blazor.webassembly.js`, and `boot-hook.js` is its resource loader (the `.gz`-only files
+a host lists in `gzboot.json`, the integrity check and one cache-reloading retry). The engine still runs on the page's thread; moving it
+into a worker is planned (PLANS.md). Each build carries its commit and UTC build time (a generated `BuildInfo` part); Settings > Build shows
+them with the library versions and a Copy button for issue reports, and the page sets `window.spawngenBuild`. WebGPU shaders persist in
+SpawnDev.ILGPU's store (OPFS, keyed by the ILGPU build and the app's name, so a deploy keeps them), and libraries ship their heaviest kernels
+precompiled. The hosted copies are GitHub Pages (AOT build, files over 95 MB as `.gz` only) and the Hugging Face Space (the same build,
+every runtime file as `.gz`): a deploy updates both.
 
 Results and uploaded pictures go through `IResultStore` / `IInputStore` (files on desktop and server, memory in the browser), and ML nodes
 get their GPU from an async `IMlRuntimeProvider`, so a node is written once and runs in all three.

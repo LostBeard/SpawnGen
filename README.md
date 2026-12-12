@@ -24,13 +24,16 @@ How close to ComfyUI it is, feature by feature, is in [docs/PARITY.md](docs/PARI
 
 - **Image generation**: SD-Turbo, Stable Diffusion 1.5 (any Optimum-style ONNX export, listed in `checkpoints.json`), FLUX.2 Klein 4B and FLUX 3 Klein 5.6B (text to image and editing from reference pictures). 11 samplers, 6 schedulers,
   KSampler (Advanced), SamplerCustom and the sigma nodes, conditioning nodes (area, mask, combine ...), inpainting, latent upscale, prompt emphasis `(word:1.3)`, latent preview while sampling.
+- **Video**: LTX-Video 2B (text to video and picture to video, the 0.9.8 two-pass upscale; long clips decode in tiles, e.g.
+  1024x768 x 257 frames in the browser), LTX-2 (video with audio, ComfyUI's LTXV nodes), Wan 2.2; Create / Save / Load Video and
+  animated WebP saves that match ComfyUI's files.
 - **Vision**: upscale, background removal, depth (Depth Anything V2), style transfer, pose (MoveNet), object detection (YOLOv8n), image classification (MobileNetV2), CLIP label matching.
-- **3D**: Image to 3D with TRELLIS.2 (a picture becomes a textured .glb; desktop engines, about 10 GB of weights the first time), Save / Preview 3D Model, and a built-in 3D viewer.
+- **3D**: Image to 3D with TRELLIS.2 (a picture becomes a textured .glb, in the browser too; about 10 GB of weights the first time), Save / Preview 3D Model, and a built-in 3D viewer.
 - **Audio and text**: Kokoro text to speech, Parakeet speech to text, local LLM text generation (small GGUF chat models) whose output can feed a prompt.
 - **Over 100 nodes in all, most of them plain host code**: image ops, masks, latents, strings, math, primitives, Reroute / Note / groups, Preview Any.
 - **Editor**: node library sidebar, search, undo/redo, copy/paste, groups, colours, workflow tabs with autosave, minimap, settings (link style, snap to grid), history panel with sound and picture players,
   mask editor for Load Image, ComfyUI workflow import/export (PNGs carry their workflow, drop one on the canvas to open it).
-- **Examples menu** with 14 ready workflows to start from.
+- **Examples menu** with 17 ready workflows to start from (image, video, 3D, speech, LLM prompt, vision).
 - **Custom nodes in C#**: [docs/CUSTOM_NODES.md](docs/CUSTOM_NODES.md), example pack in `samples/SpawnGen.SampleNodes`.
 - **Hive: your devices share the work.** Browsers, the desktop app and the server join one hive (pair with a 6-digit code, or scan a QR
   code); a prompt's sampler runs on the device that finishes it first, the rest stays local. Devices meet through hub.spawndev.com (STUN, and a
@@ -46,7 +49,8 @@ dotnet run --project src/SpawnGen.Server -c Release --urls http://localhost:8188
 Open http://localhost:8188 for the Studio; the same address is the API. Models, inputs and results live under
 `%LOCALAPPDATA%\SpawnGen` (`models`, `input`, `output`, `temp`, `custom_nodes`, and `user`: saved workflows and settings); change them with `SpawnGen__ModelsPath`, `SpawnGen__OutputPath`, `SpawnGen__InputPath`, `SpawnGen__TempPath`,
 `SpawnGen__CustomNodesPath`, `SpawnGen__UserPath` (environment variables or `--SpawnGen:ModelsPath=...`). Models that are not on disk download from Hugging Face on first use into `models\hub`.
-The Studio alone (the browser engine, no server) is `dotnet run --project src/SpawnGen.Studio -c Release`.
+The Studio alone (the browser engine, no server) is static files: `dotnet publish src/SpawnGen.Studio -c Release -o out/studio`, then
+serve `out/studio/wwwroot` with any static server (`node tools/serve-static.js out/studio/wwwroot 5280`).
 
 To add another Stable Diffusion checkpoint, put a `checkpoints.json` in the models folder:
 

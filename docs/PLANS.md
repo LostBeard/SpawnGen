@@ -70,8 +70,8 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    (53be8e3): Vae.Executor.ReleaseWorkingMemory() after each decode (ML 5.8.64 already had it): 7,840 MB released per decode, memory
    after the second KSampler 5.0 GB (was 11.7), second decode 4.4 s (was 6.0), pictures bit-identical. ML 5.8.65 deploys when it is on
    nuget.org. ML 5.8.65 DEPLOYED 2026-12-12 (383c627): live SD 1.5 768 20 steps 28.05 s, first UNet call 1.17 s; 17/17 live.
-   Next: SpawnDev.ILGPU 5.4.74 (deferred pipeline builds on by default: true first visit call 1 7.6 -> 3.6 s) with Codecs 1.1.15
-   (precompiled WebP kernels: cold WebP warm-up 43.7 -> 27 s on the 2060) when Geordi releases it. Open: the 768^2 VAE peak is ~11.7 GB
+   SpawnDev.ILGPU 5.4.74 DEPLOYED 2026-12-12 (1d93fcf; deferred pipeline builds on by default: true first visit call 1 7.6 -> 3.6 s).
+   Next: Codecs 1.1.15 (precompiled WebP kernels: cold WebP warm-up 43.7 -> 27 s on the 2060) when Geordi releases it. Open: the 768^2 VAE peak is ~11.7 GB
    (transient, released after the decode); 8 GB cards need VAE tiling (Tuvok's list).
    **Hive liveness (TJ 2026-12-10):** a blocked page thread also takes a browser peer offline. Its Swarm sessions beat every 1 s and close
    after 6 missed beats, and the hive's coordinator lease is 6 s, so a block over ~6 s drops the device doing the work. Rule: no

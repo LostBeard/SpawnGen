@@ -10,8 +10,8 @@ browser, with no Python. SpawnGen also works out the SpawnDev libraries on a rea
 ## START HERE (state at 2026-12-12, Lore; TJ paused the session for the quota reset)
 
 **Live, both sites** (GitHub Pages https://lostbeard.github.io/SpawnGen/ and the Hugging Face Space https://lostbeard-spawngen.static.hf.space/,
-both reporting `544f4ae, built 2026-12-12 17:21 UTC` in Settings > Build): the Studio on SpawnJS.RazorRenderer 2.2.8 (no Blazor renderer;
-boots through SpawnJS.WebWorkers' main.classic.js), SpawnDev.ILGPU.ML 5.8.65, SpawnDev.ILGPU 5.4.74 (deferred pipeline builds on),
+both reporting `43abb8a, built 2026-12-12 19:03 UTC` in Settings > Build): the Studio on SpawnJS.RazorRenderer 2.2.8 (no Blazor renderer;
+boots through SpawnJS.WebWorkers' main.classic.js), SpawnDev.ILGPU.ML 5.8.66 (SD 1.5 768 20 steps ~26.6 s on the 2060), SpawnDev.ILGPU 5.4.74 (deferred pipeline builds on),
 SpawnDev.Codecs 1.1.15 (precompiled WebP and PNG kernels), the VAE working-memory release after each SD decode, and the build info in
 Settings. On the RTX 2060 in Chrome (AOT): SD 1.5 768 20 steps 28.1 s (was 34-41 s), first UNet call 1.2 s (was 6.6-7.6 s); TJ's
 LTX-Video 1024x768 x 257 upscale bf16 finishes in ~24 min with the page responsive.
@@ -23,10 +23,8 @@ the Space had been 2 days behind; I had been checking Pages only). Poll the run'
   call 1, ilgpuWebGPUPlan.deferredPipelines/deferredLabels on the third warm visit (0 = Data's warm case closed), the ?unetprofile=1 table,
   KSampler, the picture. MEASURED 12-12 (clean AOT): warm call 1 1.18-1.35 s (live 1.30), deferred pipelines 0 (Data's warm case closed),
   GPU/call 637 ms (live 682), KSampler 26.5-26.7 s (live 28.1), CLIP 0.39-0.42 s (live 0.64), picture within 1 level (428 px).
-  Deploy ML 5.8.66 + ILGPU 5.4.75 to both sites when they are on nuget.org. Tuvok releases 5.8.66 (on ILGPU 5.4.74) the night of 12-12;
-  an unattended chain (scratch deploy-ml566.sh) waits for it, runs the tests, the local UI drives and all examples, deploys both sites
-  only if all pass, and live-checks both. If the session was reset, check the live build in Settings > Build: 5.8.66 shows there in the
-  library list. ILGPU 5.4.75 follows Data's gate on 12-13.
+  ML 5.8.66 DEPLOYED to both sites 12-12 19:03 UTC (43abb8a, unattended chain: full suite, 10 UI drives, 17/17 local examples; live:
+  drive.js 16/16 on both, 17/17 Pages examples, 5/5 Space examples). Next: ILGPU 5.4.75 (Data's gate on 12-13), deploy to both sites.
 - Open: the SD 1.5 768 VAE decode peaks at ~11.7 GB (transient, released after the decode): 8 GB cards need VAE tiling (Tuvok's list).
   Engine in a worker (step 3 below) and the two-device hive drive (below) are not started. drive-menus "a link offers Add Reroute here"
   fails on main too (pre-existing); drive-choices needs a server with a demo catalog.

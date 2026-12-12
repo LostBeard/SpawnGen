@@ -391,3 +391,9 @@ body { background: var(--bg-2); color: var(--fg); font-family: system-ui, "Segoe
 /* the Hive panel's pairing QR code: black on white whatever the theme (scanners need the contrast), big enough for a phone camera */
 .hive-qr { width: 240px; max-width: 100%; margin: 6px 0; padding: 0; line-height: 0; }
 .hive-qr svg { width: 100%; height: auto; display: block; }
+/* Settings: which build this is (for issue reports) */
+.settings .build-info { border-top: 1px solid var(--line-2); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--fg-dim, #999); }
+.settings .build-info .build-line { display: flex; gap: 6px; align-items: baseline; }
+.settings .build-info code { user-select: all; color: var(--fg-strong); }
+.settings .build-info .build-libs { user-select: all; line-height: 1.35; }
+.settings .build-info button { align-self: flex-start; }

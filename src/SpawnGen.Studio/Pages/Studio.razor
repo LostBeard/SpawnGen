@@ -662,6 +662,12 @@
                 <label title="Host RAM the LTX-2 block reader may run ahead of the GPU. Helps on a slow drive; same output. 0 = one block ahead.">LTX-2 read-ahead (GB of RAM)
                     <input type="number" min="0" max="1024" step="1" value="@_settings.Ltx2ReadAheadGb" @onchange="e => { if (double.TryParse(e.Value as string, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var gb) && gb is >= 0 and <= 1024) _settings.Ltx2ReadAheadGb = gb; ApplySettings(); }" />
                 </label>
+                @* Which build this is, for issue reports (TJ 2026-12-12) *@
+                <div class="build-info" title="Include this when you report an issue">
+                    <div class="build-line"><span>Build</span><code>@BuildInfo.Summary</code></div>
+                    <div class="build-libs">@BuildInfo.Libraries</div>
+                    <button title="Copy the build, library versions and browser, for an issue report" @onclick="CopyBuildInfo">@(_buildCopied ? "Copied" : "Copy build info")</button>
+                </div>
             </div>
         }
 
@@ -1943,6 +1949,21 @@
     // the typed name is kept as it changes and saved on Enter or when the box loses focus: the box's change event is not relied on, as it
     // can come after the Enter that closes the box (SpawnJS.RazorRenderer removes the box at once; 2026-12-11, drive-tabs' rename failed)
     string? _tabRenameText;
+
+    bool _buildCopied;
+
+    /// <summary>The build, the libraries and the browser on the clipboard, for an issue report.</summary>
+    void CopyBuildInfo()
+    {
+        try
+        {
+            string? agent = null;
+            try { agent = JS.Get<string>("navigator.userAgent"); } catch (Exception) { }
+            JS.CallVoid("navigator.clipboard.writeText", BuildInfo.Report(agent));
+            _buildCopied = true;
+        }
+        catch (Exception ex) { Console.WriteLine("[build] copy failed: " + ex.Message); }
+    }
 
     void RenameKey(KeyboardEventArgs e, string id)
     {

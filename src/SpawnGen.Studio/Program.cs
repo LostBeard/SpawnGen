@@ -1,4 +1,4 @@
-﻿using SpawnDev;
+using SpawnDev;
 using SpawnDev.SpawnJS;
 using SpawnDev.SpawnJS.RazorRenderer;
 using SpawnDev.SpawnJS.WebWorkers;
@@ -25,4 +25,7 @@ builder.Services.AddSingleton<SpawnGen.Studio.Run.BrowserEngine>();
 builder.Services.AddSingleton(sp => new SpawnDev.Hive.Membership.HiveTabLeadership("spawngen-hive", sp.GetRequiredService<SpawnJSRuntime>()));
 builder.Services.AddSingleton<SpawnGen.Studio.Run.BrowserHive>();
 
+// which build this is, in the console and on window.spawngenBuild (issue reports, live checks: TJ 2026-12-12)
+Console.WriteLine($"[spawngen] build {SpawnGen.Studio.BuildInfo.Summary}; {SpawnGen.Studio.BuildInfo.Libraries}");
+try { JS.Set("spawngenBuild", SpawnGen.Studio.BuildInfo.Summary); } catch (Exception) { }
 await builder.Build().RunAsync();

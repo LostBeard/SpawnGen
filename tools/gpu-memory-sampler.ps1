@@ -1,6 +1,5 @@
 # Samples the GPU adapter's dedicated and shared memory (all processes) every 0.5 s, with UTC time to match the drives' logs: time, dedicatedMB, sharedMB.
 # Usage: powershell -File tools/gpu-memory-sampler.ps1 -Out mem.csv -Seconds 300   (run it beside a drive; read the whole timeline, not one point per node)
-# the drives' logs: time, dedicated MB, shared MB. Stops after $Seconds.
 param([string]$Out, [int]$Seconds = 600)
 "time,dedicatedMB,sharedMB" | Out-File -Encoding utf8 $Out
 $end = (Get-Date).AddSeconds($Seconds)

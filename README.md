@@ -4,8 +4,11 @@ A ComfyUI-class node-graph studio for generative ML, written in C#. ML runs on
 [SpawnDev.ILGPU.ML](https://www.nuget.org/packages/SpawnDev.ILGPU.ML): **WebGPU in the browser, CUDA/OpenCL on the desktop**, no Python.
 Extensibility is C# node packs instead of Python custom nodes.
 
-**Try it in your browser (WebGPU): https://lostbeard.github.io/SpawnGen/**
+**Try it in your browser (WebGPU): https://lostbeard.github.io/SpawnGen/** (the same build is mirrored on Hugging Face:
+https://lostbeard-spawngen.static.hf.space/)
 The page runs the whole engine locally in your browser; models download from Hugging Face on first use and are cached by the browser.
+Reporting an issue? **Settings > Build** shows which build you ran (commit, build time, library versions); its *Copy build info* button
+puts that and your browser on the clipboard, to paste into the report.
 
 One editor, three ways to run it, the same ComfyUI workflow files on all of them:
 
@@ -67,6 +70,10 @@ window) and the server (`SpawnGen.Server.exe`), self-contained, into `artifacts/
 
 The browser build is compiled to native WebAssembly (AOT) for the hosted version: `dotnet publish src/SpawnGen.Studio -c Release -p:StudioAot=true` (needs `dotnet workload install wasm-tools`,
 takes about an hour; the GitHub Pages workflow does it). An ordinary build interprets the C#, which is fine for development and far slower for big graphs.
+After a package version change, delete `obj/` and `bin/` before a local AOT publish: an incremental AOT build can keep a stale AOT image of the old
+assembly, and the page then dies at start-up (`aot-runtime.c ... mono_wasm_load_runtime () failed`). The hosted builds start from a clean checkout.
+Deploying: the "Deploy Studio to GitHub Pages" workflow (run by hand), then `tools/hf-space/publish.sh <pages run id>` puts the same build on the
+Hugging Face Space.
 
 ## Writing a node
 

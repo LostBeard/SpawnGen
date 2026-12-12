@@ -7,6 +7,35 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
+## START HERE (state at 2026-12-12, Lore; TJ paused the session for the quota reset)
+
+**Live, both sites** (GitHub Pages https://lostbeard.github.io/SpawnGen/ and the Hugging Face Space https://lostbeard-spawngen.static.hf.space/,
+both reporting `544f4ae, built 2026-12-12 17:21 UTC` in Settings > Build): the Studio on SpawnJS.RazorRenderer 2.2.8 (no Blazor renderer;
+boots through SpawnJS.WebWorkers' main.classic.js), SpawnDev.ILGPU.ML 5.8.65, SpawnDev.ILGPU 5.4.74 (deferred pipeline builds on),
+SpawnDev.Codecs 1.1.15 (precompiled WebP and PNG kernels), the VAE working-memory release after each SD decode, and the build info in
+Settings. On the RTX 2060 in Chrome (AOT): SD 1.5 768 20 steps 28.1 s (was 34-41 s), first UNet call 1.2 s (was 6.6-7.6 s); TJ's
+LTX-Video 1024x768 x 257 upscale bf16 finishes in ~24 min with the page responsive.
+**Every deploy goes to BOTH sites**: Pages workflow, then `tools/hf-space/publish.sh <pages run id>`, then live-check both (TJ 12-12:
+the Space had been 2 days behind; I had been checking Pages only). Poll the run's status; `gh run watch` returned early once.
+**In flight / next:**
+- Tuvok's ML 5.8.66-local.2 (packed-projection attention, GEGLU, the O(n^2) pass fix) with Data's ILGPU 5.4.75-local.1 (group-size-aware
+  pipeline prebuild): clean AOT A/B in the A/B worktree `_scratch/wt-ab` (`_scratch/pub-ab-aot8`, served on :5304) vs live at seed 7:
+  call 1, ilgpuWebGPUPlan.deferredPipelines/deferredLabels on the third warm visit (0 = Data's warm case closed), the ?unetprofile=1 table,
+  KSampler, the picture. local.1 measured: GPU/call 682 -> 650 ms, KSampler 28.10 -> 27.47 s, picture within 1 level, call 1 +0.46 s (the
+  O(n^2) pass, fixed in local.2). Deploy ML 5.8.66 / ILGPU 5.4.75 when they are on nuget.org.
+- Open: the SD 1.5 768 VAE decode peaks at ~11.7 GB (transient, released after the decode): 8 GB cards need VAE tiling (Tuvok's list).
+  Engine in a worker (step 3 below) and the two-device hive drive (below) are not started. drive-menus "a link offers Add Reroute here"
+  fails on main too (pre-existing); drive-choices needs a server with a demo catalog.
+**Local AOT checks: delete every obj/ and bin/ first** (a stale AOT image made a good ML build die at boot, 12-12). **GPU memory: read the
+whole timeline** (1 s after a node's end lands in the next node's peak; my "Winograd leak" of 12-12 was that).
+Diagnostic switches added 12-11/12 (Studio query string): ?unetwall=1 (UNet call run/read split), ?unetts=N, ?vaets=1 (per-dispatch GPU
+timestamps), ?ltxdecodets=1, ?shaderlog=1, ?shadercache=clear|none, ?shaderexportms=N, ?vaerelease=0, ?ltxrgba=0|1, ?ltxbudget=MB,
+?webpalpha=m0|exact; drive-example-variants: GPU_COUNT=1 (WebGPU call counts, bind-group and deferred-pipeline counters per UNet call),
+TRACE=<variant> with TRACE_UNTIL / TRACE_CATEGORIES (Chrome trace incl. the GPU process), AFTER_JS (a diagnostic after the last variant),
+CPU_PROFILE; tools/serve-static.js serves an app under a subfolder (404s logged). Some switches (?vaets, ?shaderlog, ?winograd, ?splitk,
+?deferpipelines, ?pooltrace, ?gemmattn) exist only in the A/B worktree for the library teams' tests. Windows GPU adapter memory sampler:
+C:/Users/TJ/AppData/Local/Temp/claude/s/931275901016/gpumem.ps1 (scratch; copy into tools/ if it is needed again).
+
 ## NOW (2026-12-10): the UI freezes during big runs; the engine moves into a worker (TJ)
 
 TJ: LTX-Video 2B at 1024x768, 257 frames, upscale, bf16 on the Space shows Chrome's "Page Unresponsive" again and again. The browser

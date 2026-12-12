@@ -21,8 +21,9 @@ the Space had been 2 days behind; I had been checking Pages only). Poll the run'
 - Tuvok's ML 5.8.66-local.2 (packed-projection attention, GEGLU, the O(n^2) pass fix) with Data's ILGPU 5.4.75-local.1 (group-size-aware
   pipeline prebuild): clean AOT A/B in the A/B worktree `_scratch/wt-ab` (`_scratch/pub-ab-aot8`, served on :5304) vs live at seed 7:
   call 1, ilgpuWebGPUPlan.deferredPipelines/deferredLabels on the third warm visit (0 = Data's warm case closed), the ?unetprofile=1 table,
-  KSampler, the picture. local.1 measured: GPU/call 682 -> 650 ms, KSampler 28.10 -> 27.47 s, picture within 1 level, call 1 +0.46 s (the
-  O(n^2) pass, fixed in local.2). Deploy ML 5.8.66 / ILGPU 5.4.75 when they are on nuget.org.
+  KSampler, the picture. MEASURED 12-12 (clean AOT): warm call 1 1.18-1.35 s (live 1.30), deferred pipelines 0 (Data's warm case closed),
+  GPU/call 637 ms (live 682), KSampler 26.5-26.7 s (live 28.1), CLIP 0.39-0.42 s (live 0.64), picture within 1 level (428 px).
+  Deploy ML 5.8.66 + ILGPU 5.4.75 to both sites when they are on nuget.org.
 - Open: the SD 1.5 768 VAE decode peaks at ~11.7 GB (transient, released after the decode): 8 GB cards need VAE tiling (Tuvok's list).
   Engine in a worker (step 3 below) and the two-device hive drive (below) are not started. drive-menus "a link offers Add Reroute here"
   fails on main too (pre-existing); drive-choices needs a server with a demo catalog.

@@ -1947,7 +1947,7 @@
     }
 
     // the typed name is kept as it changes and saved on Enter or when the box loses focus: the box's change event is not relied on, as it
-    // can come after the Enter that closes the box (SpawnJS.RazorRenderer removes the box at once; 2026-12-11, drive-tabs' rename failed)
+    // can come after the Enter that closes the box (2026-12-11, drive-tabs' rename failed on RazorRenderer 2.2.7, which lost that change; 2.2.8 delivers it as Blazor does, and this works on both)
     string? _tabRenameText;
 
     bool _buildCopied;

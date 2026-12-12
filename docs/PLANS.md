@@ -34,7 +34,7 @@ timestamps), ?ltxdecodets=1, ?shaderlog=1, ?shadercache=clear|none, ?shaderexpor
 TRACE=<variant> with TRACE_UNTIL / TRACE_CATEGORIES (Chrome trace incl. the GPU process), AFTER_JS (a diagnostic after the last variant),
 CPU_PROFILE; tools/serve-static.js serves an app under a subfolder (404s logged). Some switches (?vaets, ?shaderlog, ?winograd, ?splitk,
 ?deferpipelines, ?pooltrace, ?gemmattn) exist only in the A/B worktree for the library teams' tests. Windows GPU adapter memory sampler:
-C:/Users/TJ/AppData/Local/Temp/claude/s/931275901016/gpumem.ps1 (scratch; copy into tools/ if it is needed again).
+tools/gpu-memory-sampler.ps1.
 
 ## NOW (2026-12-10): the UI freezes during big runs; the engine moves into a worker (TJ)
 

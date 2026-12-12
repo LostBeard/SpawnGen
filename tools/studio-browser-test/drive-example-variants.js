@@ -90,6 +90,7 @@ const variants = all.filter(v => {
         // SpawnDev.ILGPU's bind-group cache: the last miss's key and the miss count (Data 2026-12-11: arena offsets vs buffer ids)
         const plan = self.ilgpuWebGPUPlan;
         if (plan) log.call(console, '[bgcache] ' + a[0].slice(11, 20).trim() + ': misses ' + plan.bgMisses + ', last key ' + JSON.stringify(plan.bgLastKey));
+        if (plan) log.call(console, '[deferred] ' + a[0].slice(11, 20).trim() + ': pipelines ' + plan.deferredPipelines + ', batches ' + plan.deferredBatches);
         // Data's bind-group trace (SpawnDev.ILGPU 5.4.73): on after call 2; the miss keys of call 3, then of call 4, each printed and cleared
         const callNo = +(a[0].match(/^\[unetwall\] call (\d+)/) || [])[1];
         if (plan && callNo === 2) { plan.bgTrace = true; if (plan.bgMissKeys) plan.bgMissKeys.length = 0; }
@@ -250,6 +251,15 @@ const variants = all.filter(v => {
   // console messages a long main-thread block held back arrive after it ends: give them time before the browser closes (2026-12-10: a 154 s
   // block at the end of a run lost every line of that run)
   await page.waitForTimeout(+(process.env.FLUSH_SECONDS || 15) * 1000);
+  // AFTER_JS=<code>: evaluated in the page after every variant ran (a diagnostic step, e.g. Data's bind-group cache test 2026-12-12), its
+  // time and result printed; AFTER_WAIT_S keeps the page open after it (for memory counters sampled from outside)
+  if (process.env.AFTER_JS) {
+    await page.waitForTimeout(+(process.env.AFTER_BEFORE_S || 10) * 1000);
+    console.log('  after-js at ' + new Date().toISOString().slice(11, 23) + ': ' + process.env.AFTER_JS);
+    try { console.log('  after-js result: ' + JSON.stringify(await page.evaluate(process.env.AFTER_JS))); } catch (e) { console.log('  after-js failed: ' + e.message); }
+    await page.waitForTimeout(+(process.env.AFTER_WAIT_S || 20) * 1000);
+    console.log('  after-js wait done at ' + new Date().toISOString().slice(11, 23));
+  }
   await context.close();
   process.exit(failed.length ? 1 : 0);
 })().catch(e => { console.error('SCRIPT ERROR', e); process.exit(2); });

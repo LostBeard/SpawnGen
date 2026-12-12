@@ -70,6 +70,9 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    (53be8e3): Vae.Executor.ReleaseWorkingMemory() after each decode (ML 5.8.64 already had it): 7,840 MB released per decode, memory
    after the second KSampler 5.0 GB (was 11.7), second decode 4.4 s (was 6.0), pictures bit-identical. ML 5.8.65 deploys when it is on
    nuget.org. ML 5.8.65 DEPLOYED 2026-12-12 (383c627): live SD 1.5 768 20 steps 28.05 s, first UNet call 1.17 s; 17/17 live.
+   Build info in the UI (TJ 2026-12-12): Settings shows the commit, UTC build time and library versions with Copy build info; the
+   page logs it and sets window.spawngenBuild. DEPLOYED with RazorRenderer 2.2.8 (01a7e1a) to GitHub Pages AND the Hugging Face Space
+   (tools/hf-space/publish.sh <pages run>): every deploy goes to both, and both are live-checked (the Space had been 2 days behind).
    SpawnDev.ILGPU 5.4.74 DEPLOYED 2026-12-12 (1d93fcf; deferred pipeline builds on by default: true first visit call 1 7.6 -> 3.6 s).
    Next: Codecs 1.1.15 (precompiled WebP kernels: cold WebP warm-up 43.7 -> 27 s on the 2060) when Geordi releases it. Open: the 768^2 VAE peak is ~11.7 GB
    (transient, released after the decode); 8 GB cards need VAE tiling (Tuvok's list).

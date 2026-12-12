@@ -87,6 +87,9 @@ const variants = all.filter(v => {
         const d = Object.keys(counts).sort().map(k => k + ' ' + (counts[k] - (last[k] || 0))).filter(x => !x.endsWith(' 0'));
         Object.assign(last, counts);
         log.call(console, '[gpucount] ' + a[0].slice(11, 20).trim() + ': ' + d.join(', '));
+        // SpawnDev.ILGPU's bind-group cache: the last miss's key and the miss count (Data 2026-12-11: arena offsets vs buffer ids)
+        const plan = self.ilgpuWebGPUPlan;
+        if (plan) log.call(console, '[bgcache] ' + a[0].slice(11, 20).trim() + ': misses ' + plan.bgMisses + ', last key ' + JSON.stringify(plan.bgLastKey));
       }
     };
   });

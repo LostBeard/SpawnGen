@@ -7,6 +7,17 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
+## START HERE (state at 2026-12-13 evening, Lore)
+
+**Live on BOTH sites: 466f800** (built 2026-12-13 22:31 UTC): TJ's LTX grid clip FIXED (ML 5.8.67: SparseKernels.ConvTaps' browser
+chunks sliced the neighbour table wrongly for non-27-tap convs, Tuvok), upscaled LTX clips come out at the size set (ResizeToRequest),
+the Wan 2.2 5B Turbo Example (18 Examples), RazorRenderer 2.2.9, Server on ASP.NET 10.0.16. Every drive now scores sampled frames of
+every clip (result-checks.js; VideoQuality.cs in the tests), red-checked on TJ's bad clip. See "NOW (2026-12-13)" below.
+Open: MultiMedia 2.6.2 (pushed 12-13, CVE-2026-136568) -> bump SpawnGen when indexed (clears the last NU1903 with RTC); Seven: RTC on
+10.0.16 (_DevComms note). Data's ILGPU 5.4.75 is held for 4 defect classes found by the NV1080 gate (CUDA math without libdevice,
+CuRand skip, ProcessRunner result race, Velocity spin under contention): one more NV1080 gate when Data asks. Drives: serve local
+publishes on ONE port (5307): each port is its own model cache (L: filled 12-13). Next: prompt-match quality score, LTX-2 / Wan 14B.
+
 ## START HERE (state at 2026-12-12, Lore; TJ paused the session for the quota reset)
 
 **Live, both sites** (GitHub Pages https://lostbeard.github.io/SpawnGen/ and the Hugging Face Space https://lostbeard-spawngen.static.hf.space/,

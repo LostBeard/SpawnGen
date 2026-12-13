@@ -33,14 +33,12 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
   if (process.env.MODEL_MEMORY_GB !== undefined) await page.addInitScript(gb => {
     try { const s = JSON.parse(localStorage.getItem('spawngen.settings') || '{}'); s.ModelMemoryGb = gb; localStorage.setItem('spawngen.settings', JSON.stringify(s)); } catch (e) { }
   }, parseFloat(process.env.MODEL_MEMORY_GB));
-  const undecodable = async from => page.evaluate(async from => {
-    const bad = [];
-    for (const b of window.__resultBlobs.slice(from)) {
-      if (!/^image\/(png|webp|jpeg|gif)$/.test(b.type)) continue;
-      try { (await createImageBitmap(b)).close(); } catch (e) { bad.push(`${b.type} ${b.size} B: ${e.message}`); }
-    }
-    return bad;
-  }, from);
+  // every result must decode, must not be one flat colour, and an animated one must show no latent grid in any sampled frame (result-checks.js;
+  // createImageBitmap alone sees only a clip's first frame: TJ's 2026-12-13 LTX clip was garbage from frame 56 and would have passed)
+  const { checkResultBlobs } = require('./result-checks');
+  const GRID_STEP = +(process.env.GRID_STEP || 8), GRID_LIMIT = +(process.env.GRID_LIMIT || 0.10);
+  const undecodable = async from => page.evaluate(
+    `(${checkResultBlobs.toString()})({ blobs: window.__resultBlobs.slice(${from}), step: ${GRID_STEP}, limit: ${GRID_LIMIT} })`);
   let problems = [];
   // With NODETIMES=1 the page opens with ?nodetimes=1 and prints each stage a node reports: the last ones are shown after a failed example
   // (which stage a lost device or a missing file hit), with the engine's [gpu] and [models] lines.

@@ -77,7 +77,7 @@ public class LtxVideoTests
             + $"{images.Batch} frames {images.Width}x{images.Height}, {(images.IsSplit ? "split" : "one buffer")}, {clock.Elapsed.TotalSeconds:F0} s" + Environment.NewLine + plan;
         File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ltx_tj_run.txt"), report);
         TestContext.Out.WriteLine(report + Environment.NewLine + outDir);
-        Assert.That((images.Batch, images.Width, images.Height), Is.EqualTo((185, 1344, 960)), "185 frames at the upscaled size");
+        Assert.That((images.Batch, images.Width, images.Height), Is.EqualTo((185, 1024, 768)), "185 frames at the size set (ResizeToRequest, ML 5.8.67)");
         Assert.That(Directory.GetFiles(outDir, "ltx_tj_*.webp"), Has.Length.EqualTo(1));
     }
 
@@ -88,12 +88,18 @@ public class LtxVideoTests
     [TestCase("ltx257_frame000.png", false)]
     [TestCase("ltx257_frame100.png", true)]
     [TestCase("ltx257_frame172.png", true)]
+    // the same frames resized to 1024x768 first (what ResizeToRequest makes of them, ML 5.8.67): the period is 48.8 px, only the scan sees it
+    [TestCase("ltx257_frame000_1024.png", false)]
+    [TestCase("ltx257_frame100_1024.png", true)]
+    [TestCase("ltx257_frame172_1024.png", true)]
     public void The_grid_detector_tells_TJs_grid_frames_from_good_ones(string file, bool grid)
     {
         var image = PngReader.Decode(File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "video_quality", file)));
         double g32 = VideoQuality.GridScore(image.Data, image.Width, image.Height, 32), g64 = VideoQuality.GridScore(image.Data, image.Width, image.Height, 64);
-        TestContext.Out.WriteLine($"{file}: grid32 {g32:F3} grid64 {g64:F3}");
-        Assert.That(Math.Max(g32, g64) > VideoQuality.GridLimit, Is.EqualTo(grid));
+        var (period, scan) = VideoQuality.ScanGridScore(image.Data, image.Width, image.Height);
+        TestContext.Out.WriteLine($"{file}: grid32 {g32:F3} grid64 {g64:F3} scan {scan:F3} at {period:F1} px");
+        Assert.That(Math.Max(g32, g64) > VideoQuality.GridLimit || scan > VideoQuality.ScanLimit, Is.EqualTo(grid));
+        if (file.Contains("_1024")) Assert.That(Math.Max(g32, g64) > VideoQuality.GridLimit, Is.False, "the fixed folds miss a resized grid; the scan must carry it");
     }
 
     /// <summary>
@@ -128,7 +134,7 @@ public class LtxVideoTests
             + Environment.NewLine + string.Join(Environment.NewLine, scores) + Environment.NewLine + file;
         File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ltx_tj257_run.txt"), report);
         TestContext.Out.WriteLine(report);
-        Assert.That((images.Batch, images.Width, images.Height), Is.EqualTo((257, 1344, 960)), "257 frames at the upscaled size");
+        Assert.That((images.Batch, images.Width, images.Height), Is.EqualTo((257, 1024, 768)), "257 frames at the size set (TJ 2026-12-13: it came out 1344x960)");
         Assert.That(scores.Where(s => s.IsGrid).Select(s => s.Frame), Is.Empty, "frames showing the latent grid");
     }
 

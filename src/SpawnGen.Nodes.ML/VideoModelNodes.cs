@@ -166,7 +166,8 @@ static class VideoFrames
 /// prompt, or between a start and an end picture (keyframes). One node for the whole model, like Wan 2.2: the library runs its T5-XXL text encoder,
 /// the 7-step distilled transformer (guidance 1, so no negative prompt) and the video VAE in turn. Sides are multiples of 32 and the length is 8n+1
 /// frames; 704x480 is the model's native size. "upscale" runs the 0.9.8 two-pass recipe: a first pass at 2/3 of the size, the x2 latent upscaler
-/// and a short second pass, so the clip comes out at twice the first pass's size (704x480 asked gives 896x576). Gives the frames and the frame rate.
+/// and a short second pass, then (as the official script) the frames are resized to the size asked for (ML 5.8.67 LtxRequest.ResizeToRequest;
+/// before it, 1024x768 came out 1344x960: TJ 2026-12-13). Gives the frames and the frame rate.
 /// </summary>
 [Node(Category = "video", DisplayName = "LTX-Video 2B (0.9.8 distilled)", OutputNames = ["images", "fps"])]
 public sealed class LtxVideo
@@ -190,7 +191,7 @@ public sealed class LtxVideo
         [Input(Min = 0.0, Max = 1.0, Step = 0.01, Tooltip = "How firmly the video keeps the start picture (1: exactly).")] double startStrength = 1.0,
         [Input(Tooltip = "Optional: the last frame (a keyframe the video moves towards).")] ImageBatch? endImage = null,
         [Input(Min = 0.0, Max = 1.0, Step = 0.01)] double endStrength = 1.0,
-        [Input(Tooltip = "The 0.9.8 two-pass recipe: a first pass at 2/3 of the size, the x2 latent upscaler, a short second pass. Sharper; the clip comes out at twice the first pass's size.")] bool upscale = false,
+        [Input(Tooltip = "The 0.9.8 two-pass recipe: a first pass at 2/3 of the size, the x2 latent upscaler, a short second pass. Sharper; the clip comes out at the width and height set here.")] bool upscale = false,
         [Input(OptionsProvider = nameof(Precisions), Tooltip = "The transformer's weights: q8 (2.0 GB, fits an 8 GB card) or bf16 (3.6 GB).")] string precision = "q8")
     {
         if (string.IsNullOrWhiteSpace(prompt)) throw new ArgumentException("The prompt is empty.", nameof(prompt));
@@ -220,6 +221,7 @@ public sealed class LtxVideo
             DeviceRgbaFrames = MlDiagnostics.LtxRgba ?? VideoFrames.OnlySaversRead(context),
             RgbaRounding = RgbaRounding.Truncate01,
         };
+        loaded.Pipeline.LatentFrameStats = MlDiagnostics.LtxStats || Environment.GetEnvironmentVariable("LTX_FRAME_STATS") == "1";
         if (MlDiagnostics.DeviceBudgetBytes is long budget)
         {
             runtime.Accelerator.DeviceMemoryBudgetBytes = budget;

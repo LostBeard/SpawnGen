@@ -133,6 +133,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.StageLog = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.DecodeTimestamps = _js.Get<string>("location.search")?.Contains("ltxdecodets=1") == true; } catch (Exception) { }
+        try { SpawnGen.Nodes.ML.MlDiagnostics.LtxStats = _js.Get<string>("location.search")?.Contains("ltxstats=1") == true; } catch (Exception) { }
         try
         {
             var q = _js.Get<string>("location.search") ?? "";
@@ -143,6 +144,18 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         {
             var mb = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"ltxbudget=(\d+)");
             if (mb.Success) SpawnGen.Nodes.ML.MlDiagnostics.DeviceBudgetBytes = long.Parse(mb.Groups[1].Value) * 1048576L;
+        }
+        catch (Exception) { }
+        // ?ltxyield=F: SpawnDev.ILGPU.ML's LtxDiT.BrowserYieldFlops = F (default 1e12; 0 = no GPU waits inside a denoise step). Tuvok's A/B for
+        // TJ's 2026-12-13 grid clip (WebGPU only; CUDA clean): does the mid-step wait / submit pattern matter?
+        try
+        {
+            var y = System.Text.RegularExpressions.Regex.Match(_js.Get<string>("location.search") ?? "", @"ltxyield=([0-9.eE+]+)");
+            if (y.Success)
+            {
+                SpawnDev.ILGPU.ML.Ltx.LtxDiT.BrowserYieldFlops = double.Parse(y.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                Console.WriteLine($"[ml] LtxDiT.BrowserYieldFlops = {SpawnDev.ILGPU.ML.Ltx.LtxDiT.BrowserYieldFlops}");
+            }
         }
         catch (Exception) { }
         // ?ltxpairs=N: SpawnDev.ILGPU.ML's DiTKernels.MaxAttentionPairsPerDispatch = 2^N (default 2^28; Tuvok's A/B for the LTX page block, 12-10)

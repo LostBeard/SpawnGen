@@ -65,6 +65,10 @@ public static class MlDiagnostics
     /// <summary>?ltxbudget=MB: the accelerator's DeviceMemoryBudgetBytes, set before an LTX run (Tuvok's A/B: a smaller decode working set).</summary>
     public static long? DeviceBudgetBytes { get; set; }
 
+    /// <summary>?ltxstats=1: LTX-Video prints [LtxStats] lines (each latent frame's mean and spatial sd after every denoise step, the upscaler and the
+    /// second pass; LtxPipeline.LatentFrameStats, ML 5.8.67): a flat (broken) latent frame shows sd near 0 (TJ's 2026-12-13 grid clip).</summary>
+    public static bool LtxStats { get; set; }
+
     /// <summary>?ltxrgba=1 / 0: LTX-Video always / never returns packed RGBA8 frames (LtxRequest.DeviceRgbaFrames); unset: when only savers read them.</summary>
     public static bool? LtxRgba { get; set; }
 

@@ -702,6 +702,36 @@
       }
     },
     {
+      "example": "wan22-t2v.json",
+      "example_name": "Text to video (Wan 2.2 5B Turbo)",
+      "name": "Wan22Video.sampler = \u0022uni_pc\u0022",
+      "set": {
+        "1": {
+          "sampler": "uni_pc"
+        }
+      }
+    },
+    {
+      "example": "wan22-t2v.json",
+      "example_name": "Text to video (Wan 2.2 5B Turbo)",
+      "name": "Wan22Video.model = \u00225B\u0022",
+      "set": {
+        "1": {
+          "model": "5B"
+        }
+      }
+    },
+    {
+      "example": "wan22-t2v.json",
+      "example_name": "Text to video (Wan 2.2 5B Turbo)",
+      "name": "Wan22Video.tiled_decode = true",
+      "set": {
+        "1": {
+          "tiled_decode": true
+        }
+      }
+    },
+    {
       "example": "llm-prompt.json",
       "example_name": "LLM writes the prompt, SD-Turbo draws it",
       "name": "TextGeneration.model = \u0022qwen2.5-1.5b-instruct\u0022",
@@ -1184,6 +1214,16 @@
           "seed": 5257720602220788,
           "upscale": true,
           "precision": "bf16"
+        }
+      }
+    },
+    {
+      "example": "wan22-t2v.json",
+      "example_name": "Text to video (Wan 2.2 5B Turbo)",
+      "name": "large: 121 frames (five seconds) at 1280x704, Turbo",
+      "set": {
+        "1": {
+          "length": 121
         }
       }
     },

@@ -50,6 +50,11 @@
     "note": "The example picture as the first frame of a one-second clip; the prompt says what happens next. The first run downloads about 8 GB of weights."
   },
   {
+    "name": "Text to video (Wan 2.2 5B Turbo)",
+    "file": "wan22-t2v.json",
+    "note": "A sharper video model: 33 frames at its native 1280x704 in 4 steps, saved as an animated WEBP. The first run downloads about 13 GB of weights; wants a GPU with about 8 GB free."
+  },
+  {
     "name": "LLM writes the prompt, SD-Turbo draws it",
     "file": "llm-prompt.json",
     "note": "A small local language model expands your idea into a prompt."

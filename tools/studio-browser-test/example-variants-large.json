@@ -5,6 +5,8 @@
       "set": { "1": { "width": 1024, "height": 768, "length": 185, "upscale": true, "precision": "bf16" } } },
     { "example": "ltx-video-t2v.json", "name": "TJ's 2026-12-13 run: 1024x768, 257 frames, upscale, bf16, his prompt and seed (was a latent grid from frame 56 on WebGPU)",
       "set": { "1": { "prompt": "A whimsical, brightly lit storybook library rendered in a lush 3D animated film style. Diverse woodland animals dressed in miniature vintage clothing sit on oversized cushions and wooden stools reading glowing picture books. A bespectacled badger flips a page as a tiny mouse perched on a teacup points at the text, and an owl on a high chandelier watches from above. Warm lantern light mixes with soft window light. Smooth, gentle panning shot from left to right, vibrant colors, soft shadows, expressive character animations, and rich atmospheric depth.", "width": 1024, "height": 768, "length": 257, "seed": 5257720602220788, "upscale": true, "precision": "bf16" } } },
+    { "example": "wan22-t2v.json", "name": "121 frames (five seconds) at 1280x704, Turbo",
+      "set": { "1": { "length": 121 } } },
     { "example": "ltx-video-i2v.json", "name": "768x512 portrait, 121 frames, upscale",
       "set": { "2": { "width": 512, "height": 768, "length": 121, "upscale": true } } },
     { "example": "txt2img-sd-turbo.json", "name": "1024x1024, batch 4",

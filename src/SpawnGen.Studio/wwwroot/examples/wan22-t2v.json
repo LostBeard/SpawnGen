@@ -1,0 +1,32 @@
+{
+  "1": {
+    "class_type": "Wan22Video",
+    "inputs": {
+      "prompt": "A glossy red apple slowly turning on a weathered wooden table, soft window light, shallow depth of field, a gentle camera push in",
+      "width": 1280,
+      "height": 704,
+      "length": 33,
+      "steps": 4,
+      "cfg": 1.0,
+      "shift": 8.0,
+      "seed": 42,
+      "sampler": "few_step",
+      "model": "5B Turbo",
+      "tiled_decode": false
+    }
+  },
+  "2": {
+    "class_type": "SaveAnimatedWEBP",
+    "inputs": {
+      "images": [
+        "1",
+        0
+      ],
+      "filename_prefix": "SpawnGen-video",
+      "fps": 24,
+      "lossless": false,
+      "quality": 90,
+      "method": "default"
+    }
+  }
+}

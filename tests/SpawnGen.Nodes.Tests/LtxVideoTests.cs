@@ -81,6 +81,62 @@ public class LtxVideoTests
         Assert.That(Directory.GetFiles(outDir, "ltx_tj_*.webp"), Has.Length.EqualTo(1));
     }
 
+    /// <summary>
+    /// The grid detector on TJ's real 2026-12-13 clip (640x448 crops of its frames 0, 100 and 172): a good frame passes, a grid frame and a frame
+    /// blending into the grid fail. Measured: good 0.01, grid 0.9, blend ~0.6 at 64 px.
+    /// </summary>
+    [TestCase("ltx257_frame000.png", false)]
+    [TestCase("ltx257_frame100.png", true)]
+    [TestCase("ltx257_frame172.png", true)]
+    public void The_grid_detector_tells_TJs_grid_frames_from_good_ones(string file, bool grid)
+    {
+        var image = PngReader.Decode(File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "video_quality", file)));
+        double g32 = VideoQuality.GridScore(image.Data, image.Width, image.Height, 32), g64 = VideoQuality.GridScore(image.Data, image.Width, image.Height, 64);
+        TestContext.Out.WriteLine($"{file}: grid32 {g32:F3} grid64 {g64:F3}");
+        Assert.That(Math.Max(g32, g64) > VideoQuality.GridLimit, Is.EqualTo(grid));
+    }
+
+    /// <summary>
+    /// TJ's 2026-12-13 run, exactly (his prompt, seed, 1024x768, 257 frames, upscale, bf16, Save Animated WEBP quality 90): on the Space (WebGPU,
+    /// ML 5.8.66) it saved a clip whose frames 56-168 and 208-256 are a flat latent grid. This checks what the clip SHOWS: every 8th frame of the
+    /// saved file is decoded and must not be a grid (VideoQuality). Writes ltx_tj257_run.txt (the per-frame scores) and the WebP under ltx_tj257_out.
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT, a GPU with ~12 GB and the LTX-Video bf16 files (~7 GB, downloaded on first use); about 20 minutes.")]
+    public async Task TJs_settings_1024x768_257_frames_upscale_bf16_make_a_clip_without_grid_frames()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        if (string.IsNullOrEmpty(root)) Assert.Ignore("SPAWNGEN_MODELS_ROOT is not set.");
+        var outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "ltx_tj257_out");
+        if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
+        Directory.CreateDirectory(outDir);
+        using var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders));
+        var executor = new PromptExecutor(Registry(), new Services(runtime, new OutputOptions { Directory = outDir, TempDirectory = outDir }));
+        var g = new PromptGraph();
+        g.Add("1", "LtxVideo", ("prompt", TjsLibraryPrompt), ("width", 1024L), ("height", 768L), ("length", 257L), ("frame_rate", 24.0),
+            ("seed", 5257720602220788L), ("start_strength", 1.0), ("end_strength", 1.0), ("upscale", true), ("precision", "bf16"));
+        g.Add("2", "SaveAnimatedWEBP", ("images", PromptInput.Link("1")), ("fps", 24.0), ("filename_prefix", "ltx_tj257"), ("lossless", false),
+            ("quality", 90L), ("method", "default"));
+        var messages = new Messages();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var run = await executor.ExecuteAsync(g, new ExecutionOptions { OutputNodeIds = ["2"] }, messages);
+        var seconds = clock.Elapsed.TotalSeconds;
+        var images = (SpawnGen.Engine.Types.ImageBatch)run.Outputs["2"].Values[0]!;
+        var file = Directory.GetFiles(outDir, "ltx_tj257_*.webp").Single();
+        var scores = await VideoQuality.ScoreWebPAsync(runtime.Accelerator, file, 8);
+        var report = $"{runtime.Accelerator.Name} ({runtime.Accelerator.AcceleratorType}): {images.Batch} frames {images.Width}x{images.Height}, {seconds:F0} s"
+            + Environment.NewLine + string.Join(Environment.NewLine, messages.Lines.Where(l => l.Contains("decode") || l.Contains("[Ltx")))
+            + Environment.NewLine + string.Join(Environment.NewLine, scores) + Environment.NewLine + file;
+        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ltx_tj257_run.txt"), report);
+        TestContext.Out.WriteLine(report);
+        Assert.That((images.Batch, images.Width, images.Height), Is.EqualTo((257, 1344, 960)), "257 frames at the upscaled size");
+        Assert.That(scores.Where(s => s.IsGrid).Select(s => s.Frame), Is.Empty, "frames showing the latent grid");
+    }
+
+    const string TjsLibraryPrompt = "A whimsical, brightly lit storybook library rendered in a lush 3D animated film style. Diverse woodland animals dressed "
+        + "in miniature vintage clothing sit on oversized cushions and wooden stools reading glowing picture books. A bespectacled badger flips a page as a "
+        + "tiny mouse perched on a teacup points at the text, and an owl on a high chandelier watches from above. Warm lantern light mixes with soft window "
+        + "light. Smooth, gentle panning shot from left to right, vibrant colors, soft shadows, expressive character animations, and rich atmospheric depth.";
+
     /// <summary>A short clip through a real prompt (LTX-Video -> Save Animated WEBP); look at the saved file. Writes ltx_run.txt (timings).</summary>
     [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT (the models folder), a GPU and the LTX-Video files (~8 GB, downloaded on first use).")]
     public async Task A_clip_is_made_on_the_GPU()

@@ -108,24 +108,17 @@ const variants = all.filter(v => {
   console.log(`ADAPTER ${adapter} | ${URL} | ${variants.length} of ${all.length} variants`);
   const read = async (sel, t = 120000) => (await page.locator(sel).first().textContent({ timeout: t }).catch(() => null)) ?? '';
   const runs = async () => parseInt(((await read('.toolbar')).match(/History \((\d+)\)/) || [])[1] || '0', 10);
-  // every result picture must decode, and must not be one flat colour (a NaN or an all-zero latent decodes to a black picture that opens fine)
-  const undecodable = async from => page.evaluate(async from => {
-    const bad = [];
-    for (const b of window.__resultBlobs.slice(from)) {
-      if (!/^image\/(png|webp|jpeg|gif)$/.test(b.type)) continue;
-      try {
-        const bmp = await createImageBitmap(b);
-        const c = new OffscreenCanvas(Math.min(bmp.width, 256), Math.min(bmp.height, 256));
-        const g = c.getContext('2d'); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
-        const d = g.getImageData(0, 0, c.width, c.height).data;
-        let sum = 0, sq = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; sq += v * v; n++; }
-        const sd = Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2));
-        if (sd < 2 && !/mask/.test(b.type)) bad.push(`${b.type} ${b.size} B: one flat colour (mean ${(sum / n).toFixed(1)}, sd ${sd.toFixed(2)})`);
-      } catch (e) { bad.push(`${b.type} ${b.size} B: ${e.message}`); }
-    }
-    return bad;
-  }, from);
+  // every result picture must decode, and must not be one flat colour (a NaN or an all-zero latent decodes to a black picture that opens fine).
+  // An ANIMATED result (WebP, GIF, APNG) is checked frame by frame: createImageBitmap gives only its first frame, so TJ's 2026-12-13 LTX clip
+  // (good for 48 frames, then a flat latent grid) would have passed. Every GRID_STEP-th frame (default 8) and the last are decoded with
+  // ImageDecoder at full size and scored: the grid score folds the frame by a latent pixel's period (32 and 64 px for LTX, before and after its
+  // x2 latent upscaler) and divides the folded cell's variance by the frame's; natural frames ~0.01-0.04, TJ's grid frames ~0.9
+  // (tests/SpawnGen.Nodes.Tests/VideoQuality.cs computes the same score in C#; fixtures from TJ's clip). Above GRID_LIMIT (0.10) fails.
+  const GRID_STEP = +(process.env.GRID_STEP || 8), GRID_LIMIT = +(process.env.GRID_LIMIT || 0.10);
+  const { checkResultBlobs } = require('./result-checks');
+  // (a string expression: Playwright runs it through the debugger protocol, so the page's CSP cannot refuse it as eval)
+  const undecodable = async from => page.evaluate(
+    `(${checkResultBlobs.toString()})({ blobs: window.__resultBlobs.slice(${from}), step: ${GRID_STEP}, limit: ${GRID_LIMIT} })`);
   // KEEP_RESULTS=1: each variant's result pictures are also written to out/results/variant-N-i.<ext>, to look at (a change that is not
   // bit-identical, 2026-12-08); the folder is emptied at the start of the drive
   const RESULTS = path.join(OUT, 'results');

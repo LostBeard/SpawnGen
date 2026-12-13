@@ -38,6 +38,26 @@ CPU_PROFILE; tools/serve-static.js serves an app under a subfolder (404s logged)
 ?deferpipelines, ?pooltrace, ?gemmattn) exist only in the A/B worktree for the library teams' tests. Windows GPU adapter memory sampler:
 tools/gpu-memory-sampler.ps1.
 
+## NOW (2026-12-13): TJ's LTX 257 clip is garbage; tests must check what outputs SHOW (TJ)
+
+TJ ran LTX-Video 2B at 1024x768, 257 frames, upscale, bf16 (seed 5257720602220788, the storybook-library prompt) on the HF Space (43abb8a,
+ML 5.8.66). No hangs now, but the clip is garbage: frames 0-48 good, 56-168 a flat brown grid, 176-200 a picture, 208-256 grid. Also it is
+1344x960, not the 1024x768 he set. TJ: "it is clear we are not testing output enough." Goals: fix the quality bug, get better models working,
+improve quality testing.
+- **Facts (Lore, from the file):** the grid's period is exactly 64 px (21 x 15 cells) = one FIRST-PASS latent pixel (672/32), i.e. 2x2 of the
+  upscaled latent: the latents are broken before the decode. The bad bands are whole frames in time = contiguous token ranges (token order
+  f,h,w). Tuvok: LTX attention runs TiledAttention.SelfD64 on every backend, chunked at 2^28 / (Nk x H) -> 768-query chunks at 10,395 tokens;
+  bands line up with chunks 3-8 and 11-13 bad. Tuvok is writing a production-size SelfD64 test (N 10,395 / 41,580, host-double oracle on rows of
+  every chunk) and an LtxPipeline.LatentFrameStats switch ([LtxStats] per stage, per latent frame).
+- **The test gap:** LtxVideoTests' test at TJ's 185-frame settings asserted only the frame count, size and that a file exists; every 257 run
+  since 12-10 was judged by its time. New: VideoQuality (tests): a grid score (fold the frame by the latent period; good ~0.01-0.04, grid ~0.9)
+  checked on fixtures cut from TJ's clip, and an explicit test at TJ's exact settings that decodes every 8th frame of the saved WebP and fails on
+  any grid frame. Next: the same check in the browser (drive-example-variants decodes the result and scores it), and on every LTX/Wan example
+  in the live check; then a prompt-match score (CLIP image-text) so "a picture, but the wrong one" also fails.
+- **Size:** with upscale the official LTX script resizes the frames to the requested size (ML docs/video.md); we return the second-pass
+  size. Fix: resize to width x height on the device (ask Tuvok: an LtxRequest option or SpawnGen-side on the RGBA8 parts).
+- **Better models:** after the fix (TJ). Candidates to list from the catalog and ML's README.
+
 ## NOW (2026-12-10): the UI freezes during big runs; the engine moves into a worker (TJ)
 
 TJ: LTX-Video 2B at 1024x768, 257 frames, upscale, bf16 on the Space shows Chrome's "Page Unresponsive" again and again. The browser

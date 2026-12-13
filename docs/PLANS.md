@@ -49,13 +49,19 @@ improve quality testing.
   f,h,w). Tuvok: LTX attention runs TiledAttention.SelfD64 on every backend, chunked at 2^28 / (Nk x H) -> 768-query chunks at 10,395 tokens;
   bands line up with chunks 3-8 and 11-13 bad. Tuvok is writing a production-size SelfD64 test (N 10,395 / 41,580, host-double oracle on rows of
   every chunk) and an LtxPipeline.LatentFrameStats switch ([LtxStats] per stage, per latent frame).
+- **FOUND (12-13 ~11:40):** CUDA at TJ's exact settings is CLEAN (0/33 frames; 2,108 s incl. download + slow scoring). WebGPU only:
+  [LtxStats] (ML 5.8.67-local.1, ?ltxstats=1) shows the first pass clean (sd ~1.0 all 33 latent frames) and the x2 latent UPSAMPLER's
+  output banded in time: frames 0-6 sd ~1.7, 9-21 ~0.8, 23-25 ~1.5, 28-32 ~0.8, no WebGPU errors (silent wrong result). Tuvok
+  reproduced on the 4070 (run 109) and owns the fix (LtxLatentUpsampler on WebGPU, production-size test with stage taps). Attention and
+  the chunked linears were cleared at TJ's size first (runs 103-106).
 - **The test gap:** LtxVideoTests' test at TJ's 185-frame settings asserted only the frame count, size and that a file exists; every 257 run
   since 12-10 was judged by its time. New: VideoQuality (tests): a grid score (fold the frame by the latent period; good ~0.01-0.04, grid ~0.9)
   checked on fixtures cut from TJ's clip, and an explicit test at TJ's exact settings that decodes every 8th frame of the saved WebP and fails on
   any grid frame. Next: the same check in the browser (drive-example-variants decodes the result and scores it), and on every LTX/Wan example
   in the live check; then a prompt-match score (CLIP image-text) so "a picture, but the wrong one" also fails.
-- **Size:** with upscale the official LTX script resizes the frames to the requested size (ML docs/video.md); we return the second-pass
-  size. Fix: resize to width x height on the device (ask Tuvok: an LtxRequest option or SpawnGen-side on the RGBA8 parts).
+- **Size:** with upscale the official LTX script resizes the frames to the requested size (bilinear, then the uint8 save); we returned the
+  second-pass size. ML 5.8.67-local.1 LtxRequest.ResizeToRequest (default on); SpawnGen branch ltx-grid takes it (tests expect 1024x768).
+  The grid check gained a fractional-period scan for resized clips (period 48.8 px at 1344 -> 1024).
 - **Better models:** after the fix (TJ). Candidates to list from the catalog and ML's README.
 
 ## NOW (2026-12-10): the UI freezes during big runs; the engine moves into a worker (TJ)

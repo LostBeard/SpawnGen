@@ -1172,6 +1172,22 @@
       }
     },
     {
+      "example": "ltx-video-t2v.json",
+      "example_name": "Text to video (LTX-Video 2B)",
+      "name": "large: TJ\u0027s 2026-12-13 run: 1024x768, 257 frames, upscale, bf16, his prompt and seed (was a latent grid from frame 56 on WebGPU)",
+      "set": {
+        "1": {
+          "prompt": "A whimsical, brightly lit storybook library rendered in a lush 3D animated film style. Diverse woodland animals dressed in miniature vintage clothing sit on oversized cushions and wooden stools reading glowing picture books. A bespectacled badger flips a page as a tiny mouse perched on a teacup points at the text, and an owl on a high chandelier watches from above. Warm lantern light mixes with soft window light. Smooth, gentle panning shot from left to right, vibrant colors, soft shadows, expressive character animations, and rich atmospheric depth.",
+          "width": 1024,
+          "height": 768,
+          "length": 257,
+          "seed": 5257720602220788,
+          "upscale": true,
+          "precision": "bf16"
+        }
+      }
+    },
+    {
       "example": "ltx-video-i2v.json",
       "example_name": "Picture to video (LTX-Video 2B)",
       "name": "large: 768x512 portrait, 121 frames, upscale",

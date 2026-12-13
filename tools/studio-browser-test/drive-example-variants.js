@@ -213,7 +213,7 @@ const variants = all.filter(v => {
       await cdp.detach();
     }
     const secs = Math.round((Date.now() - t0) / 1000);
-    if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }
+    if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('BAD RESULT ' + bad); }
     // the page's main thread must not be blocked longer than LONGTASK_FAIL_MS (default 5000: Chrome shows "Page Unresponsive" after a few seconds)
     const longTasks = await page.evaluate(() => window.__longTasks.splice(0));
     if (longTasks.length) {

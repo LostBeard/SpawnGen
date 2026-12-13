@@ -77,7 +77,7 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
       if ((await runs()) > before && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
     }
     const secs = Math.round((Date.now() - t0) / 1000);
-    if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('UNDECODABLE RESULT ' + bad); }
+    if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('BAD RESULT ' + bad); }
     const shot = path.join(OUT, `site-ex-${i + 1}.png`);
     await page.screenshot({ path: shot }).catch(() => {});
     const errs = problems.filter(p => !/powerPreference/.test(p));

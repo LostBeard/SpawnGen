@@ -62,7 +62,15 @@ improve quality testing.
 - **Size:** with upscale the official LTX script resizes the frames to the requested size (bilinear, then the uint8 save); we returned the
   second-pass size. ML 5.8.67-local.1 LtxRequest.ResizeToRequest (default on); SpawnGen branch ltx-grid takes it (tests expect 1024x768).
   The grid check gained a fractional-period scan for resized clips (period 48.8 px at 1344 -> 1024).
-- **Better models:** after the fix (TJ). Candidates to list from the catalog and ML's README.
+- **Verified 12-13 on ML 5.8.67-local.2 (branch ltx-grid c3f4e25):** TJ's exact run in Chrome: 257 coherent frames at 1024x768, upscaled
+  latent uniform; large example variants 10/10 with every sampled clip frame scored, every result looked at. Release path: Tuvok's
+  5.8.67 gate (run 114) -> nuget.org -> bump to 5.8.67, merge ltx-grid, deploy BOTH sites, live check (site examples now score frames).
+- **Better models (TJ), in order:** (1) a Wan 2.2 TI2V 5B Example (runs in the browser since ML 5.8.24; visitors only see LTX 2B) with
+  a large variant at its native 1280x704, frames scored; (2) LTX-2 19B as an Example once its browser run fits (RangeStreamModelSource);
+  (3) Wan 2.2 14B. Each gets the frame check and a look before it is called ready.
+- **Quality checks, next:** a prompt-match score (CLIP image-text similarity of sampled frames vs the prompt, against a threshold
+  measured on good runs) so "a picture, but the wrong one" fails too; temporal check (a whole-frame jump between neighbours outside a
+  scene cut). Codecs sequential WebP decode asked of Geordi (VideoQuality's desktop scoring is O(N^2): 7 of the CUDA test's 35 min).
 
 ## NOW (2026-12-10): the UI freezes during big runs; the engine moves into a worker (TJ)
 

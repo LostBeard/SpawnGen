@@ -90,36 +90,75 @@ static class VideoQuality
         return fv / fold.Length / variance;
     }
 
+    /// <summary>
+    /// Captions a broken result looks like. Prompt match (CLIP ViT-B/32, SpawnDev.ILGPU.ML PromptMatchScorer) fails a frame when any of them
+    /// is closer to the frame than its own prompt is: relative, so no threshold is tuned per prompt. Calibrated 2026-12-14 on TJ's frames
+    /// (Prompt_match_tells_TJs_good_frame_from_his_grid_frame): good frame prompt 0.289 vs failure captions at most 0.19; grid frame prompt
+    /// 0.172 vs "a blurry abstract pattern" 0.322 and "a grid of brown squares" 0.279.
+    /// </summary>
+    public static readonly string[] FailureCaptions =
+        ["a blurry abstract pattern", "a grid of brown squares", "random colorful noise", "a blank gray image", "a glitched distorted image"];
+
+    /// <summary>The prompt's score on an RGBA frame and the closest failure caption; Matches = the prompt beats every failure caption.</summary>
+    public readonly record struct PromptMatch(float Prompt, string ClosestFailure, float FailureScore)
+    {
+        public bool Matches => Prompt > FailureScore;
+        public override string ToString() => $"prompt {Prompt:F3} vs \"{ClosestFailure}\" {FailureScore:F3}{(Matches ? "" : "  OFF-PROMPT")}";
+    }
+
+    /// <summary>Scores an RGBA frame against its prompt and <see cref="FailureCaptions"/>.</summary>
+    public static async Task<PromptMatch> MatchPromptAsync(SpawnDev.ILGPU.ML.Assets.PromptMatchScorer scorer, byte[] rgba, int width, int height, string prompt)
+    {
+        float p = await scorer.ScoreAsync(rgba, width, height, prompt);
+        string worst = ""; float worstScore = float.MinValue;
+        foreach (var caption in FailureCaptions)
+        {
+            float s = await scorer.ScoreAsync(rgba, width, height, caption);
+            if (s > worstScore) { worstScore = s; worst = caption; }
+        }
+        return new PromptMatch(p, worst, worstScore);
+    }
+
     /// <summary>One sampled frame of a saved clip: its index in the file, its grid scores at 32 and 64 px, its mean luminance.</summary>
-    public readonly record struct FrameScore(int Frame, double Grid32, double Grid64, double ScanPeriod, double Scan, double Mean)
+    public readonly record struct FrameScore(int Frame, double Grid32, double Grid64, double ScanPeriod, double Scan, double Mean, PromptMatch? Match = null)
     {
         public bool IsGrid => Math.Max(Grid32, Grid64) > GridLimit || Scan > ScanLimit;
+        /// <summary>The frame shows the latent grid, or (when it was scored against its prompt) a failure caption beats the prompt.</summary>
+        public bool IsBad => IsGrid || Match is { Matches: false };
         public override string ToString() =>
-            $"frame {Frame}: grid32 {Grid32:F3} grid64 {Grid64:F3} scan {Scan:F3} at {ScanPeriod:F1} px, mean {Mean:F1}{(IsGrid ? "  GRID" : "")}";
+            $"frame {Frame}: grid32 {Grid32:F3} grid64 {Grid64:F3} scan {Scan:F3} at {ScanPeriod:F1} px, mean {Mean:F1}{(IsGrid ? "  GRID" : "")}"
+            + (Match is { } m ? ", " + m : "");
     }
 
     /// <summary>
     /// Decodes every <paramref name="step"/>-th frame of an animated WebP (plus the last) as the viewer shows it (full canvas, composited by
     /// SpawnDev.Codecs on the device) and scores it. Frame indexes are the file's (an encoder may merge identical frames into one longer one).
     /// </summary>
-    public static async Task<List<FrameScore>> ScoreWebPAsync(Accelerator accelerator, string path, int step)
+    /// <remarks>With <paramref name="scorer"/> and <paramref name="prompt"/>, every <paramref name="promptEvery"/>-th scored frame is also matched
+    /// against its prompt (<see cref="MatchPromptAsync"/>).</remarks>
+    public static async Task<List<FrameScore>> ScoreWebPAsync(Accelerator accelerator, string path, int step,
+        SpawnDev.ILGPU.ML.Assets.PromptMatchScorer? scorer = null, string? prompt = null, int promptEvery = 4)
     {
         var file = await File.ReadAllBytesAsync(path);
         using var decoder = new WebPDecoderGpu(accelerator);
         var frames = (await decoder.ReadFramesAsync(file)).Length;
+        var picks = new List<int>();
+        for (int f = 0; f < frames; f += step) picks.Add(f);
+        if ((frames - 1) % step != 0) picks.Add(frames - 1);
         var scores = new List<FrameScore>();
-        for (int f = 0; f < frames; f += step) scores.Add(await ScoreAsync(decoder, file, f));
-        if ((frames - 1) % step != 0) scores.Add(await ScoreAsync(decoder, file, frames - 1));
+        for (int k = 0; k < picks.Count; k++)
+            scores.Add(await ScoreAsync(decoder, file, picks[k], k % promptEvery == 0 || k == picks.Count - 1 ? scorer : null, prompt));
         return scores;
     }
 
-    static async Task<FrameScore> ScoreAsync(WebPDecoderGpu decoder, byte[] file, int frame)
+    static async Task<FrameScore> ScoreAsync(WebPDecoderGpu decoder, byte[] file, int frame, SpawnDev.ILGPU.ML.Assets.PromptMatchScorer? scorer, string? prompt)
     {
         var image = await decoder.DecodeFrameAsync(file, frame);
         int w = image.Info.Width, h = image.Info.Height;
         double mean = 0;
         for (int i = 0; i < w * h; i++) mean += 0.299 * image.Pixels[i * 4] + 0.587 * image.Pixels[i * 4 + 1] + 0.114 * image.Pixels[i * 4 + 2];
         var (period, scan) = ScanGridScore(image.Pixels, w, h);
-        return new FrameScore(frame, GridScore(image.Pixels, w, h, 32), GridScore(image.Pixels, w, h, 64), period, scan, mean / (w * h));
+        PromptMatch? match = scorer is not null && prompt is not null ? await MatchPromptAsync(scorer, image.Pixels, w, h, prompt) : null;
+        return new FrameScore(frame, GridScore(image.Pixels, w, h, 32), GridScore(image.Pixels, w, h, 64), period, scan, mean / (w * h), match);
     }
 }

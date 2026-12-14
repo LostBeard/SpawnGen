@@ -128,14 +128,15 @@ public class LtxVideoTests
         var seconds = clock.Elapsed.TotalSeconds;
         var images = (SpawnGen.Engine.Types.ImageBatch)run.Outputs["2"].Values[0]!;
         var file = Directory.GetFiles(outDir, "ltx_tj257_*.webp").Single();
-        var scores = await VideoQuality.ScoreWebPAsync(runtime.Accelerator, file, 8);
+        using var scorer = await SpawnDev.ILGPU.ML.Assets.PromptMatchScorer.CreateAsync(runtime.Accelerator, runtime.ModelSource);
+        var scores = await VideoQuality.ScoreWebPAsync(runtime.Accelerator, file, 8, scorer, TjsLibraryPrompt);
         var report = $"{runtime.Accelerator.Name} ({runtime.Accelerator.AcceleratorType}): {images.Batch} frames {images.Width}x{images.Height}, {seconds:F0} s"
             + Environment.NewLine + string.Join(Environment.NewLine, messages.Lines.Where(l => l.Contains("decode") || l.Contains("[Ltx")))
             + Environment.NewLine + string.Join(Environment.NewLine, scores) + Environment.NewLine + file;
         File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "ltx_tj257_run.txt"), report);
         TestContext.Out.WriteLine(report);
         Assert.That((images.Batch, images.Width, images.Height), Is.EqualTo((257, 1024, 768)), "257 frames at the size set (TJ 2026-12-13: it came out 1344x960)");
-        Assert.That(scores.Where(s => s.IsGrid).Select(s => s.Frame), Is.Empty, "frames showing the latent grid");
+        Assert.That(scores.Where(s => s.IsBad).Select(s => s.Frame), Is.Empty, "frames showing the latent grid or not matching the prompt");
     }
 
     /// <summary>
@@ -168,6 +169,35 @@ public class LtxVideoTests
         TestContext.Out.WriteLine(report);
         Assert.That(best["ltx257_frame000.png"], Is.EqualTo(0), "the good frame matches its own prompt best");
         Assert.That(best["ltx257_frame100.png"], Is.Not.EqualTo(0), "the grid frame does not match the prompt best");
+    }
+
+    /// <summary>
+    /// The clip check end to end on saved clips (env PROMPT_MATCH_CLIPS = file paths separated by ';', each optionally followed by '|bad' when
+    /// it must fail): every 8th frame is grid-scored and every 4th of those matched against TJ's prompt. Red-check 2026-12-14: TJ's grid clip
+    /// must fail (grid and off-prompt), the fixed WebGPU clip and the CUDA clip must pass.
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT, a GPU, CLIP ViT-B/32 and PROMPT_MATCH_CLIPS (saved clips of TJ's library prompt).")]
+    public async Task Saved_clips_pass_or_fail_the_clip_check_as_labelled()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        var clips = Environment.GetEnvironmentVariable("PROMPT_MATCH_CLIPS");
+        if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(clips)) Assert.Ignore("SPAWNGEN_MODELS_ROOT or PROMPT_MATCH_CLIPS is not set.");
+        using var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders));
+        using var scorer = await SpawnDev.ILGPU.ML.Assets.PromptMatchScorer.CreateAsync(runtime.Accelerator, runtime.ModelSource);
+        var report = new System.Text.StringBuilder(); var wrong = new List<string>();
+        foreach (var item in clips!.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = item.Split('|'); bool mustFail = parts.Length > 1 && parts[1] == "bad";
+            var scores = await VideoQuality.ScoreWebPAsync(runtime.Accelerator, parts[0], 8, scorer, TjsLibraryPrompt);
+            int grid = scores.Count(s => s.IsGrid), off = scores.Count(s => s.Match is { Matches: false }), matched = scores.Count(s => s.Match is not null);
+            bool failed = scores.Any(s => s.IsBad);
+            report.AppendLine($"{parts[0]} ({(mustFail ? "must fail" : "must pass")}): {(failed ? "FAILS" : "passes")}: {grid}/{scores.Count} grid, {off}/{matched} off-prompt");
+            foreach (var s in scores.Where(s => s.Match is not null)) report.AppendLine("  " + s);
+            if (failed != mustFail) wrong.Add(parts[0]);
+        }
+        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "clip_check_redcheck.txt"), report.ToString());
+        TestContext.Out.WriteLine(report);
+        Assert.That(wrong, Is.Empty, "clips the check judged against their label");
     }
 
     const string TjsLibraryPrompt ="A whimsical, brightly lit storybook library rendered in a lush 3D animated film style. Diverse woodland animals dressed "

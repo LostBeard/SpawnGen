@@ -138,7 +138,39 @@ public class LtxVideoTests
         Assert.That(scores.Where(s => s.IsGrid).Select(s => s.Frame), Is.Empty, "frames showing the latent grid");
     }
 
-    const string TjsLibraryPrompt = "A whimsical, brightly lit storybook library rendered in a lush 3D animated film style. Diverse woodland animals dressed "
+    /// <summary>
+    /// The prompt-match check's calibration (TJ 2026-12-13: "a picture, but the wrong one" must fail too): SpawnDev.ILGPU.ML's
+    /// PromptMatchScorer (CLIP ViT-B/32 cosine) on TJ's real frames (good 000, grid 100, blend 172) against his prompt and unrelated captions.
+    /// Writes prompt_match_calibration.txt; asserts only what calibration must show: the good frame matches its prompt best, the grid frame does not.
+    /// </summary>
+    [Test, Explicit("Needs SPAWNGEN_MODELS_ROOT and a GPU; downloads CLIP ViT-B/32 (~600 MB) on first use.")]
+    public async Task Prompt_match_tells_TJs_good_frame_from_his_grid_frame()
+    {
+        var root = Environment.GetEnvironmentVariable("SPAWNGEN_MODELS_ROOT");
+        if (string.IsNullOrEmpty(root)) Assert.Ignore("SPAWNGEN_MODELS_ROOT is not set.");
+        using var runtime = new MlRuntime(new DesktopModelSource(root!, MlRuntime.RepoFolders));
+        using var scorer = await SpawnDev.ILGPU.ML.Assets.PromptMatchScorer.CreateAsync(runtime.Accelerator, runtime.ModelSource);
+        string[] captions = [TjsLibraryPrompt, "a grid of brown squares", "a blurry abstract pattern", "a city street at night", "a bowl of fruit on a table", "a photo of a dog"];
+        var report = new System.Text.StringBuilder();
+        var best = new Dictionary<string, int>();
+        foreach (var file in new[] { "ltx257_frame000.png", "ltx257_frame100.png", "ltx257_frame172.png", "ltx257_frame000_1024.png", "ltx257_frame100_1024.png" })
+        {
+            var image = PngReader.Decode(File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "video_quality", file)));
+            var rgba = new byte[image.Width * image.Height * 4];
+            for (int i = 0; i < image.Width * image.Height; i++)
+                for (int c = 0; c < 4; c++) rgba[i * 4 + c] = c == 3 ? (byte)255 : (byte)Math.Clamp((int)(image.Data[i * 3 + c] * 255 + 0.5f), 0, 255);
+            var scores = new float[captions.Length];
+            for (int k = 0; k < captions.Length; k++) scores[k] = await scorer.ScoreAsync(rgba, image.Width, image.Height, captions[k]);
+            best[file] = Array.IndexOf(scores, scores.Max());
+            report.AppendLine($"{file}: prompt {scores[0]:F3} | " + string.Join(" | ", captions.Skip(1).Select((c, k) => $"{c} {scores[k + 1]:F3}")) + $" -> best: {captions[best[file]][..Math.Min(40, captions[best[file]].Length)]}");
+        }
+        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "prompt_match_calibration.txt"), report.ToString());
+        TestContext.Out.WriteLine(report);
+        Assert.That(best["ltx257_frame000.png"], Is.EqualTo(0), "the good frame matches its own prompt best");
+        Assert.That(best["ltx257_frame100.png"], Is.Not.EqualTo(0), "the grid frame does not match the prompt best");
+    }
+
+    const string TjsLibraryPrompt ="A whimsical, brightly lit storybook library rendered in a lush 3D animated film style. Diverse woodland animals dressed "
         + "in miniature vintage clothing sit on oversized cushions and wooden stools reading glowing picture books. A bespectacled badger flips a page as a "
         + "tiny mouse perched on a teacup points at the text, and an owl on a high chandelier watches from above. Warm lantern light mixes with soft window "
         + "light. Smooth, gentle panning shot from left to right, vibrant colors, soft shadows, expressive character animations, and rich atmospheric depth.";

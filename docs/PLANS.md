@@ -79,8 +79,10 @@ improve quality testing.
 - **Better models (TJ), in order:** (1) a Wan 2.2 TI2V 5B Example (runs in the browser since ML 5.8.24; visitors only see LTX 2B) with
   a large variant at its native 1280x704, frames scored; (2) LTX-2 19B as an Example once its browser run fits (RangeStreamModelSource);
   (3) Wan 2.2 14B. Each gets the frame check and a look before it is called ready.
-- **Quality checks, next:** a prompt-match score (CLIP image-text similarity of sampled frames vs the prompt, against a threshold
-  measured on good runs) so "a picture, but the wrong one" fails too; temporal check (a whole-frame jump between neighbours outside a
+- **Quality checks:** prompt match DONE in the desktop tests 12-14 (3a4a3ab: SpawnDev.ILGPU.ML PromptMatchScorer, CLIP ViT-B/32; a frame
+  fails when a generic failure caption beats its prompt; red-checked: TJ's grid clip 6/9 off-prompt, good clips 0/9). NEXT: the same in
+  the browser drives: a Studio switch ?promptmatch=1 that, after each run, scores the result pictures / sampled frames against the
+  workflow's positive prompt in the page and logs [promptmatch] lines (OFF-PROMPT fails the drive); then temporal check (a whole-frame jump between neighbours outside a
   scene cut). Codecs sequential WebP decode asked of Geordi (VideoQuality's desktop scoring is O(N^2): 7 of the CUDA test's 35 min).
 
 ## NOW (2026-12-10): the UI freezes during big runs; the engine moves into a worker (TJ)

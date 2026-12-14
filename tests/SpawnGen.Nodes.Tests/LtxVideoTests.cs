@@ -200,6 +200,44 @@ public class LtxVideoTests
         Assert.That(wrong, Is.Empty, "clips the check judged against their label");
     }
 
+    /// <summary>
+    /// Codecs 1.1.16's one-pass WebPDecoderGpu.DecodeFramesAsync (used by VideoQuality.ScoreWebPAsync) gives the same canvas, byte for byte,
+    /// as DecodeFrameAsync (which re-composites from frame 0 for each frame) at every 8th frame of real clips (env CLIP_CHECK_FILES, ';'
+    /// separated), and how much faster it is. Writes decode_frames_check.txt.
+    /// </summary>
+    [Test, Explicit("Needs a GPU and CLIP_CHECK_FILES (saved animated WebPs).")]
+    public async Task One_pass_frame_decode_matches_per_frame_decode_on_real_clips()
+    {
+        var files = Environment.GetEnvironmentVariable("CLIP_CHECK_FILES");
+        if (string.IsNullOrEmpty(files)) Assert.Ignore("CLIP_CHECK_FILES is not set.");
+        using var runtime = new MlRuntime(new DesktopModelSource(Path.GetTempPath(), MlRuntime.RepoFolders));
+        using var decoder = new SpawnDev.Codecs.Images.WebP.WebPDecoderGpu(runtime.Accelerator);
+        var report = new System.Text.StringBuilder(); int mismatches = 0;
+        foreach (var path in files!.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var file = await File.ReadAllBytesAsync(path);
+            int frames = (await decoder.ReadFramesAsync(file)).Length;
+            var picks = new HashSet<int>(Enumerable.Range(0, frames).Where(f => f % 8 == 0 || f == frames - 1));
+            var onePass = new Dictionary<int, byte[]>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await decoder.DecodeFramesAsync(file, (info, image) => { onePass[info.Index] = image.Pixels; return Task.CompletedTask; }, picks.Contains);
+            double oneSeconds = clock.Elapsed.TotalSeconds;
+            clock.Restart();
+            int bad = 0;
+            foreach (var f in picks.Order())
+            {
+                var single = await decoder.DecodeFrameAsync(file, f);
+                if (!onePass.TryGetValue(f, out var px) || !px.AsSpan().SequenceEqual(single.Pixels)) bad++;
+            }
+            double perFrameSeconds = clock.Elapsed.TotalSeconds;
+            mismatches += bad;
+            report.AppendLine($"{Path.GetFileName(path)}: {frames} frames, {picks.Count} compared, {onePass.Count} delivered, {bad} differ; one pass {oneSeconds:F1} s vs per frame {perFrameSeconds:F1} s");
+        }
+        File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "decode_frames_check.txt"), report.ToString());
+        TestContext.Out.WriteLine(report);
+        Assert.That(mismatches, Is.Zero, "frames where the one-pass canvas differs from DecodeFrameAsync's");
+    }
+
     const string TjsLibraryPrompt ="A whimsical, brightly lit storybook library rendered in a lush 3D animated film style. Diverse woodland animals dressed "
         + "in miniature vintage clothing sit on oversized cushions and wooden stools reading glowing picture books. A bespectacled badger flips a page as a "
         + "tiny mouse perched on a teacup points at the text, and an owl on a high chandelier watches from above. Warm lantern light mixes with soft window "

@@ -145,15 +145,17 @@ static class VideoQuality
         var picks = new List<int>();
         for (int f = 0; f < frames; f += step) picks.Add(f);
         if ((frames - 1) % step != 0) picks.Add(frames - 1);
+        var promptPicks = new HashSet<int>(picks.Where((f, k) => k % promptEvery == 0 || k == picks.Count - 1));
+        var wanted = new HashSet<int>(picks);
         var scores = new List<FrameScore>();
-        for (int k = 0; k < picks.Count; k++)
-            scores.Add(await ScoreAsync(decoder, file, picks[k], k % promptEvery == 0 || k == picks.Count - 1 ? scorer : null, prompt));
+        // one pass through the animation (Codecs 1.1.16 DecodeFramesAsync; DecodeFrameAsync re-composited from frame 0 for every pick: O(N^2))
+        await decoder.DecodeFramesAsync(file, async (info, image) =>
+            scores.Add(await ScoreAsync(image, info.Index, promptPicks.Contains(info.Index) ? scorer : null, prompt)), wanted.Contains);
         return scores;
     }
 
-    static async Task<FrameScore> ScoreAsync(WebPDecoderGpu decoder, byte[] file, int frame, SpawnDev.ILGPU.ML.Assets.PromptMatchScorer? scorer, string? prompt)
+    static async Task<FrameScore> ScoreAsync(SpawnDev.Codecs.Images.DecodedImage image, int frame, SpawnDev.ILGPU.ML.Assets.PromptMatchScorer? scorer, string? prompt)
     {
-        var image = await decoder.DecodeFrameAsync(file, frame);
         int w = image.Info.Width, h = image.Info.Height;
         double mean = 0;
         for (int i = 0; i < w * h; i++) mean += 0.299 * image.Pixels[i * 4] + 0.587 * image.Pixels[i * 4 + 1] + 0.114 * image.Pixels[i * 4 + 2];

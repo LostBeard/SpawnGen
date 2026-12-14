@@ -13,8 +13,9 @@ browser, with no Python. SpawnGen also works out the SpawnDev libraries on a rea
 chunks sliced the neighbour table wrongly for non-27-tap convs, Tuvok), upscaled LTX clips come out at the size set (ResizeToRequest),
 the Wan 2.2 5B Turbo Example (18 Examples), RazorRenderer 2.2.9, Server on ASP.NET 10.0.16. Every drive now scores sampled frames of
 every clip (result-checks.js; VideoQuality.cs in the tests), red-checked on TJ's bad clip. See "NOW (2026-12-13)" below.
-Open: MultiMedia 2.6.2 (pushed 12-13, CVE-2026-136568) -> bump SpawnGen when indexed (clears the last NU1903 with RTC); Seven: RTC on
-10.0.16 (_DevComms note). Data's ILGPU 5.4.75 is held for 4 defect classes found by the NV1080 gate (CUDA math without libdevice,
+Open: MultiMedia 2.6.2 (pushed 12-13, CVE-2026-136568) -> bump SpawnGen when indexed (clears the last NU1903 with RTC); Seven (12-13): RTC 2.5.16 / Swarm 0.3.12 / Hive 0.3.7 /
+WebTorrent 4.2.15 on 10.0.16 coming: bump SpawnGen to them and DROP the direct SpawnDev.RTC ref (Swarm 0.3.12 brings RTC 2.5.16); hub.spawndev.com
+redeploy on runtime 10.0.16 is Seven's. Data's ILGPU 5.4.75 is held for 4 defect classes found by the NV1080 gate (CUDA math without libdevice,
 CuRand skip, ProcessRunner result race, Velocity spin under contention): one more NV1080 gate when Data asks. Drives: serve local
 publishes on ONE port (5307): each port is its own model cache (L: filled 12-13). Next: prompt-match quality score, LTX-2 / Wan 14B.
 

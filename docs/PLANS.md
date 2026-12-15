@@ -24,7 +24,10 @@ meet on wss://hub.spawndev.com:44365/announce; BS-to-BS pairs connect only RELAY
 GetSelectedRouteAsync() (direct / relayed) in the page state. BS Windows = 4 weak cores, no GPU. CHECK: the Studio shares the origin
 lostbeard.github.io with every SpawnDev demo (one OPFS / localStorage): are SpawnGen's model cache, settings and hive membership namespaced?
 (2) The 10 UI drives in parallel sessions; (3) light examples on Apple Silicon (M4/M6 Metal: the platform NV1080 lacks; BrowserStack
-Windows has no GPU). Heavy models stay on NV1080 (fresh profile per session). How: Data's BrowserStackRemote.cs (SpawnDev.ILGPU PMT;
+Windows has no GPU). TJ 12-15: the BS Macs are real Apple Silicon with GPU speed rivaling or beating his RTX 4070, so HEAVY examples can
+run there too: split the 18 examples over 4 Mac sessions in parallel (the live check and pre-deploy examples go from ~30 min serial to
+~the longest example); first measure the per-session model download (fresh profile each time: LTX ~8 GB, Wan ~13 GB, TRELLIS ~10 GB) from
+BS's datacenter. NV1080 stays the Windows / NVIDIA / D3D12 check (the TDR class of bugs only shows there). How: Data's BrowserStackRemote.cs (SpawnDev.ILGPU PMT;
 ConnectAsync wss://cdp.browserstack.com/playwright, caps, ping every 20 s), BrowserStackLocal.exe for localhost. Needs
 BROWSERSTACK_USERNAME / BROWSERSTACK_ACCESS_KEY in NV1080's user env (TJ). Test time (TJ 12-15): profile SpawnGen's suite (6 min),
 pre-deploy drives (40 min) and live check (70 min) and cut them.

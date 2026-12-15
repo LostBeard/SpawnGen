@@ -16,6 +16,7 @@ const BASE = process.env.STUDIO_URL || 'http://localhost:5300/';
 // EXTRA_QUERY: more switches for the page (e.g. unetprofile=1)
 const QUERY = [process.env.NODETIMES === '1' ? 'nodetimes=1' : '', process.env.NO_WARMUP === '1' ? 'warmcodecs=off' : '', process.env.EXTRA_QUERY || ''].filter(Boolean).join('&');
 const URL = QUERY ? BASE + (BASE.includes('?') ? '&' : '?') + QUERY : BASE;
+const BS = process.env.BS === '1';
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
 const EXAMPLES = path.join(__dirname, '..', '..', 'src', 'SpawnGen.Studio', 'wwwroot', 'examples');
@@ -23,22 +24,34 @@ const all = JSON.parse(fs.readFileSync(path.join(__dirname, 'example-variants.js
 // EXAMPLE + SET (JSON: node id -> input -> value): one ad-hoc variant instead of the file (to find where a setting starts to fail)
 // SET may be a JSON array of sets: each runs in turn in the same page (a second run shows what the first left warm)
 if (process.env.SET) { const exName = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'SpawnGen.Studio', 'wwwroot', 'examples', 'index.json'), 'utf8')).find(e => e.file === process.env.EXAMPLE).name; const sets = [].concat(JSON.parse(process.env.SET)); all.splice(0, all.length, ...sets.map(set => ({ example: process.env.EXAMPLE, example_name: exName, name: 'ad hoc ' + JSON.stringify(set), set }))); }
-const variants = all.filter(v => {
+// QUERY_SEQUENCE='a=0|a=1|...': every variant runs once per entry, the page reloaded with that entry added to the query first (an A/B in
+// ONE browser: on BrowserStack each session is another machine, M4 or M6 at random)
+const SEQ = process.env.QUERY_SEQUENCE ? process.env.QUERY_SEQUENCE.split('|') : null;
+const variants0 = all.filter(v => {
   const large = v.name.startsWith('large: ');
   if (process.env.LARGE === '0' && large) return false;
   if (process.env.LARGE === 'only' && !large) return false;
   return !process.env.ONLY || process.env.ONLY.split('|').some(o => v.name.includes(o) || v.example_name.includes(o));
 });
+const variants = SEQ ? SEQ.flatMap(q => variants0.map(v => ({ ...v, query: q, name: q + ' ' + v.name }))) : variants0;
 
 (async () => {
   // CLEAR_GPU_CACHE=1: Chrome keeps compiled WebGPU pipelines on disk per profile (Dawn's cache, keyed by the WGSL; Geordi 2026-12-07), so a
   // 'first use' in a long-lived profile is often a cache hit: removed here for honest cold timings (the models stay)
   if (process.env.CLEAR_GPU_CACHE === '1') for (const d of ['DawnWebGPUCache', 'DawnGraphiteCache', 'GPUCache']) fs.rmSync(path.join(process.env.PROFILE || path.join(OUT, 'site-profile'), 'Default', d), { recursive: true, force: true });
-  // the site drive's profile by default: its origins' models are already downloaded
-  const context = await chromium.launchPersistentContext(process.env.PROFILE || path.join(OUT, 'site-profile'), {
-    executablePath: CHROME, headless: true, viewport: { width: 1600, height: 900 },
-    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'],
-  });
+  // BS=1: a BrowserStack session (browserstack.js; BS_OS, BS_OS_VERSION, BS_NAME, BS_LOCAL_ID for a localhost STUDIO_URL), as in drive-site-examples
+  let browser = null, context;
+  if (BS) {
+    browser = await require('./browserstack').connect({ os: process.env.BS_OS, osVersion: process.env.BS_OS_VERSION, name: process.env.BS_NAME || 'example variants',
+      local: !!process.env.BS_LOCAL_ID, localIdentifier: process.env.BS_LOCAL_ID });
+    context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+  } else {
+    // the site drive's profile by default: its origins' models are already downloaded
+    context = await chromium.launchPersistentContext(process.env.PROFILE || path.join(OUT, 'site-profile'), {
+      executablePath: CHROME, headless: true, viewport: { width: 1600, height: 900 },
+      args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'],
+    });
+  }
   const page = context.pages()[0] || await context.newPage();
   await page.addInitScript(() => {
     window.__resultBlobs = [];
@@ -103,9 +116,15 @@ const variants = all.filter(v => {
       }
     };
   });
-  await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
-  const adapter = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a ? `${a.info.vendor} ${a.info.description} ${a.info.backend || ''}` : 'none'; });
-  console.log(`ADAPTER ${adapter} | ${URL} | ${variants.length} of ${all.length} variants`);
+  const urlFor = q => q ? URL + (URL.includes('?') ? '&' : '?') + q : URL;
+  let currentQuery = SEQ ? SEQ[0] : '';
+  await page.goto(urlFor(currentQuery)); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
+  const adapter = await page.evaluate(async () => {
+    const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    let gl = ''; try { const c = document.createElement('canvas').getContext('webgl2'); const e = c && c.getExtension('WEBGL_debug_renderer_info'); gl = e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; } catch (x) { }
+    return (a ? `${a.info.vendor} ${a.info.description} ${a.info.backend || ''}` : 'none') + (gl ? ` | WebGL: ${gl}` : '');
+  });
+  console.log(`ADAPTER ${adapter} | ${URL} | ${variants.length} of ${all.length} variants${SEQ ? ' (x' + SEQ.length + ' queries)' : ''}`);
   const read = async (sel, t = 120000) => (await page.locator(sel).first().textContent({ timeout: t }).catch(() => null)) ?? '';
   const runs = async () => parseInt(((await read('.toolbar')).match(/History \((\d+)\)/) || [])[1] || '0', 10);
   // every result picture must decode, and must not be one flat colour (a NaN or an all-zero latent decodes to a black picture that opens fine).
@@ -133,6 +152,12 @@ const variants = all.filter(v => {
   };
   const results = [];
   for (const [n, v] of variants.entries()) {
+    if (SEQ && v.query !== currentQuery) {
+      currentQuery = v.query;
+      console.log(`  reload with ${currentQuery}`);
+      if (process.env.NODETIMES === '1') fs.appendFileSync(path.join(OUT, 'variants-console.log'), `=== QUERY ${currentQuery}` + String.fromCharCode(10));
+      await page.goto(urlFor(currentQuery)); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
+    }
     problems = []; trace = [];
     // the Example from the menu: its pictures go into the input store as a visitor's do
     await page.click('button:has-text("Examples")'); await page.waitForSelector('.menu');
@@ -254,6 +279,8 @@ const variants = all.filter(v => {
     await page.waitForTimeout(+(process.env.AFTER_WAIT_S || 20) * 1000);
     console.log('  after-js wait done at ' + new Date().toISOString().slice(11, 23));
   }
+  if (BS) await require('./browserstack').markSession(page, !failed.length, `${results.length - failed.length} of ${results.length} variants ran clean`);
   await context.close();
+  if (browser) await browser.close();
   process.exit(failed.length ? 1 : 0);
-})().catch(e => { console.error('SCRIPT ERROR', e); process.exit(2); });
+})().catch(e => { console.error('SCRIPT ERROR', BS ? require('./browserstack').mask(e && e.stack || e) : e); process.exit(2); });

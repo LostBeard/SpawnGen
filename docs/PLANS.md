@@ -7,6 +7,16 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
+## START HERE (state at 2026-12-15 early, Lore)
+
+**Live on BOTH sites: ef42c4b** (built 2026-12-15 07:39 UTC, live-checked: drive.js + 18/18 examples on each, TJ's LTX 1024x768x257 on the
+Space clean): SpawnDev.ILGPU 5.4.75, ILGPU.ML 5.8.69 (TRELLIS.2 browser TDR fix: Submit after every mesh-tail pass; found 12-14 by
+Display event 4101 after Wan 2.2), Codecs 1.1.16 (one-pass WebP frame decode: clip checks 13x faster), MultiMedia 2.6.2 / Swarm 0.3.12 /
+Hive 0.3.7 / RazorRenderer 2.2.9 (CVE-2026-136568 cleared). Lesson: ILGPU 5.4.75 + ML 5.8.67 made the LLM example 263 s (accurate
+MathF default); ML 5.8.69 keeps fast exp (42 s): always pair ILGPU and ML releases.
+Next: Codecs 1.1.17 (AV1 decoder, VP9 profiles 1-3) sweep running on NV1080 for Geordi, then SpawnGen's Load Video gets AV1 (ComfyUI
+SaveVideo AV1 files); the browser prompt-match switch (?promptmatch=1); LTX-2 / Wan 14B examples.
+
 ## START HERE (state at 2026-12-13 evening, Lore)
 
 **Live on BOTH sites: 466f800** (built 2026-12-13 22:31 UTC): TJ's LTX grid clip FIXED (ML 5.8.67: SparseKernels.ConvTaps' browser

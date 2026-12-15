@@ -62,6 +62,8 @@ let browser = null;
   let trace = [];
   // HEAP=1: the page opens with ?heap=1 and prints a [heap] line for each node that brings tensors into the .NET heap (PLANS S5: none should)
   let heap = [];
+  // ML's model downloader reports storage-quota evictions ([ModelDownload] ... freed M bytes ... resuming): always shown
+  page.on('console', m => { if (/^\[ModelDownload\]/.test(m.text())) console.log('    ' + m.text().slice(0, 220)); });
   page.on('console', m => { const t = m.text(); if (m.type() === 'error') problems.push(t.slice(0, 300)); if (/^\[(stage|gpu|models)\]/.test(t)) trace.push(t.slice(0, 220)); if (/^\[heap\]/.test(t)) heap.push(t.slice(0, 220)); });
   page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
   await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);

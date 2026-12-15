@@ -7,6 +7,20 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
+## NOW (2026-12-15 morning): the live site is broken on Apple Silicon; fix verified, deploy after Geordi's sweep (TJ)
+
+First BrowserStack run (Mac, Apple M6, Metal): the LIVE site (ef42c4b, ILGPU 5.4.75 + ML 5.8.69) made noise for SD-Turbo, SD 1.5, Hires
+fix, FLUX.2 Klein, RMBG, depth and upscale, and drive-site-examples said PASS. Cause: a WGSL shared-tile vec4 race Metal loses writes on
++ Metal accurate-math regrouping (Tuvok/Data), fixed in ILGPU 5.4.77 + ML 5.8.70. Branch metal-fix (2bfba4c) has the bump: all 8 examples
+correct on the Mac. TJ chose to wait for Geordi's Codecs 1.1.17 sweep on NV1080 (~14:00) before NV1080's pre-deploy GPU checks, then deploy
+both sites and live-check them on NV1080 AND on BrowserStack Macs (M4 too if one comes up).
+- New test: drive-site-examples RESULTS_DIR / REFERENCE_DIR (64x64 RGB mean abs diff > REF_MAE 15 fails): red-checked broken (27-165)
+  vs fixed (0.0) on two Macs. TODO: references from NV1080 and the Mac -> cross-GPU good-vs-good margin, then make the reference check part
+  of every live check (reference set kept in the repo or on Y:).
+- Finding: fresh BrowserStack profile, FLUX.2 Klein after SD-Turbo + SD 1.5: "exceed its storage quota" -> the Studio fails instead of
+  making room (TJ's keep-models default vs a full disk: needs a decision; check what comparable apps do).
+- Timing on the Mac (M6, fresh profile incl. downloads): SD-Turbo 55-72 s, SD 1.5 75-118 s, FLUX.2 Klein 91-141 s, Hires 41-45 s.
+
 ## START HERE (state at 2026-12-15 early, Lore)
 
 **Live on BOTH sites: ef42c4b** (built 2026-12-15 07:39 UTC, live-checked: drive.js + 18/18 examples on each, TJ's LTX 1024x768x257 on the

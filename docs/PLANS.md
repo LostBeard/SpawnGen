@@ -7,7 +7,15 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
-## NOW (2026-12-15 morning): the live site is broken on Apple Silicon; fix verified, deploy after Geordi's sweep (TJ)
+## NOW (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
+
+LIVE on both sites (built 20:07 UTC): ILGPU 5.4.77, ML 5.8.71 (TJ's full-storage rule: stream uncached rather than evict this session's
+files), Codecs 1.1.16. Live check: BrowserStack Mac (M6) Pages 8/8 + Space 8/8 and NV1080 18/18 + 18/18, every picture matching the repo's
+known-good references (tools/studio-browser-test/references; NVIDIA vs Apple M6 differ by <= 1 level, broken results 27-165, limit 5);
+TJ's LTX 257 clean on the Space. SD 1.5 768 warm UNet call 569 ms GPU (was 638). Next: AV1 in Load Video (Codecs 1.1.17, ML 5.8.72),
+the BrowserStack hive drive (Hive 0.3.8 / Swarm 0.3.14 first), parallel UI drives on BrowserStack, then SpawnGen's own test time.
+
+## (2026-12-15 morning) the live site was broken on Apple Silicon; fix verified, deploy after Geordi's sweep (TJ)
 
 First BrowserStack run (Mac, Apple M6, Metal): the LIVE site (ef42c4b, ILGPU 5.4.75 + ML 5.8.69) made noise for SD-Turbo, SD 1.5, Hires
 fix, FLUX.2 Klein, RMBG, depth and upscale, and drive-site-examples said PASS. Cause: a WGSL shared-tile vec4 race Metal loses writes on

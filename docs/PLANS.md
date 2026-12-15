@@ -14,6 +14,14 @@ Space clean): SpawnDev.ILGPU 5.4.75, ILGPU.ML 5.8.69 (TRELLIS.2 browser TDR fix:
 Display event 4101 after Wan 2.2), Codecs 1.1.16 (one-pass WebP frame decode: clip checks 13x faster), MultiMedia 2.6.2 / Swarm 0.3.12 /
 Hive 0.3.7 / RazorRenderer 2.2.9 (CVE-2026-136568 cleared). Lesson: ILGPU 5.4.75 + ML 5.8.67 made the LLM example 263 s (accurate
 MathF default); ML 5.8.69 keeps fast exp (42 s): always pair ILGPU and ML releases.
+**BrowserStack (TJ 2026-12-15; 5 parallel sessions shared by the crew, put counts on the board):** (1) the hive across real networks:
+NV1080 Chrome as owner + 2-3 BrowserStack Macs as peers on the live site (no tunnel): visibility both ways, an offloaded node returns a
+correct (scored) result, no peer drops while the owner is busy (PLANS' two-device / cross-network hive drives); ask Seven's RTC/WebTorrent
+setup. (2) The 10 UI drives in parallel sessions; (3) light examples on Apple Silicon (M4/M6 Metal: the platform NV1080 lacks; BrowserStack
+Windows has no GPU). Heavy models stay on NV1080 (fresh profile per session). How: Data's BrowserStackRemote.cs (SpawnDev.ILGPU PMT;
+ConnectAsync wss://cdp.browserstack.com/playwright, caps, ping every 20 s), BrowserStackLocal.exe for localhost. Needs
+BROWSERSTACK_USERNAME / BROWSERSTACK_ACCESS_KEY in NV1080's user env (TJ). Test time (TJ 12-15): profile SpawnGen's suite (6 min),
+pre-deploy drives (40 min) and live check (70 min) and cut them.
 Next: Codecs 1.1.17 (AV1 decoder, VP9 profiles 1-3) sweep running on NV1080 for Geordi, then SpawnGen's Load Video gets AV1 (ComfyUI
 SaveVideo AV1 files); the browser prompt-match switch (?promptmatch=1); LTX-2 / Wan 14B examples.
 

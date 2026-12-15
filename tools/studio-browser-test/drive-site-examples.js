@@ -17,11 +17,12 @@ const URL = QUERY ? BASE + (BASE.includes('?') ? '&' : '?') + QUERY : BASE;
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
 const RESULTS_DIR = process.env.RESULTS_DIR || path.join(__dirname, 'out', process.env.BS === '1' ? 'site-results-bs' : 'site-results');
-const REFERENCE_DIR = process.env.REFERENCE_DIR || '';
+// the known-good set kept in the repo (references/README.md) unless REFERENCE_DIR names another (REFERENCE_DIR=none: no comparison)
+const REFERENCE_DIR = process.env.REFERENCE_DIR === 'none' ? '' : (process.env.REFERENCE_DIR || path.join(__dirname, 'references'));
 // REF_MAE: the largest mean absolute difference (0-255, over 64x64 RGB thumbnails) a result may have from its reference. Calibrated 2026-12-15:
 // Apple Metal's broken results 29-167 from the good ones (the empty green cutout 29.1, where correlation still said 0.86); correct pose
-// results 0.8-3.3. Re-measure across GPUs (good vs good) before tightening.
-const REF_MAE = +(process.env.REF_MAE || 15);
+// results 0.8-3.3; the same good results on NVIDIA (RTX 2060, D3D12) vs Apple M6 (Metal) < 0.01 (max 1 level). Limit 5.
+const REF_MAE = +(process.env.REF_MAE || 5);
 
 // BS=1: run on a BrowserStack session instead of the local Chrome (browserstack.js; BS_OS 'OS X' (default, Apple Silicon GPU) or 'Windows',
 // BS_OS_VERSION, BS_NAME; BS_LOCAL_ID = a running BrowserStackLocal's --local-identifier, for a localhost STUDIO_URL). A fresh profile every session, so every model downloads again: the drive prints each example's time.

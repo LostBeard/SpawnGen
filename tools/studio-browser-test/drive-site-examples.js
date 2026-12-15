@@ -16,12 +16,29 @@ const QUERY = [process.env.NODETIMES === '1' ? 'nodetimes=1' : '', parseInt(proc
 const URL = QUERY ? BASE + (BASE.includes('?') ? '&' : '?') + QUERY : BASE;
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
+const RESULTS_DIR = process.env.RESULTS_DIR || path.join(__dirname, 'out', process.env.BS === '1' ? 'site-results-bs' : 'site-results');
+const REFERENCE_DIR = process.env.REFERENCE_DIR || '';
+// REF_MAE: the largest mean absolute difference (0-255, over 64x64 RGB thumbnails) a result may have from its reference. Calibrated 2026-12-15:
+// Apple Metal's broken results 29-167 from the good ones (the empty green cutout 29.1, where correlation still said 0.86); correct pose
+// results 0.8-3.3. Re-measure across GPUs (good vs good) before tightening.
+const REF_MAE = +(process.env.REF_MAE || 15);
 
+// BS=1: run on a BrowserStack session instead of the local Chrome (browserstack.js; BS_OS 'OS X' (default, Apple Silicon GPU) or 'Windows',
+// BS_OS_VERSION, BS_NAME; BS_LOCAL_ID = a running BrowserStackLocal's --local-identifier, for a localhost STUDIO_URL). A fresh profile every session, so every model downloads again: the drive prints each example's time.
+const BS = process.env.BS === '1';
+let browser = null;
 (async () => {
-  const context = await chromium.launchPersistentContext(path.join(OUT, 'site-profile'), {
-    executablePath: CHROME, headless: true, viewport: { width: 1600, height: 900 },
-    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'],
-  });
+  let context;
+  if (BS) {
+    browser = await require('./browserstack').connect({ os: process.env.BS_OS, osVersion: process.env.BS_OS_VERSION, name: process.env.BS_NAME || 'site examples',
+      local: !!process.env.BS_LOCAL_ID, localIdentifier: process.env.BS_LOCAL_ID });
+    context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+  } else {
+    context = await chromium.launchPersistentContext(path.join(OUT, 'site-profile'), {
+      executablePath: CHROME, headless: true, viewport: { width: 1600, height: 900 },
+      args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'],
+    });
+  }
   const page = context.pages()[0] || await context.newPage();
   // Every result file the page turns into a blob URL is kept, so each run's pictures can be decoded: a run that "ends" with a file nobody can
   // open is a failure (2026-11-20: the live site's Save Image PNGs had a broken deflate stream and the drive still said PASS).
@@ -48,7 +65,12 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
   page.on('console', m => { const t = m.text(); if (m.type() === 'error') problems.push(t.slice(0, 300)); if (/^\[(stage|gpu|models)\]/.test(t)) trace.push(t.slice(0, 220)); if (/^\[heap\]/.test(t)) heap.push(t.slice(0, 220)); });
   page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
   await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
-  const adapter = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a ? `${a.info.vendor} ${a.info.description} ${a.info.backend || ''}` : 'none'; });
+  // the WebGPU adapter says "apple" on a Mac; the WebGL renderer names the chip (BrowserStack hands out M4 or M6 at random, and they differ)
+  const adapter = await page.evaluate(async () => {
+    const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    let gl = ''; try { const c = document.createElement('canvas').getContext('webgl2'); const e = c && c.getExtension('WEBGL_debug_renderer_info'); gl = e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; } catch (x) { }
+    return (a ? `${a.info.vendor} ${a.info.architecture || ''} ${a.info.description} ${a.info.backend || ''}` : 'none') + (gl ? ` | WebGL: ${gl}` : '');
+  });
   console.log('ADAPTER ' + adapter + ' | ' + URL);
   await page.click('button:has-text("Examples")'); await page.waitForSelector('.menu');
   const labels = (await page.locator('.menu li').allTextContents()).map(s => s.trim()).filter(s => !/Starter/.test(s));
@@ -78,6 +100,41 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('BAD RESULT ' + bad); }
+    // Every result picture is saved as <RESULTS_DIR>/<example slug>-<n>.<ext>, and with REFERENCE_DIR each is compared with the same file
+    // from a known-good run: a fixed seed gives nearly the same picture on any GPU, so the 64x64 grey thumbnails of result and reference must
+    // be close: mean absolute difference of their 64x64 RGB thumbnails at most REF_MAE (correlation is printed alongside). 2026-12-15: on Apple Metal (BrowserStack) the live site made noise for nearly every example and the
+    // drive still said PASS, because "decodes and is not one flat colour" lets noise through. Animated results compare their first frame.
+    if (outcome === 'ran') {
+      const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const files = await page.evaluate(async from => Promise.all(window.__resultBlobs.slice(from).filter(b => /^image\//.test(b.type)).map(async b => {
+        const bytes = new Uint8Array(await b.arrayBuffer()); let s = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        return { type: b.type, data: btoa(s) };
+      })), blobsBefore);
+      fs.mkdirSync(RESULTS_DIR, { recursive: true });
+      for (const [k, f] of files.entries()) {
+        const name = `${slug}-${k + 1}.${f.type.split('/')[1]}`;
+        fs.writeFileSync(path.join(RESULTS_DIR, name), Buffer.from(f.data, 'base64'));
+        if (!REFERENCE_DIR || !fs.existsSync(path.join(REFERENCE_DIR, name))) continue;
+        const ref = fs.readFileSync(path.join(REFERENCE_DIR, name)).toString('base64');
+        const r = await page.evaluate(async ({ a, b, type }) => {
+          const rgb = async b64 => {
+            const blob = new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type });
+            const bmp = await createImageBitmap(blob); const c = new OffscreenCanvas(64, 64), g = c.getContext('2d');
+            g.drawImage(bmp, 0, 0, 64, 64); bmp.close(); const d = g.getImageData(0, 0, 64, 64).data, v = new Float64Array(64 * 64 * 3);
+            for (let i = 0; i < 64 * 64; i++) { v[i * 3] = d[i * 4]; v[i * 3 + 1] = d[i * 4 + 1]; v[i * 3 + 2] = d[i * 4 + 2]; }
+            return v;
+          };
+          const x = await rgb(a), y = await rgb(b); let mx = 0, my = 0, mae = 0;
+          for (let i = 0; i < x.length; i++) { mx += x[i]; my += y[i]; mae += Math.abs(x[i] - y[i]); } mx /= x.length; my /= y.length; mae /= x.length;
+          let sxy = 0, sxx = 0, syy = 0;
+          for (let i = 0; i < x.length; i++) { const p = x[i] - mx, q = y[i] - my; sxy += p * q; sxx += p * p; syy += q * q; }
+          return { corr: sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : (sxx === syy ? 1 : 0), mae };
+        }, { a: f.data, b: ref, type: f.type });
+        console.log(`  reference ${name}: mean difference ${r.mae.toFixed(1)} (0-255), correlation ${r.corr.toFixed(3)}`);
+        if (r.mae > REF_MAE) problems.push(`BAD RESULT ${name} does not match the reference (mean difference ${r.mae.toFixed(1)} > ${REF_MAE}, correlation ${r.corr.toFixed(3)})`);
+      }
+    }
     const shot = path.join(OUT, `site-ex-${i + 1}.png`);
     await page.screenshot({ path: shot }).catch(() => {});
     const errs = problems.filter(p => !/powerPreference/.test(p));
@@ -92,6 +149,13 @@ const MAX = parseInt(process.env.MAX_MINUTES || '30', 10) * 60000;
     else if (process.env.TRACE === '1') for (const l of trace) console.log('    ' + l);   // every stage and node time of a good run
   }
   fs.writeFileSync(path.join(OUT, 'site-examples.json'), JSON.stringify({ url: URL, adapter, results }, null, 1));
+  const allOk = results.every(r => r.outcome === 'ran' && r.errors.length === 0);
+  if (BS) await require('./browserstack').markSession(page, allOk, `${results.filter(r => r.outcome === 'ran' && !r.errors.length).length} of ${results.length} examples ran clean`);
   await context.close();
-  process.exit(results.every(r => r.outcome === 'ran' && r.errors.length === 0) ? 0 : 1);
-})().catch(e => { console.error('SCRIPT ERROR', e); process.exit(2); });
+  if (browser) await browser.close();
+  process.exit(allOk ? 0 : 1);
+})().catch(async e => {
+  console.error('SCRIPT ERROR', BS ? require('./browserstack').mask(e && e.stack || e) : e);
+  if (browser) await browser.close().catch(() => {});
+  process.exit(2);
+});

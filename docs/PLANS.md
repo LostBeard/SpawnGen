@@ -14,6 +14,12 @@ files), Codecs 1.1.16. Live check: BrowserStack Mac (M6) Pages 8/8 + Space 8/8 a
 known-good references (tools/studio-browser-test/references; NVIDIA vs Apple M6 differ by <= 1 level, broken results 27-165, limit 5);
 TJ's LTX 257 clean on the Space. SD 1.5 768 warm UNet call 569 ms GPU (was 638). Next: AV1 in Load Video (Codecs 1.1.17, ML 5.8.72),
 the BrowserStack hive drive (Hive 0.3.8 / Swarm 0.3.14 first), parallel UI drives on BrowserStack, then SpawnGen's own test time.
+- AV1 Load Video (12-15): Geordi builds SpawnDev.Codecs VideoLoaderGpu (WebM V_VP9/V_AV1, MP4 av01 plain + fragmented, IVF; ComfyUI
+  LoadVideo-exact RGB) from my fixtures (_DevComms/2026-12-15-1700-Lore-TO-Geordi-av1-loader-fixtures, made with ComfyUI's own classes:
+  ComfyUI-written AV1 is tagged bt709/sRGB tv range; WebM audio Opus 48 kHz, MP4 audio AAC). AAC goes through SpawnDev.MultiMedia
+  (mine: Media Foundation desktop, WebCodecs AudioDecoder browser), fed by the loader's undecoded-track output. Then SpawnGen's Load
+  Video lists .mp4/.webm/.ivf AV1 with a parity test against the fixtures.
+- Hive 0.3.8 / Swarm 0.3.14 bump done on branch hive-bs (28e6bc2; hive tests 30/30 + 4/4).
 
 ## (2026-12-15 morning) the live site was broken on Apple Silicon; fix verified, deploy after Geordi's sweep (TJ)
 

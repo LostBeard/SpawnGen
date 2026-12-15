@@ -20,6 +20,14 @@ the BrowserStack hive drive (Hive 0.3.8 / Swarm 0.3.14 first), parallel UI drive
   (mine: Media Foundation desktop, WebCodecs AudioDecoder browser), fed by the loader's undecoded-track output. Then SpawnGen's Load
   Video lists .mp4/.webm/.ivf AV1 with a parity test against the fixtures.
 - Hive 0.3.8 / Swarm 0.3.14 bump done on branch hive-bs (28e6bc2; hive tests 30/30 + 4/4).
+- 12-15 late, branch av1-load (c2c980f, on top of hive-bs): Load Video uses Codecs VideoLoaderGpu (1.1.18-local.3: pin 1.1.18 stable when
+  Geordi releases, after the sweep NV1080 runs for him) + MultiMedia 2.6.3 AAC (released). LoadVideoTests 25/25 (ComfyUI's own AV1 files bit
+  for bit); drive-load-video.js 12/12 in Chrome BUT 214-309 s per 24-frame clip (asked Geordi for a stage split). Failed model loads now
+  dispose their built sessions (SD checkpoint, CLIP, Parakeet). Uncommitted, build after the sweep: video MIME types in BrowserEngine.MediaType
+  (an uploaded .mp4 was an image/png blob) and ServerApp.ContentType (octet-stream).
+- Tuvok's SelfD40Vt attention is the ML default from 5.8.73 (2060 neutral, M6 -0.5%, 4070 1.15-1.17x, bit-identical); 5.8.73 stable after
+  Data's ILGPU release (batch records root their upload targets). Then: re-run the BrowserStack Mac small-quota reload case.
+- ?unetts (per-dispatch GPU timestamps) cannot run on Metal: time Macs with ?unetwall.
 
 ## (2026-12-15 morning) the live site was broken on Apple Silicon; fix verified, deploy after Geordi's sweep (TJ)
 

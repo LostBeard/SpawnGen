@@ -16,8 +16,8 @@
     <!-- 5.4.1 corrupts streamed weight uploads on some AMD OpenCL drivers (Polaris): SD-Turbo output turns to noise. 5.4.2 fixes it. -->
     <PackageReference Include="SpawnDev.ILGPU" Version="5.4.77" />
     <!-- platform H.264 (Media Foundation) for LTXV Preprocess: patent-encumbered codecs come from the platform, not SpawnDev.Codecs -->
-    <PackageReference Include="SpawnDev.MultiMedia" Version="2.6.2" />
-    <PackageReference Include="SpawnDev.Codecs" Version="1.1.16" Condition="'$(CodecsProject)' == ''" />
+    <PackageReference Include="SpawnDev.MultiMedia" Version="2.6.3" />
+    <PackageReference Include="SpawnDev.Codecs" Version="1.1.18-local.3" Condition="'$(CodecsProject)' == ''" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SpawnGen.Glsl\SpawnGen.Glsl.csproj" />

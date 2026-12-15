@@ -266,7 +266,11 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
         var source = runtime.ModelSource;
         var acc = runtime.Accelerator;
         onProgress?.Invoke("text_encoder", 0);
-        InferenceSession te, unet, vae;
+        InferenceSession? te = null, unet = null, vae = null;
+        // A load that fails part way (a download refused, a lost device) disposes the sessions it already built: left to the finalizer, their
+        // GPU buffers are released at a later GC while a queued upload may still name them, breaking the NEXT run (Tuvok 2026-12-15).
+        try
+        {
         await using (var m = await source.OpenAsync(repoId, TextEncoderFile))
             te = await InferenceSession.CreateFromOnnxStreamAsync(acc, m,
                 onProgress: (s, p) => onProgress?.Invoke($"text_encoder:{s}", p),
@@ -287,6 +291,12 @@ internal sealed class OnnxCheckpointModels : ICheckpointModels
             vae = await InferenceSession.CreateFromOnnxStreamAsync(acc, m,
                 onProgress: (s, p) => onProgress?.Invoke($"vae_decoder:{s}", p),
                 inputShapes: new Dictionary<string, int[]> { ["latent_sample"] = [1, Checkpoint.LatentChannels, 64, 64] });
+        }
+        catch
+        {
+            vae?.Dispose(); unet?.Dispose(); te?.Dispose();
+            throw;
+        }
 
         // Shapes are fixed across runs, so later runs can serve shape-constant readbacks from a CPU cache.
         te.CacheShapeReadbacks = true;

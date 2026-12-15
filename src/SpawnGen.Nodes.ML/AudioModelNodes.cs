@@ -65,13 +65,23 @@ public sealed class SpeechToText
                 await using var data = await runtime.ModelSource.OpenAsync(Repo, dataFile, context.CancellationToken);
                 return await SpawnDev.ILGPU.ML.InferenceSession.CreateFromOnnxStreamAsync(runtime.Accelerator, graph, externalDataStream: data, ct: context.CancellationToken);
             }
-            var pre = await Open("nemo128.onnx");
-            var enc = await Open("encoder-model.onnx", "encoder-model.onnx.data");
-            var dec = await Open("decoder_joint-model.onnx");
-            string vocab;
-            await using (var v = await runtime.ModelSource.OpenAsync(Repo, "vocab.txt", context.CancellationToken))
-            using (var reader = new StreamReader(v)) vocab = await reader.ReadToEndAsync(context.CancellationToken);
-            return new ParakeetTdtPipeline(pre, enc, dec, runtime.Accelerator, ParakeetTdtPipeline.ParseVocabulary(vocab));
+            SpawnDev.ILGPU.ML.InferenceSession? pre = null, enc = null, dec = null;
+            try
+            {
+                pre = await Open("nemo128.onnx");
+                enc = await Open("encoder-model.onnx", "encoder-model.onnx.data");
+                dec = await Open("decoder_joint-model.onnx");
+                string vocab;
+                await using (var v = await runtime.ModelSource.OpenAsync(Repo, "vocab.txt", context.CancellationToken))
+                using (var reader = new StreamReader(v)) vocab = await reader.ReadToEndAsync(context.CancellationToken);
+                return new ParakeetTdtPipeline(pre, enc, dec, runtime.Accelerator, ParakeetTdtPipeline.ParseVocabulary(vocab));
+            }
+            catch
+            {
+                // a failed load (or a cancelled one) disposes what it built (OnnxCheckpointModels.LoadAsync says why)
+                dec?.Dispose(); enc?.Dispose(); pre?.Dispose();
+                throw;
+            }
         });
 
         var mono = new float[audio.Length];

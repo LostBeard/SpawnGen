@@ -65,11 +65,21 @@ public sealed class ZeroShotClassification
         {
             await using var vision = await runtime.ModelSource.OpenAsync(Repo, "onnx/vision_model.onnx");
             var visionSession = await InferenceSession.CreateFromOnnxStreamAsync(runtime.Accelerator, vision);
-            await using var textModel = await runtime.ModelSource.OpenAsync(Repo, "onnx/text_model.onnx");
-            var textSession = await InferenceSession.CreateFromOnnxStreamAsync(runtime.Accelerator, textModel);
-            var p = new ZeroShotClassificationPipeline(visionSession, textSession, runtime.Accelerator);
-            p.LoadTokenizer(System.Text.Encoding.UTF8.GetString(await runtime.ModelSource.FetchBytesAsync(Repo, "tokenizer.json")));
-            return p;
+            InferenceSession? textSession = null;
+            try
+            {
+                await using var textModel = await runtime.ModelSource.OpenAsync(Repo, "onnx/text_model.onnx");
+                textSession = await InferenceSession.CreateFromOnnxStreamAsync(runtime.Accelerator, textModel);
+                var p = new ZeroShotClassificationPipeline(visionSession, textSession, runtime.Accelerator);
+                p.LoadTokenizer(System.Text.Encoding.UTF8.GetString(await runtime.ModelSource.FetchBytesAsync(Repo, "tokenizer.json")));
+                return p;
+            }
+            catch
+            {
+                // a failed load disposes what it built (OnnxCheckpointModels.LoadAsync says why)
+                textSession?.Dispose(); visionSession.Dispose();
+                throw;
+            }
         });
 
         var text = new System.Text.StringBuilder();

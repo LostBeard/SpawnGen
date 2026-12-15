@@ -7,13 +7,14 @@ namespace SpawnGen.Nodes.ML;
 
 // Written clean-room (docs/CLEANROOM.md) from ComfyUI's /object_info entries and black-box runs (2026-11-12): the files Load Video lists (by
 // extension), what Get Video Components gives for a loaded file (bit depth "8", colour space "sRGB", no audio when the file has none), and Load
-// Video's ui entry. The decoding is SpawnDev.Codecs' WebM loader, whose frames Geordi checked bit for bit against ComfyUI's LoadVideo
-// (Fixtures/codecs-load-refs).
+// Video's ui entry. The decoding is SpawnDev.Codecs' video loader (WebM / Matroska, MP4, IVF; VP9 and AV1), whose frames Geordi checked bit for
+// bit against ComfyUI's LoadVideo (Fixtures/codecs-load-refs, and 2026-12-15 the AV1 files ComfyUI's SaveVideo writes). AAC sound (ComfyUI writes
+// it in MP4) is decoded by SpawnDev.MultiMedia (Media Foundation / WebCodecs), the priming dropped as ffmpeg drops it.
 
 /// <summary>
 /// Load Video: a video file from the input folder as a VIDEO (frames, frame rate, sound). Lists what ComfyUI lists (3gp, avi, m4v, mkv, mov, mp4,
-/// mpeg, mpg, ogv, webm, wmv); SpawnGen decodes WebM with VP9 video (and Opus or Vorbis sound) so far. Frames are RGB in 0..1 (an alpha channel is
-/// dropped, as ComfyUI does); the sound is channels x samples.
+/// mpeg, mpg, ogv, webm, wmv); SpawnGen decodes WebM / Matroska, MP4 / MOV and IVF files with VP9 or AV1 video (Opus, Vorbis or AAC sound) so far.
+/// Frames are RGB in 0..1 (an alpha channel is dropped, as ComfyUI does); the sound is channels x samples.
 /// </summary>
 [Node("LoadVideo", Category = "video", DisplayName = "Load Video")]
 public sealed class LoadVideo
@@ -27,12 +28,17 @@ public sealed class LoadVideo
     public async Task<(VideoClip Video, UiOutput Ui)> ExecuteAsync([Input(OptionsProvider = nameof(VideoNames), Upload = "video")] string file, IServiceProvider services)
     {
         var name = RecordAudio.StripAnnotation(file);
-        if (Path.GetExtension(name).ToLowerInvariant() != ".webm")
-            throw new NotSupportedException($"'{name}': SpawnGen loads WebM (VP9) videos so far; {Path.GetExtension(name)} files are not decoded yet.");
         var bytes = await InputFiles.Store.ReadAsync(name);
         var accelerator = (await GpuHelpers.RuntimeAsync(services)).Accelerator;
-        var video = await new WebMVideoLoaderGpu(accelerator).LoadAsync(bytes);
-        var clip = new VideoClip(Frames(video), video.FrameRate, Audio(video.Audio), "8", "sRGB");
+        LoadedVideo video;
+        try { video = await new VideoLoaderGpu(accelerator).LoadAsync(bytes); }
+        catch (NotSupportedException e)
+        {
+            throw new NotSupportedException($"'{name}': {e.Message} (SpawnGen decodes VP9 and AV1 video in WebM, MKV, MP4, MOV and IVF files so far)", e);
+        }
+        var audio = Audio(video.Audio) ?? await DecodeAacAsync(video.UndecodedAudio);
+        var clip = new VideoClip(Frames(video), video.FrameRate, audio, video.BitDepth.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ColorSpace(video.TransferCharacteristics));
 
         var entry = new ResultFile(Path.GetFileName(name), Path.GetDirectoryName(name)?.Replace('\\', '/') ?? "", "input")
         {
@@ -46,6 +52,17 @@ public sealed class LoadVideo
         return (clip, ui);
     }
 
+    /// <summary>
+    /// Get Video Components' color_space from the stream's transfer characteristics (ITU-T H.273 code), as ComfyUI's VIDEO_TRANSFER_COLOR_SPACES
+    /// maps it: BT.709 (1) and sRGB (13) are "sRGB", HLG (18) "HDR", PQ (16) "HDR PQ", anything else (2 = unspecified) "sRGB".
+    /// </summary>
+    internal static string ColorSpace(int transferCharacteristics) => transferCharacteristics switch
+    {
+        18 => "HDR",
+        16 => "HDR PQ",
+        _ => "sRGB",
+    };
+
     /// <summary>The decoded frames (each H x W x 3 interleaved, ComfyUI's IMAGE layout) as one batch.</summary>
     internal static ImageBatch Frames(LoadedVideo video)
     {
@@ -57,6 +74,21 @@ public sealed class LoadVideo
             Array.Copy(video.Frames[f], 0, batch.Data, f * per, per);
         }
         return batch;
+    }
+
+    /// <summary>
+    /// A sound track the video loader leaves undecoded: AAC (ComfyUI writes it beside the video in MP4) through SpawnDev.MultiMedia, the encoder
+    /// priming dropped and the end padding kept, as ffmpeg (ComfyUI's LoadVideo) does. Null without one; another codec is an error that names it.
+    /// </summary>
+    internal static async Task<AudioClip?> DecodeAacAsync(UndecodedAudio? track)
+    {
+        if (track is null) return null;
+        if (track.Codec != "mp4a") throw new NotSupportedException($"the video's sound is {track.Codec}, which SpawnGen does not decode yet");
+        using var decoder = await SpawnDev.MultiMedia.AudioDecoderFactory.CreateAacAsync(track.Config, track.SampleRate, track.Channels);
+        var packets = track.Packets.Select(p => ((ReadOnlyMemory<byte>)p.Data, p.Pts * 10_000_000L / Math.Max(1, track.Timescale)));
+        var skip = (int)(track.PrimingSamples * track.SampleRate / Math.Max(1, track.Timescale));
+        var samples = await SpawnDev.MultiMedia.AudioDecoderFactory.DecodeAllAsync(decoder, packets, skip);
+        return Audio(new LoadedAudio(decoder.SampleRate, decoder.Channels, samples));
     }
 
     /// <summary>Interleaved samples to channels x samples (ComfyUI's waveform layout); null without sound.</summary>

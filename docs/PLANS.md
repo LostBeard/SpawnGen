@@ -17,7 +17,13 @@ MathF default); ML 5.8.69 keeps fast exp (42 s): always pair ILGPU and ML releas
 **BrowserStack (TJ 2026-12-15; 5 parallel sessions shared by the crew, put counts on the board):** (1) the hive across real networks:
 NV1080 Chrome as owner + 2-3 BrowserStack Macs as peers on the live site (no tunnel): visibility both ways, an offloaded node returns a
 correct (scored) result, no peer drops while the owner is busy (PLANS' two-device / cross-network hive drives); ask Seven's RTC/WebTorrent
-setup. (2) The 10 UI drives in parallel sessions; (3) light examples on Apple Silicon (M4/M6 Metal: the platform NV1080 lacks; BrowserStack
+setup. Seven 12-15: template SpawnDev.WebTorrent/Tools/BrowserStackWebTorrentProbe.cs (one desktop peer + N BS browsers on the live
+demo, one Playwright process, poll window state every 1 s, try/catch the service-worker reload, 240 s deadline, close in finally); peers
+meet on wss://hub.spawndev.com:44365/announce; BS-to-BS pairs connect only RELAYED via the hub's TURN, so SpawnGen needs Swarm 0.3.13+
+(Hive 0.3.8 = Swarm 0.3.14 / RTC 2.5.18; SpawnGen is on Hive 0.3.7 / Swarm 0.3.12): bump first; publish each peer's
+GetSelectedRouteAsync() (direct / relayed) in the page state. BS Windows = 4 weak cores, no GPU. CHECK: the Studio shares the origin
+lostbeard.github.io with every SpawnDev demo (one OPFS / localStorage): are SpawnGen's model cache, settings and hive membership namespaced?
+(2) The 10 UI drives in parallel sessions; (3) light examples on Apple Silicon (M4/M6 Metal: the platform NV1080 lacks; BrowserStack
 Windows has no GPU). Heavy models stay on NV1080 (fresh profile per session). How: Data's BrowserStackRemote.cs (SpawnDev.ILGPU PMT;
 ConnectAsync wss://cdp.browserstack.com/playwright, caps, ping every 20 s), BrowserStackLocal.exe for localhost. Needs
 BROWSERSTACK_USERNAME / BROWSERSTACK_ACCESS_KEY in NV1080's user env (TJ). Test time (TJ 12-15): profile SpawnGen's suite (6 min),

@@ -31,7 +31,9 @@ public sealed class LoadVideo
         var bytes = await InputFiles.Store.ReadAsync(name);
         var accelerator = (await GpuHelpers.RuntimeAsync(services)).Accelerator;
         LoadedVideo video;
-        try { video = await (await WarmedLoaderAsync(accelerator)).LoadAsync(bytes); }
+        // Codecs 1.1.19: a load that starts during the idle warm-up waits for the kernels it needs and builds none twice (SpawnGen's own wait
+        // for the whole warm-up went: it would now also wait for the idle full-parser build, measured no gain on 2026-12-16)
+        try { video = await LoaderFor(accelerator).LoadAsync(bytes); }
         catch (NotSupportedException e)
         {
             throw new NotSupportedException($"'{name}': {e.Message} (SpawnGen decodes VP9 and AV1 video in WebM, MKV, MP4, MOV and IVF files so far)", e);
@@ -82,26 +84,19 @@ public sealed class LoadVideo
 
     /// <summary>
     /// Builds the loader's kernels once (the idle warm-up, CodecWarmUp): every caller gets the same task, so a warm-up already under way is
-    /// joined, never repeated.
+    /// joined, never repeated. First what common files need (AV1 key and motion frames, VP9, the converter, Opus), then the full AV1 parser
+    /// that only files using rare coding tools need (screen recordings, some aomenc output), so even those load warm later.
     /// </summary>
     internal static Task WarmUpAsync(ILGPU.Runtime.Accelerator accelerator)
     {
         var shared = Shared(accelerator);
-        lock (shared) return shared.WarmUp ??= shared.Loader.WarmUpAsync();
+        lock (shared) return shared.WarmUp ??= WarmUpAllAsync(shared.Loader);
     }
 
-    /// <summary>
-    /// The loader, after any warm-up already under way has finished (2026-12-16, Chrome on the RTX 2060: a load that started while the idle
-    /// warm-up ran built the same kernels at the same time on the page's one thread, 206 s for the load and 305 s for the warm-up). A failed
-    /// warm-up is not the load's error: the load builds what it needs itself.
-    /// </summary>
-    internal static async Task<VideoLoaderGpu> WarmedLoaderAsync(ILGPU.Runtime.Accelerator accelerator)
+    static async Task WarmUpAllAsync(VideoLoaderGpu loader)
     {
-        var shared = Shared(accelerator);
-        Task? warm;
-        lock (shared) warm = shared.WarmUp;
-        if (warm is not null) { try { await warm; } catch (Exception) { } }
-        return shared.Loader;
+        await loader.WarmUpAsync();
+        await loader.WarmUpAsync(everyTool: true);
     }
 
     /// <summary>The decoded frames (each H x W x 3 interleaved, ComfyUI's IMAGE layout) as one batch.</summary>

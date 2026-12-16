@@ -1,6 +1,6 @@
 // Opens one page on a BrowserStack session (default an Apple Silicon Mac) and screenshots it after WAIT_S seconds, with the GPU adapter and
 // the console's errors: for checking another site's page on a Mac (Tuvok 2026-12-16: SpawnDev.ILGPU.ML's depth demo after the Metal fix).
-// URL, WAIT_S (default 90), SHOTS (screenshots, one per WAIT_S/SHOTS), OUT_PNG prefix, BS_NAME; credentials from the environment.
+// URL, CLICK (button texts, | separated), WAIT_S (default 90), SHOTS (screenshots, one per WAIT_S/SHOTS), OUT_PNG prefix, BS_NAME; credentials from the environment.
 const fs = require('fs');
 const path = require('path');
 const bs = require('./browserstack');
@@ -20,6 +20,11 @@ const OUT = process.env.OUT_PNG || path.join(__dirname, 'out', 'bs-page');
     return (a ? `${a.info.vendor} ${a.info.architecture || ''}` : 'no webgpu') + ' | ' + gl;
   });
   console.log('ADAPTER ' + adapter + ' | ' + URL);
+  // CLICK='Street|...': buttons (by their text) clicked in turn after the page settles
+  if (process.env.CLICK) {
+    await page.waitForTimeout(8000);
+    for (const t of process.env.CLICK.split('|')) { await page.locator(`button:has-text("${t}")`).first().click(); console.log('clicked ' + t); await page.waitForTimeout(1000); }
+  }
   for (let i = 1; i <= SHOTS; i++) {
     await page.waitForTimeout(WAIT * 1000 / SHOTS);
     await page.screenshot({ path: `${OUT}-${i}.png`, fullPage: true });

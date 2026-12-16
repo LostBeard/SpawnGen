@@ -7,7 +7,20 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
-## NOW (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
+## NOW (2026-12-16): c7d811d LIVE: AV1 Load Video, ML 5.8.73 / ILGPU 5.4.78, Codecs 1.1.18, MultiMedia 2.6.3, Hive 0.3.8
+
+Live check: NV1080 Pages + Space 18/18 each (36 references mean diff 0.0), drive.js, AV1 Load Video 12/12, TJ's LTX 257 clean; BrowserStack
+M6 8/8 + 8/8, M4 small-quota reload case 6/6 (the 12-15 Mac failures fixed in three layers: ML streams uncached on a refused write,
+failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loaders dispose what a failed load built).
+- Load Video: Codecs VideoLoaderGpu (WebM/MKV, MP4/MOV, IVF; VP9 + AV1) bit for bit with ComfyUI's LoadVideo on ComfyUI-written files,
+  AAC via MultiMedia (Media Foundation / WebCodecs), bit_depth + color_space from the stream. One loader per accelerator, warmed while
+  idle; loads join the warm-up. Chrome / 2060: cold first load ~210 s (AV1 kernel build), then 2-3.5 s a 24-frame clip. Codecs 1.1.19
+  (precompiled shaders, parallel pipeline builds, faster AV1 parser) targets the cold load: timing it on the 2060 for Geordi next.
+- Pre-deploy and live chains now include drive-load-video.js (SAME_PAGE=1).
+- Next: Geordi's 1.1.19 cold timing; Tuvok's ML depth demo check on a Mac; BrowserStack hive drive (branch hive-bs merged: Hive 0.3.8
+  live); parallel UI drives on BrowserStack; SpawnGen's own test time (CPU suite 5.3 min, pre-deploy 35 min, live 70 min).
+
+## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 
 LIVE on both sites (built 20:07 UTC): ILGPU 5.4.77, ML 5.8.71 (TJ's full-storage rule: stream uncached rather than evict this session's
 files), Codecs 1.1.16. Live check: BrowserStack Mac (M6) Pages 8/8 + Space 8/8 and NV1080 18/18 + 18/18, every picture matching the repo's

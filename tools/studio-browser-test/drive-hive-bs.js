@@ -4,7 +4,7 @@
 // only a browser's WebGPU can serve: the work crosses from a BrowserStack data centre to this machine and the bytes must match a local run.
 // A reload keeps the owner. Hive 0.3.8 / Swarm 0.3.14 / RTC 2.5.18 brought TURN for peers that cannot reach each other directly.
 // STUDIO_URL (default the live Pages site), TRACKER_URL (default the public hub), BS_OS / BS_OS_VERSION for browser 1, BS_OS2 /
-// BS_OS2_VERSION for browser 2 (default the same as browser 1). Needs a Release build of SpawnGen.Server (SERVER_DLL). Processes stopped by
+// BS_OS2_VERSION for browser 2 (default the same as browser 1), BS_LOCAL_ID (a running BrowserStackLocal, for a localhost STUDIO_URL). Needs a Release build of SpawnGen.Server (SERVER_DLL). Processes stopped by
 // PID; the temp folder is removed; the sessions are marked passed or failed on BrowserStack.
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
@@ -41,7 +41,7 @@ async function until(fn, ms, what) {
   try {
     if (!fs.existsSync(SERVER_DLL)) throw new Error('no SpawnGen.Server build at ' + SERVER_DLL);
     const openBrowser = async (name, osName, osVersion) => {
-      const browser = await bs.connect({ os: osName, osVersion, name: `hive ${name}` });
+      const browser = await bs.connect({ os: osName, osVersion, name: `hive ${name}`, local: !!process.env.BS_LOCAL_ID, localIdentifier: process.env.BS_LOCAL_ID });
       const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
       sessions.push({ browser, page });
       page.on('console', m => log.push(`${name} ${m.type()}: ${m.text().slice(0, 240)}`));
@@ -109,10 +109,46 @@ async function until(fn, ms, what) {
     const sent = spawnSync(DOTNET, [SERVER_DLL, 'hive', 'probe', '--folder', probe, '--backend', backend, '--seconds', '180'], { env, encoding: 'utf8', timeout: 400000 });
     const said = (sent.stdout + sent.stderr).trim().split('\n').filter(l => l.startsWith('probe:')).pop() || (sent.stdout + sent.stderr).trim().slice(-300);
     const servedBy = (said.match(/served by ([0-9a-f]{64})/) || [])[1];
+    if (!(sent.status === 0 && said.includes('bytes match'))) console.log('hive probe output:' + String.fromCharCode(10) + (sent.stdout + sent.stderr).trim().slice(-2500));
     check(`a BrowserStack browser serves this machine's ${backend} slice across networks; bytes match`, sent.status === 0 && said.includes('bytes match') && [ownerId, secondId].includes(servedBy),
       `${said.slice(0, 140)}; ${servedBy === ownerId ? 'the owner' : servedBy === secondId ? 'the second browser' : '?'}; ${((Date.now() - tProbe) / 1000).toFixed(1)} s`);
 
-    // 4. a reload keeps the owner
+    // 4. the network route of every pair (Hive 0.3.9 / Swarm 0.3.15, SwarmSession.GetSelectedRouteAsync; SpawnGen prints
+    // "[hive] route to <peer>: relayed (srflx - relay, udp), local ..., remote ..."): a pair whose two ends are both "host" found itself on one
+    // machine or LAN, which is not a test across networks (Seven 2026-12-16). Browsers print 5, 30 and 120 s after a session starts.
+    await new Promise(r => setTimeout(r, 35000));
+    const routeOf = line => { const m = line.match(/\[hive\] route to ([0-9a-f?]+): (.*)$/); return m ? { peer: m[1], route: m[2] } : null; };
+    const routes = [];
+    for (const l of log) { const r = routeOf(l); if (r) routes.push({ from: l.split(' ')[0], ...r }); }
+    for (const l of (sent.stdout + sent.stderr).split('\n')) { const r = routeOf(l.trim()); if (r) routes.push({ from: 'nv-desktop', ...r }); }
+    // the last route each device printed for each peer
+    const last = new Map(); for (const r of routes) last.set(r.from + '>' + r.peer, r);
+    for (const r of last.values()) console.log(`  route ${r.from} -> ${r.peer}: ${r.route}`);
+    const hostHost = [...last.values()].filter(r => /\(host - host/.test(r.route));
+    const none = [...last.values()].filter(r => /no selected pair/.test(r.route));
+    check('every pair reports a route (owner, second browser and this machine)', last.size >= 3 && none.length === 0, `${last.size} routes; ${none.length} without a selected pair`);
+    check('no pair connected host to host (one machine or LAN)', hostHost.length === 0, hostHost.map(r => `${r.from} -> ${r.peer}`).join(', '));
+    // this machine and a BrowserStack machine are on different networks: a pair between them over a private (RFC 1918) address went through
+    // this LAN (2026-12-16: with a BrowserStackLocal tunnel up, a Mac reached 192.168.1.150 directly and arrived from a LAN VM's address)
+    const privateAddr = a => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|fe80:|fc|fd)/i.test(a || '');
+    // the desktop's key: the peer the browsers name that is neither of them
+    const desktopKey = [...last.values()].map(r => r.peer).find(p => p !== ownerId.slice(0, 12) && p !== secondId.slice(0, 12));
+    const lanPairs = [...last.values()].filter(r => (r.from === 'nv-desktop' || (desktopKey && r.peer === desktopKey))
+      && privateAddr((r.route.match(/remote ([^,\s]+)/) || [])[1]));
+    // ...unless the tracker's TURN relay itself is on this network (TJ's hub.spawndev.com is: its public address is this network's, it lives
+    // on a LAN VM): then the relay hands a BrowserStack browser's packets to this machine from the relay's LAN address, and the route seen
+    // here cannot tell that leg from a LAN pair. The BrowserStack side of such a pair still crossed the internet to reach the relay.
+    const hubHost = new URL(TRACKER_URL).hostname;
+    const hubAddr = await require('dns').promises.lookup(hubHost).then(r => r.address, () => '');
+    const relayAddrs = new Set([...last.values()].filter(r => /relay/.test(r.route)).flatMap(r => [(r.route.match(/local ([^,\s]+)/) || [])[1], (r.route.match(/remote ([^,\s]+)/) || [])[1]]));
+    const hubIsHere = lanPairs.length > 0 && hubAddr && relayAddrs.has(hubAddr) && lanPairs.every(r => /prflx/.test(r.route));
+    if (hubIsHere) console.log(`NOTE the TURN relay (${hubHost} = ${hubAddr}) is on this machine's network: the BrowserStack browsers reached it across the internet `
+      + `(their routes are relayed via ${hubAddr}), and this machine saw them arrive from the relay's LAN address, so this leg cannot be judged from here: `
+      + lanPairs.map(r => `${r.from} -> ${r.peer}: ${r.route}`).join(' | '));
+    else check('this machine and the BrowserStack browsers did not meet over this LAN (remote address public)', lanPairs.length === 0,
+      lanPairs.map(r => `${r.from} -> ${r.peer}: ${r.route}`).join(' | ') + (process.env.BS_LOCAL_ID ? ' (a BrowserStackLocal tunnel was up)' : ''));
+
+    // 5. a reload keeps the owner
     await owner.reload({ timeout: 120000 });
     await owner.waitForSelector('canvas', { timeout: 180000 });
     await owner.getByRole('button', { name: 'Hive', exact: true }).click();

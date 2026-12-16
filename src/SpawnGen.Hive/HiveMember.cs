@@ -258,6 +258,7 @@ public sealed class HiveSliceMember : IAsyncDisposable
                 peer?.Attach(session);
                 self._clients[session] = new SliceClient(session);
                 _ = session.Closed.ContinueWith(_ => self._clients.TryRemove(session, out var _), TaskScheduler.Default);
+                _ = LogRouteAsync(session);
             },
         };
         self._member = await HiveMember.StartAsync(crypto, membership, host, options);
@@ -270,6 +271,40 @@ public sealed class HiveSliceMember : IAsyncDisposable
             self.HandshakeFailed?.Invoke(r);
         };
         return self;
+    }
+
+    /// <summary>
+    /// Prints the network route a session took ("[hive] route to 1a2b3c4d5e6f: relayed (srflx - relay, udp), remote 203.0.113.7"), a few
+    /// seconds after it starts and twice more later (ICE can switch pairs): how a hive across networks connects (Swarm 0.3.15,
+    /// SwarmSession.GetSelectedRouteAsync; drive-hive-bs.js fails a pair that only found itself on one machine or LAN). OnSession runs
+    /// before the session starts, so the route is read afterwards.
+    /// </summary>
+    static async Task LogRouteAsync(SwarmSession session)
+    {
+        foreach (var wait in new[] { 5, 25, 90 })
+        {
+            await Task.WhenAny(Task.Delay(TimeSpan.FromSeconds(wait)), session.Closed);
+            if (session.Closed.IsCompleted) return;
+            await PrintRouteAsync(session);
+        }
+    }
+
+    static async Task PrintRouteAsync(SwarmSession session)
+    {
+        try
+        {
+            var route = await session.GetSelectedRouteAsync();
+            var peerKey = session.PeerDevicePublicKey is { } k ? Convert.ToHexStringLower(k.ToArray())[..12] : "?";
+            Console.WriteLine($"[hive] route to {peerKey}: {route?.ToString() ?? "no selected pair yet"}"
+                + (route is null ? "" : $", local {route.LocalAddress ?? "unknown"}, remote {route.RemoteAddress ?? "unknown"}"));
+        }
+        catch (Exception e) { Console.WriteLine($"[hive] route: {e.GetType().Name}: {e.Message}"); }
+    }
+
+    /// <summary>Prints the route of every open session now (a short-lived member, such as `hive probe`, ends before the timed prints).</summary>
+    public async Task LogRoutesAsync()
+    {
+        foreach (var session in _clients.Keys) await PrintRouteAsync(session);
     }
 
     /// <summary>A newer registry (the owner just paired a device): adopted by the running membership and kept (see the keep callback).</summary>

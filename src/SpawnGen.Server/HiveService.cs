@@ -100,6 +100,7 @@ public static class HiveCli
         var got = (SpawnGen.Engine.Types.ImageBatch)remote["a"].Values[0]!;
         bool same = got.Data.AsSpan().SequenceEqual(plain.Data);
         Console.WriteLine($"probe: served by {runner.Served.Last()} on {backend}; {(same ? "bytes match" : "BYTES DIFFER")}");
+        await member.LogRoutesAsync();   // the network path each session took (drive-hive-bs.js)
         return same ? 0 : 1;
     }
 

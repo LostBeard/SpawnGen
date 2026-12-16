@@ -23,6 +23,9 @@ failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loa
 - Next: route per pair in drive-hive-bs when Hive 0.3.9 / Swarm 0.3.15 ship (SwarmSession.GetSelectedRouteAsync via HiveMember
   OnSession; fail host-host, record types + remote addresses; no relay assertion BS-to-BS), then Mac + Windows; parallel UI drives on
   BrowserStack; SpawnGen's own test time (CPU suite 5.3 min, pre-deploy 35 min, live 70 min); Codecs 1.1.19 + ML 5.8.74 next deploy.
+- Version pairing (Geordi 12-16): Codecs' precompiled WebGPU shaders match the ILGPU they were built on. Ship Codecs 1.1.19 WITH ILGPU
+  5.4.78; take ILGPU 5.4.79 only together with Codecs 1.1.20 (built on it). A mismatch stays correct but regenerates those shaders in
+  the page (slower first AV1 load, page busy). With 1.1.19: Load Video calls WarmUpAsync() while idle, then WarmUpAsync(everyTool: true).
 
 ## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 

@@ -135,6 +135,25 @@ async function until(fn, ms, what) {
     const desktopKey = [...last.values()].map(r => r.peer).find(p => p !== ownerId.slice(0, 12) && p !== secondId.slice(0, 12));
     const lanPairs = [...last.values()].filter(r => (r.from === 'nv-desktop' || (desktopKey && r.peer === desktopKey))
       && privateAddr((r.route.match(/remote ([^,\s]+)/) || [])[1]));
+    // each pair read from BOTH ends (Seven 2026-12-16): RELAYED if either end has a relay candidate, or a BrowserStack end reports a private
+    // remote address (a data-centre machine reaches one only through the relay); DIRECT if both ends' local candidates are srflx; else unknown
+    const keyOf = { owner: ownerId.slice(0, 12), second: secondId.slice(0, 12), 'nv-desktop': desktopKey || 'nv-desktop' };
+    // a peer that is neither browser is this machine (the browsers may not print a route to the short-lived probe at all)
+    const peerKey = p => Object.values(keyOf).includes(p) ? p : keyOf['nv-desktop'];
+    const types = r => (r.route.match(/\((\w+) - (\w+),/) || []).slice(1);
+    const pairs = new Map();
+    for (const r of last.values()) {
+      const a = keyOf[r.from]; if (!a) continue;
+      const id = [a, peerKey(r.peer)].sort().join('|');
+      (pairs.get(id) || pairs.set(id, []).get(id)).push(r);
+    }
+    const nameOf = k => Object.keys(keyOf).find(n => keyOf[n] === k) || k;
+    for (const [id, ends] of pairs) {
+      const relayed = ends.some(e => types(e).includes('relay'))
+        || ends.some(e => e.from !== 'nv-desktop' && privateAddr((e.route.match(/remote ([^,\s]+)/) || [])[1]));
+      const direct = !relayed && ends.length === 2 && ends.every(e => types(e)[0] === 'srflx');
+      console.log(`  pair ${id.split('|').map(nameOf).join(' <-> ')}: ${relayed ? 'RELAYED' : direct ? 'DIRECT' : 'unknown'} (${ends.length} end${ends.length === 1 ? '' : 's'} reported)`);
+    }
     // ...unless the tracker's TURN relay itself is on this network (TJ's hub.spawndev.com is: its public address is this network's, it lives
     // on a LAN VM): then the relay hands a BrowserStack browser's packets to this machine from the relay's LAN address, and the route seen
     // here cannot tell that leg from a LAN pair. The BrowserStack side of such a pair still crossed the internet to reach the relay.

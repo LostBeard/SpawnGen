@@ -31,11 +31,12 @@ public sealed class LoadVideo
         var bytes = await InputFiles.Store.ReadAsync(name);
         var accelerator = (await GpuHelpers.RuntimeAsync(services)).Accelerator;
         LoadedVideo video;
-        try { video = await new VideoLoaderGpu(accelerator).LoadAsync(bytes); }
+        try { video = await (await WarmedLoaderAsync(accelerator)).LoadAsync(bytes); }
         catch (NotSupportedException e)
         {
             throw new NotSupportedException($"'{name}': {e.Message} (SpawnGen decodes VP9 and AV1 video in WebM, MKV, MP4, MOV and IVF files so far)", e);
         }
+        if (video.Timings is { } timings) Console.WriteLine($"[loadvideo] {name}: {timings}");
         var audio = Audio(video.Audio) ?? await DecodeAacAsync(video.UndecodedAudio);
         var clip = new VideoClip(Frames(video), video.FrameRate, audio, video.BitDepth.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ColorSpace(video.TransferCharacteristics));
@@ -62,6 +63,46 @@ public sealed class LoadVideo
         16 => "HDR PQ",
         _ => "sRGB",
     };
+
+    sealed class SharedLoader(VideoLoaderGpu loader)
+    {
+        public readonly VideoLoaderGpu Loader = loader;
+        public Task? WarmUp;
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ILGPU.Runtime.Accelerator, SharedLoader> Loaders = new();
+
+    static SharedLoader Shared(ILGPU.Runtime.Accelerator accelerator) => Loaders.GetValue(accelerator, a => new SharedLoader(new VideoLoaderGpu(a)));
+
+    /// <summary>
+    /// The accelerator's one video loader. It holds its warmed decoders (ILGPU's kernel caches hold kernels weakly: a loader made per load
+    /// built every kernel again, minutes per load in the browser, Geordi 2026-12-15); it lives as long as the accelerator.
+    /// </summary>
+    internal static VideoLoaderGpu LoaderFor(ILGPU.Runtime.Accelerator accelerator) => Shared(accelerator).Loader;
+
+    /// <summary>
+    /// Builds the loader's kernels once (the idle warm-up, CodecWarmUp): every caller gets the same task, so a warm-up already under way is
+    /// joined, never repeated.
+    /// </summary>
+    internal static Task WarmUpAsync(ILGPU.Runtime.Accelerator accelerator)
+    {
+        var shared = Shared(accelerator);
+        lock (shared) return shared.WarmUp ??= shared.Loader.WarmUpAsync();
+    }
+
+    /// <summary>
+    /// The loader, after any warm-up already under way has finished (2026-12-16, Chrome on the RTX 2060: a load that started while the idle
+    /// warm-up ran built the same kernels at the same time on the page's one thread, 206 s for the load and 305 s for the warm-up). A failed
+    /// warm-up is not the load's error: the load builds what it needs itself.
+    /// </summary>
+    internal static async Task<VideoLoaderGpu> WarmedLoaderAsync(ILGPU.Runtime.Accelerator accelerator)
+    {
+        var shared = Shared(accelerator);
+        Task? warm;
+        lock (shared) warm = shared.WarmUp;
+        if (warm is not null) { try { await warm; } catch (Exception) { } }
+        return shared.Loader;
+    }
 
     /// <summary>The decoded frames (each H x W x 3 interleaved, ComfyUI's IMAGE layout) as one batch.</summary>
     internal static ImageBatch Frames(LoadedVideo video)

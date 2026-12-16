@@ -2,7 +2,8 @@
 // Fixtures/video: an MP4 with AAC sound, a WebM with Opus, a 10-bit MP4), Load Video -> Get Video Components -> Preview Image + Save Audio.
 // Checks: every frame reaches the preview (24), the frames' mean matches ComfyUI's LoadVideo (from the fixture json, within 1/255: the preview
 // is 8-bit), and the sound plays for as long as ComfyUI's (AAC through WebCodecs, Opus through SpawnDev.Codecs). The exact float parity is
-// LoadVideoTests' job (desktop); this is the browser path end to end.
+// LoadVideoTests' job (desktop); this is the browser path end to end. SAME_PAGE=1 loads every file in one page (the later loads reuse the
+// loader's kernels: Geordi's 1.1.18 fix; each load's time is printed, with Codecs' [loadvideo] stage split).
 const { chromium } = require('playwright-core');
 const fs = require('fs');
 const path = require('path');
@@ -18,11 +19,15 @@ const FILES = (process.env.FILES || 'comfy_av1_mp4_aac.mp4|comfy_av1_webm_opus.w
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] });
   const results = [];
   const check = (name, ok, detail) => { results.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + detail + ']' : '')); };
+  const SAME = process.env.SAME_PAGE === '1';
+  let page = null, problems = [];
   for (const file of FILES) {
     const ref = REF[file];
-    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-    const problems = [];
-    page.on('console', m => { if (m.type() === 'error') problems.push(m.text().slice(0, 300)); });
+    const fresh = !page || !SAME;
+    if (fresh) {
+    if (page) await page.close();
+    page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    page.on('console', m => { if (m.type() === 'error') problems.push(m.text().slice(0, 300)); if (/^\[(loadvideo|warmup)\]/.test(m.text())) console.log('    ' + new Date().toISOString().slice(11, 19) + ' ' + m.text().slice(0, 300)); });
     page.on('pageerror', e => problems.push('PAGEERROR ' + e.message));
     await page.addInitScript(() => {
       window.__resultBlobs = [];
@@ -31,6 +36,9 @@ const FILES = (process.env.FILES || 'comfy_av1_mp4_aac.mp4|comfy_av1_webm_opus.w
     });
     await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(3500);
     await page.selectOption('select.engine', { label: 'This browser (WebGPU)' });
+    }
+    problems = [];
+    const blobsBefore = await page.evaluate(() => window.__resultBlobs.length);
     await page.setInputFiles('input[type=file][accept*=".mp4"]', path.join(FIX, file));
     await page.waitForTimeout(800);
     const wf = JSON.parse(fs.readFileSync(path.join(__dirname, 'load-video-workflow.json'), 'utf8'));
@@ -40,15 +48,15 @@ const FILES = (process.env.FILES || 'comfy_av1_mp4_aac.mp4|comfy_av1_webm_opus.w
     fs.writeFileSync(wfPath, JSON.stringify(wf));
     await page.setInputFiles('input[accept=".json,.png"]', wfPath);
     await page.waitForTimeout(1200);
-    const t0 = Date.now();
+    const t0 = Date.now(); console.log(`  ${new Date().toISOString().slice(11, 19)} queue ${file}`);
     await page.locator('button:has-text("Queue")').click();
     for (let i = 0; i < 600; i++) { await page.waitForTimeout(500); if (i > 2 && !/Running|Queued/.test(await page.textContent('.status'))) break; }
     await page.waitForTimeout(1500);
     const secs = ((Date.now() - t0) / 1000).toFixed(0);
     // The preview's pictures and the saved sound, from the blobs the page made
-    const got = await page.evaluate(async () => {
+    const got = await page.evaluate(async from => {
       const out = { images: [], audio: null };
-      for (const b of window.__resultBlobs) {
+      for (const b of window.__resultBlobs.slice(from)) {
         if (/^image\//.test(b.type)) {
           let bmp; try { bmp = await createImageBitmap(b); } catch (e) { (out.skipped = out.skipped || []).push(b.type + ' ' + b.size); continue; } const c = new OffscreenCanvas(bmp.width, bmp.height); const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
           const d = g.getImageData(0, 0, bmp.width, bmp.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
@@ -59,7 +67,7 @@ const FILES = (process.env.FILES || 'comfy_av1_mp4_aac.mp4|comfy_av1_webm_opus.w
         }
       }
       return out;
-    });
+    }, blobsBefore);
     if (got.skipped) console.log(`  (blobs not decodable as a still picture: ${got.skipped.join(', ')})`);
     const [n, h, w] = ref.frames_shape;
     const frames = got.images.filter(i => i.w === w && i.h === h);
@@ -71,7 +79,7 @@ const FILES = (process.env.FILES || 'comfy_av1_mp4_aac.mp4|comfy_av1_webm_opus.w
       const want = ref.audio_shape[2] / ref.sample_rate;
       check(`${file}: the sound is as long as ComfyUI's (${got.audio ? got.audio.seconds.toFixed(3) : 'none'} s vs ${want.toFixed(3)} s)`, !!got.audio && Math.abs(got.audio.seconds - want) < 0.03);
     } else check(`${file}: no sound, as ComfyUI`, !got.audio);
-    await page.close();
+    if (!SAME) { await page.close(); page = null; }
   }
   await browser.close();
   console.log(`${results.filter(Boolean).length} of ${results.length} checks passed`);

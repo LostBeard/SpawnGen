@@ -617,6 +617,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     bool _warmCodecsOff;
     SpawnGen.Nodes.ML.CodecsAudio.Work _warmedAudio;
     readonly HashSet<int> _warmedWebP = [];
+    bool _warmedVideo;
 
     /// <summary>
     /// Prepares the encoders of <paramref name="plan"/> that this page has not prepared yet, while no prompt is queued or running (a prompt that
@@ -630,13 +631,15 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         await _warmGate.WaitAsync();
         try
         {
-            var todo = new SpawnGen.Nodes.ML.CodecWarmUp.Plan(plan.Audio & ~_warmedAudio, [.. plan.WebPLossyMethods.Where(m => !_warmedWebP.Contains(m))]);
+            var todo = new SpawnGen.Nodes.ML.CodecWarmUp.Plan(plan.Audio & ~_warmedAudio, [.. plan.WebPLossyMethods.Where(m => !_warmedWebP.Contains(m))],
+                plan.Video && !_warmedVideo);
             if (todo.IsEmpty) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await SpawnGen.Nodes.ML.CodecWarmUp.RunAsync((await GetAsync()).Accelerator, todo);
             _warmedAudio |= todo.Audio;
             foreach (var m in todo.WebPLossyMethods) _warmedWebP.Add(m);
-            Console.WriteLine($"[warmup] codecs ready for this workflow ({todo.Audio}; WebP lossy methods {string.Join(",", todo.WebPLossyMethods)}) in {clock.ElapsedMilliseconds} ms");
+            _warmedVideo |= todo.Video;
+            Console.WriteLine($"[warmup] codecs ready for this workflow ({todo.Audio}; WebP lossy methods {string.Join(",", todo.WebPLossyMethods)}{(todo.Video ? "; video loading" : "")}) in {clock.ElapsedMilliseconds} ms");
         }
         catch (Exception e) { Console.WriteLine("[warmup] codecs: " + e.Message); }
         finally { _warmGate.Release(); }
@@ -777,6 +780,8 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     static string MediaType(string filename) => Path.GetExtension(filename).ToLowerInvariant() switch
     {
         ".wav" => "audio/wav", ".flac" => "audio/flac", ".mp3" => "audio/mpeg", ".opus" => "audio/ogg", ".glb" => "model/gltf-binary", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", ".gif" => "image/gif", ".bmp" => "image/bmp",
+        // video (Load Video's inputs: an uploaded .mp4 was labelled image/png, 2026-12-15)
+        ".mp4" or ".m4v" => "video/mp4", ".webm" => "video/webm", ".mkv" => "video/x-matroska", ".mov" => "video/quicktime", ".ivf" => "video/x-ivf", ".ogv" => "video/ogg", ".avi" => "video/x-msvideo", ".mpeg" or ".mpg" => "video/mpeg", ".3gp" => "video/3gpp", ".wmv" => "video/x-ms-wmv", 
         _ => "image/png",
     };
 

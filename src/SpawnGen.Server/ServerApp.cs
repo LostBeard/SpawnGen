@@ -547,6 +547,7 @@ public static class ServerApp
 
     static string ContentType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
-        ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", ".gif" => "image/gif", ".bmp" => "image/bmp", ".wav" => "audio/wav", ".flac" => "audio/flac", ".mp3" => "audio/mpeg", ".opus" => "audio/ogg", ".glb" => "model/gltf-binary", _ => "application/octet-stream",
+        ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", ".gif" => "image/gif", ".bmp" => "image/bmp", ".wav" => "audio/wav", ".flac" => "audio/flac", ".mp3" => "audio/mpeg", ".opus" => "audio/ogg", ".glb" => "model/gltf-binary",
+        ".mp4" or ".m4v" => "video/mp4", ".webm" => "video/webm", ".mkv" => "video/x-matroska", ".mov" => "video/quicktime", ".ivf" => "video/x-ivf", ".ogv" => "video/ogg", ".avi" => "video/x-msvideo", ".mpeg" or ".mpg" => "video/mpeg", ".3gp" => "video/3gpp", ".wmv" => "video/x-ms-wmv", _ => "application/octet-stream",
     };
 }

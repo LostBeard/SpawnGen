@@ -17,8 +17,12 @@ failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loa
   idle; loads join the warm-up. Chrome / 2060: cold first load ~210 s (AV1 kernel build), then 2-3.5 s a 24-frame clip. Codecs 1.1.19
   (precompiled shaders, parallel pipeline builds, faster AV1 parser) targets the cold load: timing it on the 2060 for Geordi next.
 - Pre-deploy and live chains now include drive-load-video.js (SAME_PAGE=1).
-- Next: Geordi's 1.1.19 cold timing; Tuvok's ML depth demo check on a Mac; BrowserStack hive drive (branch hive-bs merged: Hive 0.3.8
-  live); parallel UI drives on BrowserStack; SpawnGen's own test time (CPU suite 5.3 min, pre-deploy 35 min, live 70 min).
+- DONE 12-16: Codecs 1.1.19-local.1 cold timing for Geordi (2060: Queue to first frames 211 -> 149 s; AV1 parser build still ~142 s, he
+  is splitting it); ML depth demo correct on an M6 (Tuvok); drive-hive-bs.js: the hive across networks, two BrowserStack Macs + NV1080's
+  desktop via the public hub tracker (TURN issued by the tracker; SpawnGen sets UseTrackerTurn), 7/7 first run.
+- Next: route per pair in drive-hive-bs when Hive 0.3.9 / Swarm 0.3.15 ship (SwarmSession.GetSelectedRouteAsync via HiveMember
+  OnSession; fail host-host, record types + remote addresses; no relay assertion BS-to-BS), then Mac + Windows; parallel UI drives on
+  BrowserStack; SpawnGen's own test time (CPU suite 5.3 min, pre-deploy 35 min, live 70 min); Codecs 1.1.19 + ML 5.8.74 next deploy.
 
 ## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 

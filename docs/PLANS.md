@@ -26,6 +26,8 @@ failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loa
 - Version pairing (Geordi 12-16): Codecs' precompiled WebGPU shaders match the ILGPU they were built on. Ship Codecs 1.1.19 WITH ILGPU
   5.4.78; take ILGPU 5.4.79 only together with Codecs 1.1.20 (built on it). A mismatch stays correct but regenerates those shaders in
   the page (slower first AV1 load, page busy). With 1.1.19: Load Video calls WarmUpAsync() while idle, then WarmUpAsync(everyTool: true).
+- 12-16 live bdd86a6: Codecs 1.1.19, ML 5.8.74, ILGPU 5.4.78, Hive 0.3.9. Next deploy: Codecs 1.1.20 (AV1 motion frames in Save Video,
+  Opus speech on Macs) + ML 5.8.75 (Mac WebGL instance-norm fix; URL model loads no longer buffered in .NET) + ILGPU 5.4.79, together.
 
 ## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 

@@ -7,7 +7,11 @@ const TESTS = (process.env.TESTS || 'MatMul GFLOPS|Image Classification|Style Tr
 const BACKENDS = (process.env.BACKENDS || 'WebGL').split('|');
 const OUT = process.env.OUT || 'out/ml-bench';
 (async () => {
-  const browser = await bs.connect({ name: process.env.BS_NAME || 'ML benchmark (Mac)' });
+  // LOCAL=1: this machine's Chrome instead of BrowserStack (the same run on NV1080 for comparison)
+  const LOCAL = process.env.LOCAL === '1';
+  const browser = LOCAL
+    ? await require('playwright-core').chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] })
+    : await bs.connect({ name: process.env.BS_NAME || 'ML benchmark (Mac)' });
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
   const lines = [];
   page.on('console', m => lines.push(`${new Date().toISOString().slice(11, 23)} ${m.type()}: ${m.text()}`));
@@ -28,6 +32,6 @@ const OUT = process.env.OUT || 'out/ml-bench';
   await page.screenshot({ path: OUT + '.png', fullPage: true });
   fs.writeFileSync(OUT + '.log', `GL ${gl}\n` + lines.join('\n'));
   console.log(lines.filter(l => /\[Benchmark\]|webgl|shader|compile|ILGPU|error|fail/i.test(l)).map(l => l.slice(0, 400)).join('\n'));
-  await bs.markSession(page, true, 'captured');
+  if (!LOCAL) await bs.markSession(page, true, 'captured');
   await browser.close();
 })().catch(e => { console.error('SCRIPT ERROR', bs.mask(e && e.stack || e)); process.exit(2); });

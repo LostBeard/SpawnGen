@@ -28,7 +28,10 @@ failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loa
   the page (slower first AV1 load, page busy). With 1.1.19: Load Video calls WarmUpAsync() while idle, then WarmUpAsync(everyTool: true).
 - 12-16 live bdd86a6: Codecs 1.1.19, ML 5.8.74, ILGPU 5.4.78, Hive 0.3.9. Next deploy: Codecs 1.1.20 (AV1 motion frames in Save Video,
   Opus speech on Macs; Macs use the precompiled shaders) + ILGPU 5.4.80 (NOT 5.4.79: Geordi) + ML 5.8.75 (Mac WebGL instance-norm fix;
-  URL model loads no longer buffered in .NET), but only after Tuvok confirms 5.8.75 on 5.4.80 (it was gated on 5.4.79).
+  URL model loads no longer buffered in .NET); Tuvok: take ML 5.8.76 instead (built on 5.4.80, fresh precompiled shaders, ~21:00 12-16).
+- LIVE BUG on Macs (12-16, BrowserStack M6, live bdd86a6): "Speak and listen (Kokoro, then Parakeet)" fails: Kernel_LstmStepImpl needs 11
+  storage buffers, Apple allows 10. In every ML so far; fixed in ML 5.8.76. Deploy order: Geordi's Codecs 1.1.20 sweep on NV1080 tonight,
+  then SpawnGen gates + deploy with Codecs 1.1.20 + ILGPU 5.4.80 + ML 5.8.76. Mac live checks now include "Speak and listen".
 
 ## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 

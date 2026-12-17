@@ -33,9 +33,9 @@ failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loa
   storage buffers, Apple allows 10. In every ML so far; fixed in ML 5.8.76. Deploy order: Geordi's Codecs 1.1.20 sweep on NV1080 tonight,
   then SpawnGen gates + deploy with Codecs 1.1.20 + ILGPU 5.4.80 + ML 5.8.77 (5.8.76 + 12x faster first build of fused linear+activation shaders).
 - 12-17: 169943e deployed (Codecs 1.1.20, ILGPU 5.4.80, ML 5.8.77). NEXT deploy: Hive 0.3.10 / Swarm 0.3.16 / RTC 2.5.20 (Seven: a lost
-  packet from a browser stalled a desktop member for seconds to minutes; maybe the one failed `hive probe` of 12-16). Also pending: LTX /
-  Wan references moved 0.6 / 0.9 of 255 with this deploy; isolate ILGPU 5.4.79 (correctly rounded 1/x on WebGPU, Tuvok's guess) by running
-  ML 5.8.74 on ILGPU 5.4.79 alone; if that moves them, re-baseline the two references. Mac live checks now include "Speak and listen".
+  packet from a browser stalled a desktop member for seconds to minutes; maybe the one failed `hive probe` of 12-16).  DONE 12-17: the LTX /
+  Wan reference drift (0.6 / 0.9) is ILGPU 5.4.79's correctly rounded 1/x (ML 5.8.74 on 5.4.79 alone reproduces it bit for bit); the two
+  references are re-baselined (6cfbd76). 169943e live-checked 81/81 incl. Speak and listen on Macs. Mac live checks now include "Speak and listen".
 
 ## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 

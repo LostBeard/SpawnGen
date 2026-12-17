@@ -44,7 +44,8 @@ failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loa
   wheel); 5 reruns clean. A flake to fix properly (wait for the zoom to change, not a longer fixed sleep) if it recurs.
 - Next deploy now: ML 5.8.80 (int8 ONNX: one fused node per quantized linear, ZipVoice WebGPU 5.8 -> 3.6 s; int8 outputs may move
   slightly: round-half-even per ONNX) on ILGPU 5.4.82 (Geordi: 5.4.82 keeps Codecs 1.1.20's shaders valid). ML 5.8.81 / ILGPU 5.4.83 out
-  12-17 (mostly Wasm; GPU results unchanged): take it instead if Geordi clears 5.4.83 too, else stay on 5.8.80 + 5.4.82. Mac live checks now include "Speak and listen".
+  12-17 (mostly Wasm; GPU results unchanged): Geordi cleared 5.4.83 too (same 82 shaders as 1.1.20), so the next deploy takes ML 5.8.81 +
+  ILGPU 5.4.83 with Codecs 1.1.20. Mac live checks now include "Speak and listen".
 
 ## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 

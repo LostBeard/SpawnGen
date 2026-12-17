@@ -172,9 +172,47 @@ public class SaveVideoTests
         Assert.That(System.Text.Encoding.ASCII.GetString(written!).Contains("matroska"), Is.True, "EBML DocType matroska");
         Assert.That(System.Text.Encoding.ASCII.GetString(written!).Contains("webm"), Is.False, "not a WebM DocType");
         if (dump is not null) File.WriteAllBytes(Path.Combine(dump, $"savevideo_{codec}.mkv"), written!);
-        if (codec == "av1") return; // Codecs' loader decodes AV1 key frames only so far; the AV1 .mkv was checked with FFmpeg (PyAV) instead
-        var video = await new WebMVideoLoaderGpu(acc).LoadAsync(written!);
-        Assert.That((video.Width, video.Height, video.Frames.Count, video.FrameRate), Is.EqualTo((96, 64, 3, 24.0)), "auto at 96x64 is VP9");
+        // Codecs 1.1.19+ loads AV1 too (key and motion frames), so both codecs load back here
+        using var loader = new VideoLoaderGpu(acc);
+        var video = await loader.LoadAsync(written!);
+        Assert.That((video.Width, video.Height, video.Frames.Count, video.FrameRate), Is.EqualTo((width, 64, 3, 24.0)), codec == "auto" ? "auto at 96x64 is VP9" : "AV1");
+    }
+
+    /// <summary>
+    /// AV1 from Save Video has motion frames since Codecs 1.1.20 (much smaller files): 24 changing frames in MP4 and MKV load back through
+    /// Codecs' loader, every frame close to what went in. SPAWNGEN_DUMP_DIR keeps the files, for a check in other players (ffmpeg, the OS).
+    /// </summary>
+    [TestCase("mp4")]
+    [TestCase("mkv")]
+    public async Task Save_Video_AV1_with_motion_frames_loads_back(string container)
+    {
+        using var ilgpu = ILGPU.Context.Create(b => b.CPU());
+        using var acc = ilgpu.CreateCPUAccelerator(0);
+        using var runtime = new MlRuntime(new FolderModelSource(Path.GetTempPath()), acc);
+        var store = new MemoryResultStore();
+        var services = new Services(store, runtime);
+        var frames = Frames(24, 128, 64);
+        var encoding = new DynamicChoice("re-encode", new Dictionary<string, object?> { ["crf"] = 20.0 });
+        var format = new DynamicChoice(container, new Dictionary<string, object?> { ["codec"] = new DynamicChoice("av1", new Dictionary<string, object?> { ["encoding"] = encoding }) });
+
+        var (_, ui) = await new SaveVideo().ExecuteAsync(new VideoClip(frames, 24.0), NodeCtx(services), services, "video/motion", format);
+
+        var file = (ResultFile)((object[])ui["images"]!)[0];
+        var written = store.Get(file.Type, file.Filename, file.Subfolder)!;
+        var dump = Environment.GetEnvironmentVariable("SPAWNGEN_DUMP_DIR");
+        if (dump is not null) File.WriteAllBytes(Path.Combine(dump, $"savevideo_av1_motion.{container}"), written);
+        using var loader = new VideoLoaderGpu(acc);
+        var video = await loader.LoadAsync(written);
+        Assert.That((video.Width, video.Height, video.Frames.Count), Is.EqualTo((128, 64, 24)));
+        double worst = 0;
+        for (int f = 0; f < 24; f++)
+        {
+            double err = 0;
+            for (int i = 0; i < video.Frames[f].Length; i++) err += Math.Abs(video.Frames[f][i] - frames.Data[f * 128 * 64 * 3 + i]);
+            worst = Math.Max(worst, err / video.Frames[f].Length);
+        }
+        Assert.That(worst, Is.LessThan(0.03), $"every frame comes back (worst mean error {worst:F4}; {written.Length} bytes)");
+        TestContext.Out.WriteLine($"{container}: {written.Length} bytes for 24 frames 128x64, worst frame mean error {worst:F4}");
     }
 
     [Test]

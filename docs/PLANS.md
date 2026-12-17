@@ -35,7 +35,11 @@ failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loa
 - 12-17: 169943e deployed (Codecs 1.1.20, ILGPU 5.4.80, ML 5.8.77). NEXT deploy: Hive 0.3.10 / Swarm 0.3.16 / RTC 2.5.20 (Seven: a lost
   packet from a browser stalled a desktop member for seconds to minutes; maybe the one failed `hive probe` of 12-16).  DONE 12-17: the LTX /
   Wan reference drift (0.6 / 0.9) is ILGPU 5.4.79's correctly rounded 1/x (ML 5.8.74 on 5.4.79 alone reproduces it bit for bit); the two
-  references are re-baselined (6cfbd76). 169943e live-checked 81/81 incl. Speak and listen on Macs. Mac live checks now include "Speak and listen".
+  references are re-baselined (6cfbd76). 169943e live-checked 81/81 incl. Speak and listen on Macs.
+- 12-17: d54e55f LIVE (ILGPU 5.4.81, ML 5.8.78, Hive 0.3.10 / Swarm 0.3.16, slice progress/previews ordered before the result). The Pages
+  AOT build starved once (runner lost at ~50 min); BouncyCastle / SIPSorcery(Media.Abstractions) now go to the interpreter under AOT
+  (Tuvok's fix): 15.6 min. Next deploy: ML 5.8.79 (1-D Conv fix: batch > 1 or asymmetric padding was wrong on every backend; check the
+  audio examples' references move only where a causal 1-D conv model runs; much faster Wasm, which SpawnGen's engine does not use). Mac live checks now include "Speak and listen".
 
 ## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 

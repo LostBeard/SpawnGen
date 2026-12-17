@@ -134,9 +134,11 @@ public sealed class SlicePeer
         Console.WriteLine($"[hive] serving {string.Join(", ", types)} for device {requester[..12]}");
         Serving?.Invoke(new ServedSlice(request.RequestId, requester, types, null, null));
         string? failure = null;
+        // one reporter for the whole slice: its messages go out in order, all before the result
+        var reporter = new Reporter(session, request.RequestId);
         // the requester learns that its slice waits here (shown on its node as a status line until the slice's own progress replaces it)
         if (QueueAhead?.Invoke() is > 0 and var ahead && request.OutputNodeIds.Count > 0)
-            new Reporter(session, request.RequestId).OnNodeProgress(request.OutputNodeIds[0], 0, 0,
+            reporter.OnNodeProgress(request.OutputNodeIds[0], 0, 0,
                 $"waiting on the other device: {ahead} prompt{(ahead == 1 ? "" : "s")} of its own ahead");
         // the requester gone: stop
         _ = session.Closed.ContinueWith(_ => { try { cts.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
@@ -157,9 +159,9 @@ public sealed class SlicePeer
             {
                 var options = new ExecutionOptions { OutputNodeIds = request.OutputNodeIds, ProvidedOutputs = providedOutputs };
                 if (_run is not null)
-                    (result, keys) = await _run(graph, options, new Reporter(session, request.RequestId), cts.Token).ConfigureAwait(false);
+                    (result, keys) = await _run(graph, options, reporter, cts.Token).ConfigureAwait(false);
                 else
-                    result = await _executor.ExecuteAsync(graph, options, new Reporter(session, request.RequestId), cts.Token).ConfigureAwait(false);
+                    result = await _executor.ExecuteAsync(graph, options, reporter, cts.Token).ConfigureAwait(false);
             }
             finally
             {
@@ -185,6 +187,8 @@ public sealed class SlicePeer
             byte[] answer;
             try { answer = SliceWire.Encode(new SliceWire.SliceResult(request.RequestId, outputs, received.Elapsed.TotalSeconds)); }
             catch (NotSupportedException e) { await ErrorAsync(session, request.RequestId, SliceWire.Codes.Unsupported, e.Message); return; }
+            // every progress and preview message goes out before the result (one channel: the requester sees them in this order)
+            await reporter.FlushAsync().ConfigureAwait(false);
             await session.SendAsync(SliceWire.ResultType, answer, SwarmChannelKind.Bulk).ConfigureAwait(false);
             Interlocked.Increment(ref _completed);
         }
@@ -209,15 +213,35 @@ public sealed class SlicePeer
         }
     }
 
-    /// <summary>Sends a slice's progress and previews back as they happen (fire and forget: a lost one is only a missed UI update).</summary>
+    /// <summary>
+    /// Sends a slice's progress and previews back as they happen, in order, on the bulk channel with the result: Swarm orders messages
+    /// within one channel only, and with progress on the control channel and previews sent unawaited, the result could overtake them
+    /// (the requester then saw a remote node's last progress or its preview after the next node had started, Seven 2026-12-17). A failed
+    /// send is only a missed UI update. <see cref="FlushAsync"/> waits for everything sent so far, before the result goes.
+    /// </summary>
     sealed class Reporter(SwarmSession session, Guid requestId) : IExecutionObserver
     {
+        readonly object _gate = new();
+        Task _tail = Task.CompletedTask;
+
         public void OnNodeProgress(string nodeId, double value, double max, string? message) =>
-            Send(SliceWire.ProgressType, SliceWire.Encode(new SliceWire.SliceProgress(requestId, nodeId, value, max, message)), SwarmChannelKind.Control);
+            Send(SliceWire.ProgressType, SliceWire.Encode(new SliceWire.SliceProgress(requestId, nodeId, value, max, message)));
         public void OnNodePreview(string nodeId, byte[] png) =>
-            Send(SliceWire.PreviewType, SliceWire.Encode(new SliceWire.SlicePreview(requestId, nodeId, png)), SwarmChannelKind.Bulk);
-        void Send(ushort type, byte[] payload, SwarmChannelKind channel) =>
-            _ = session.SendAsync(type, payload, channel).ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            Send(SliceWire.PreviewType, SliceWire.Encode(new SliceWire.SlicePreview(requestId, nodeId, png)));
+
+        void Send(ushort type, byte[] payload)
+        {
+            lock (_gate) _tail = SendAfterAsync(_tail, type, payload);
+        }
+
+        async Task SendAfterAsync(Task before, ushort type, byte[] payload)
+        {
+            await before.ConfigureAwait(false);
+            try { await session.SendAsync(type, payload, SwarmChannelKind.Bulk).ConfigureAwait(false); }
+            catch (Exception) { }
+        }
+
+        public Task FlushAsync() { lock (_gate) return _tail; }
     }
 
     static async Task ErrorAsync(SwarmSession session, Guid id, string code, string message)

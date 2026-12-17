@@ -67,4 +67,12 @@
     <ProjectReference Include="..\SpawnGen.Hive\SpawnGen.Hive.csproj" />
   </ItemGroup>
 
+  <!--
+    AOT: leave what no page runs hot to the interpreter (Tuvok's fix for the same failure, 12-16). 2026-12-17: the Pages run for 1ab4fe7 lost
+    its runner in "Publish the Studio" (starved, as ML's demo build was at wasm-opt 13.8 GB of 16). BouncyCastle and SIPSorcery are
+    SpawnDev.RTC's DESKTOP WebRTC (Hive pulls RTC); a browser uses RTCPeerConnection, so they never run here.
+  -->
+  <ItemGroup>
+    <_AOT_InternalForceInterpretAssemblies Include="BouncyCastle.Cryptography.dll;SIPSorcery.dll;SIPSorceryMedia.Abstractions.dll" />
+  </ItemGroup>
 </Project>

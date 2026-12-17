@@ -39,7 +39,9 @@ failed session builds dispose, ILGPU keeps queued upload targets; SpawnGen's loa
 - 12-17: d54e55f LIVE (ILGPU 5.4.81, ML 5.8.78, Hive 0.3.10 / Swarm 0.3.16, slice progress/previews ordered before the result). The Pages
   AOT build starved once (runner lost at ~50 min); BouncyCastle / SIPSorcery(Media.Abstractions) now go to the interpreter under AOT
   (Tuvok's fix): 15.6 min. Next deploy: ML 5.8.79 (1-D Conv fix: batch > 1 or asymmetric padding was wrong on every backend; check the
-  audio examples' references move only where a causal 1-D conv model runs; much faster Wasm, which SpawnGen's engine does not use). Mac live checks now include "Speak and listen".
+  audio examples' references move only where a causal 1-D conv model runs; much faster Wasm, which SpawnGen's engine does not use).
+- d54e55f live check 80/81: the 1 was drive.js on the Space, 'wheel zooms in' 100% -> 100% (it reads the zoom a fixed 400 ms after the
+  wheel); 5 reruns clean. A flake to fix properly (wait for the zoom to change, not a longer fixed sleep) if it recurs. Mac live checks now include "Speak and listen".
 
 ## (2026-12-15 evening): DONE: Apple Silicon fixed live (1c99c11)
 

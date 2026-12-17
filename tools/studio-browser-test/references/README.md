@@ -7,3 +7,8 @@ with the file of the same name here (64x64 RGB thumbnails, mean absolute differe
 Measured: the same results from an Apple M6 (BrowserStack, Metal) differ from these by at most 1 level in under 0.5% of pixels (mean
 difference < 0.01); Apple Metal's broken results (live site ef42c4b, 2026-12-15) were 27-165 away. Regenerate after an intended change to
 an Example or a model (run drive-site-examples, look at every picture, then copy out/site-results here).
+
+2026-12-17: text-to-video-ltx-video-2b-1.webp and text-to-video-wan-2-2-5b-turbo-1.webp re-baselined from the live 169943e run (ML 5.8.77,
+ILGPU 5.4.80). They had moved 0.6 / 0.9 of 255 (correlation 1.000 / 0.999). Isolated: ML 5.8.74 with only ILGPU raised to 5.4.79 gives the
+same shift, bit-identical to 169943e's output, so it is ILGPU 5.4.79's correctly rounded 1/x on WebGPU (Tuvok's reading), not ML. The other
+16 references stay unchanged (still 0.0 on 5.4.80).

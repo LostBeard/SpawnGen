@@ -26,7 +26,8 @@ How close to ComfyUI it is, feature by feature, is in [docs/PARITY.md](docs/PARI
   KSampler (Advanced), SamplerCustom and the sigma nodes, conditioning nodes (area, mask, combine ...), inpainting, latent upscale, prompt emphasis `(word:1.3)`, latent preview while sampling.
 - **Video**: LTX-Video 2B (text to video and picture to video, the 0.9.8 two-pass upscale; long clips decode in tiles, e.g.
   1024x768 x 257 frames in the browser), LTX-2 (video with audio, ComfyUI's LTXV nodes), Wan 2.2; Create / Save / Load Video and
-  animated WebP saves that match ComfyUI's files.
+  animated WebP saves that match ComfyUI's files. Load Video reads VP9 and AV1 in WebM, MKV, MP4, MOV and IVF (with Opus, Vorbis or AAC
+  sound) frame for frame as ComfyUI's LoadVideo does; Save Video writes VP9 or AV1 (with motion frames).
 - **Vision**: upscale, background removal, depth (Depth Anything V2), style transfer, pose (MoveNet), object detection (YOLOv8n), image classification (MobileNetV2), CLIP label matching.
 - **3D**: Image to 3D with TRELLIS.2 (a picture becomes a textured .glb, in the browser too; about 10 GB of weights the first time), Save / Preview 3D Model, and a built-in 3D viewer.
 - **Audio and text**: Kokoro text to speech, Parakeet speech to text, local LLM text generation (small GGUF chat models) whose output can feed a prompt.

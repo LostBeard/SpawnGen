@@ -7,6 +7,27 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
+## START HERE (state at 2026-12-18, Lore; TJ paused the session for the weekly quota reset)
+
+LIVE on Pages + the HF Space: d54e55f (built 2026-12-17 11:31 UTC): ILGPU 5.4.81, ML 5.8.78, Codecs 1.1.20, MultiMedia 2.6.3, Hive 0.3.10 /
+Swarm 0.3.16 / RTC 2.5.20. Live-checked 80/81 (the 1: a drive.js wheel-zoom flake on the Space, 5 reruns clean): NV1080 18/18 + 18/18,
+36 references 0.0, AV1 Load Video 12/12 (cold first load ~77 s on the 2060), TJ's LTX 257 clean; BrowserStack Macs 9/9 + 9/9 incl. Speak and
+listen; drive-hive-bs 9/9 on the live site.
+- NEXT DEPLOY (nothing urgent): ML 5.8.81 + ILGPU 5.4.83 + Codecs 1.1.20 (Geordi cleared 5.4.83: same 82 shaders). ML 5.8.82 / ILGPU 5.4.85
+  are Wasm-only (SpawnGen's in-page engine is WebGPU-only): take only after Geordi clears the ILGPU for Codecs' shaders. Always ask Geordi
+  whether a new ILGPU keeps Codecs' precompiled WebGPU shaders before pairing.
+- Deploy routine: full CPU suite (~5.5 min, 3678) -> publish to _scratch/pub-deploy, serve :5307 -> _scratch/ltx257/predeploy.cmd (~32 min:
+  10 UI drives, drive-load-video SAME_PAGE, 18 examples vs references) -> push main, `gh workflow run pages.yml --ref main -f aot=true`
+  (~16 min) -> `bash tools/hf-space/publish.sh <run>` -> live.cmd on NV1080 (~66 min) + BrowserStack Macs (bs-live3.ps1: 9 examples x 2
+  sites incl. Speak and listen, + drive-hive-bs.js) -> _TestStats, board. The scratch scripts live in the session scratchpad (gone after a
+  reset): recreate from this list; drive-*.js / bs-*.js are in tools/studio-browser-test.
+- Open items: (1) the wheel-zoom check in drive.js reads the zoom a fixed 400 ms after the wheel; make it wait for the change if it flakes
+  again. (2) BrowserStack parallel UI drives and SpawnGen's own test time (CPU 5.5 min, pre-deploy 32 min, live 66 min). (3) drive-hive-bs:
+  desktop<->Mac pairs stay "unknown" (the Macs print no route to the short-lived probe; the hub's TURN is on TJ's LAN, so this machine
+  cannot judge that leg). (4) Mac + Windows BrowserStack hive pairing not run yet.
+- Cross-team facts learned this week: hub.spawndev.com (tracker + TURN) runs on a VM on TJ's LAN; Swarm orders messages per channel only;
+  fresh-profile cold GPU timings drift between sessions (A/B only within one alternated session); NVIDIA DXCache is not proven to be why.
+
 ## NOW (2026-12-16): c7d811d LIVE: AV1 Load Video, ML 5.8.73 / ILGPU 5.4.78, Codecs 1.1.18, MultiMedia 2.6.3, Hive 0.3.8
 
 Live check: NV1080 Pages + Space 18/18 each (36 references mean diff 0.0), drive.js, AV1 Load Video 12/12, TJ's LTX 257 clean; BrowserStack

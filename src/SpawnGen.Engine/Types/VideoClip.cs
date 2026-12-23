@@ -1,3 +1,4 @@
+using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Nodes;
 
 namespace SpawnGen.Engine.Types;
@@ -7,7 +8,7 @@ namespace SpawnGen.Engine.Types;
 /// space ComfyUI's Create Video records (auto / 8 / 10; sRGB, HDR, HDR PQ). Kept as frames: a save node encodes it.
 /// </summary>
 [Socket("VIDEO")]
-public sealed class VideoClip : ICarriesTensors
+public sealed class VideoClip : ICarriesTensors, IPlainData
 {
     public VideoClip(ImageBatch frames, double fps, AudioClip? audio = null, string bitDepth = "auto", string colorSpace = "sRGB")
     {

@@ -4,8 +4,8 @@ using SpawnGen.Engine.Types;
 namespace SpawnGen.Engine.Execution;
 
 /// <summary>
-/// Marks a node's value as a few numbers or texts: it holds no model and no memory worth freeing, so it stays in the <see cref="ResultCache"/> when the results of
-/// earlier models are dropped. Not for values that are large (audio, video, 3D files) or that refer to a model, its name included.
+/// Marks a node's value as plain data (numbers, a curve, sound, a 3D file's bytes): it holds no model, so it stays in the <see cref="ResultCache"/> when the results of
+/// earlier models are dropped, as pictures do. Not for a value that refers to a model, by its name even. GPU memory only in tensors the cache can count (<see cref="ICarriesTensors"/>).
 /// </summary>
 public interface IPlainData;
 
@@ -70,7 +70,7 @@ public sealed class ResultCache(int capacity = 512)
 
     /// <summary>
     /// Plain data keeps no model alive: null, text, numbers, booleans, enums, tensors, values marked <see cref="IPlainData"/>, and lists and dictionaries of
-    /// those. Everything else (MODEL / CLIP / VAE handles, conditioning, audio or 3D objects) counts as possibly holding a model: the cautious side.
+    /// those. Everything else (MODEL / CLIP / VAE handles, conditioning, a layer document) counts as possibly holding a model: the cautious side.
     /// </summary>
     static bool IsPlainData(object? value) => value switch
     {

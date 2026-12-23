@@ -1,10 +1,11 @@
+using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Nodes;
 
 namespace SpawnGen.Engine.Types;
 
 /// <summary>Sound moving between nodes (ComfyUI's AUDIO): one array of samples in -1..1 per channel, all the same length, at one sample rate.</summary>
 [Socket("AUDIO")]
-public sealed class AudioClip
+public sealed class AudioClip : IPlainData
 {
     public AudioClip(float[][] channels, int sampleRate)
     {

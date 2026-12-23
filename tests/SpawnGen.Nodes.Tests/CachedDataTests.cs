@@ -1,6 +1,7 @@
 using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Graph;
 using SpawnGen.Engine.Nodes;
+using SpawnGen.Engine.Types;
 using SpawnGen.Nodes.Core;
 using SpawnGen.Nodes.ML;
 
@@ -62,5 +63,59 @@ public class CachedDataTests
         await executor.ExecuteAsync(Graph(2));
         var r = await executor.ExecuteAsync(Graph(3));
         Assert.That(r.Executed, Is.EquivalentTo(new[] { "2", "3", "13", "14" }), "only what changed, not the sigmas or the box");
+    }
+
+    /// <summary>Stands for a node that works for minutes (a voice, a video, a 3D model) and counts how often it did.</summary>
+    [Node("SlowResults", OutputTypes = ["AUDIO", "VIDEO", "FILE_3D"], OutputNames = ["audio", "video", "model"])]
+    public sealed class SlowResults
+    {
+        public static int Runs;
+
+        public (AudioClip, VideoClip, Model3D) Execute(long seed)
+        {
+            Runs++;
+            var sound = AudioClip.Mono([0.1f, 0.2f, (float)seed], 48000);
+            return (sound, new VideoClip(new ImageBatch(2, 4, 4), 24, sound), new Model3D([1, 2, 3]));
+        }
+    }
+
+    /// <summary>Stands for a save node: the file name changes, nothing before it.</summary>
+    [Node("NamesAFile")]
+    public sealed class NamesAFile
+    {
+        public string Execute([Input(Type = "*")] object result, string name) => name + ":" + result switch
+        {
+            AudioClip a => $"{a.Length} samples",
+            VideoClip v => $"{v.Frames.Batch} frames of {v.Frames.Data.Length} values",
+            Model3D m => $"{m.Bytes.Length} bytes",
+            _ => result.GetType().Name,
+        };
+    }
+
+    [Test]
+    public async Task A_voice_a_video_and_a_3D_model_are_not_made_again_for_a_new_file_name()
+    {
+        static PromptGraph Graph(string name, long seed = 7)
+        {
+            var g = new PromptGraph();
+            g.Add("1", "SlowResults", ("seed", seed));
+            for (int o = 0; o < 3; o++)
+            {
+                g.Add($"{2 + o}", "NamesAFile", ("result", L("1", o)), ("name", name));
+                g.Add($"{12 + o}", "PreviewAny", ("source", L($"{2 + o}")));
+            }
+            return g;
+        }
+        static string Shown(ExecutionResult r, string id) => ((IEnumerable<string>)r.Outputs[id].Ui!["text"]!).Single();
+
+        SlowResults.Runs = 0;
+        var executor = new PromptExecutor(new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).Add<SlowResults>().Add<NamesAFile>()) { ReacquireModels = () => true };
+        await executor.ExecuteAsync(Graph("first"));
+        var r = await executor.ExecuteAsync(Graph("second"));
+        Assert.That(SlowResults.Runs, Is.EqualTo(1), "the slow node's results are still there");
+        // and they are whole: the video's frames were not freed with the first run
+        Assert.That(new[] { "12", "13", "14" }.Select(id => Shown(r, id)), Is.EqualTo(new[] { "second:3 samples", "second:2 frames of 96 values", "second:3 bytes" }));
+        await executor.ExecuteAsync(Graph("second", seed: 8));
+        Assert.That(SlowResults.Runs, Is.EqualTo(2), "another seed is another result");
     }
 }

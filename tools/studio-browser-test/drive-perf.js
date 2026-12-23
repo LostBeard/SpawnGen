@@ -60,7 +60,7 @@ const N = parseInt(process.env.NODES || '400', 10);
   }));
   await page.screenshot({ path: path.join(OUT, 'perf.png') });
   console.log('errors:', problems.length ? problems.join(' | ') : 'none');
-  // a guard as well as a report (the page died at 200 nodes from 2026-11 to 2026-12-23): LIMIT_MS is the slowest average frame that passes; an AOT build on the RTX 2060 stays far below
+  // a guard as well as a report (with the minimap of 2026-11 a movement took a second at 200 nodes and eleven at 400, until 2026-12-23): LIMIT_MS is the slowest average frame that passes; an AOT build on the RTX 2060 stays far below
   const limit = parseFloat(process.env.LIMIT_MS || '50'), slow = results.filter(r => r > limit).length; console.log(slow ? `FAIL ${slow} of ${results.length} averages over ${limit} ms` : `PASS every average within ${limit} ms`);
   await browser.close();
   process.exit(problems.length === 0 && !slow ? 0 : 1);

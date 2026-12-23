@@ -1,4 +1,4 @@
-// What grows before the page dies with a large workflow: JS heap, wasm memory and the renderer process while zooming, one line a second. NODES, STUDIO_URL as in drive-perf.js (which writes the workflow).
+// What grows while zooming in a large workflow (written when a test's time limit had killed Chrome and Playwright called it "Target crashed"; the page was only slow): JS heap, wasm memory and the renderer process while zooming, one line a second. NODES, STUDIO_URL as in drive-perf.js (which writes the workflow).
 const { chromium } = require('playwright-core'); const { execSync } = require('child_process'); const path = require('path');
 const URL = process.env.STUDIO_URL || 'http://localhost:5280/', CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe', mode = process.argv[2] || 'wheel';
 (async () => {

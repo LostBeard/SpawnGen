@@ -82,7 +82,7 @@ public class MinimapTests
         Assert.That(view.Viewport.Scale, Is.EqualTo(scale));
     }
 
-    /// <summary>A frame lays every node out once and hands the bounds in: the minimap must not lay them out again, let alone all of them for each node (2026-12-23: a second a frame at 200 nodes, then the page died).</summary>
+    /// <summary>A frame lays every node out once and hands the bounds in: the minimap must not lay them out again, let alone all of them for each node (2026-12-23: a second a frame at 200 nodes, eleven at 400).</summary>
     [Test]
     public void A_frame_does_not_lay_the_nodes_out_again_for_the_minimap()
     {

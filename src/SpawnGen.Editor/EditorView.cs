@@ -1304,7 +1304,7 @@ public sealed class EditorView
     /// scaled to fit and centred. <paramref name="Scale"/> is minimap pixels per world unit; <paramref name="Origin"/> is the world point at the minimap's top left.
     /// </summary>
     /// <param name="nodes">The nodes' bounds when the caller has them: laying out every node is the costly part. Ask once a frame and hand the result to <see cref="WorldToMinimap(Point, ValueTuple{double, Point})"/>;
-    /// asked again for every node it drew, the minimap took a second a frame at 200 nodes, and the page died (2026-12-23).</param>
+    /// asked again for every node it drew, the minimap took a second a frame at 200 nodes and eleven at 400 (2026-12-23).</param>
     public (double Scale, Point Origin) MinimapMapping(IEnumerable<Rect>? nodes = null)
     {
         if (_minimapLock is { } locked) return locked; // while dragging on it the map must hold still, or it would slide under the pointer

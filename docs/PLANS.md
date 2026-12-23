@@ -24,9 +24,10 @@ listen; drive-hive-bs 9/9 on the live site.
 - 2026-12-23: Lore works on Qwen4 in SpawnDev.ILGPU.ML (TJ's request); SpawnGen gets the waiting times. Public by now: ILGPU 5.4.95, ML 5.8.83, SpawnJS 3.0.17; the next deploy takes what is stable then, after Geordi's word on
   Codecs' precompiled shaders.
 - Open items: (1) DONE 2026-12-23: drive.js waits for each change (up to 5 s) instead of a fixed 300 to 500 ms, and draws on the real GPU; 16/16 on both live sites. The other 42 drive-*.js lost
-  --disable-gpu the same day: 14 pass on the live site, the others mostly need a SpawnGen server and fail there as before; run those against a server before the next deploy. (1b) FIXED 2026-12-23, NOT LIVE YET: with a large workflow the
+  --disable-gpu the same day: 14 pass on the live site, the others mostly need a SpawnGen server and fail there as before; run those against a server before the next deploy. (1b) FIXED and LIVE 2026-12-23 (730fe29, Pages run 51357879423 + the Space; the same libraries as d54e55f): with a large workflow the
   editor nearly froze, a second for every movement at 200 nodes, eleven at 400 (live, AOT). The minimap asked for the scale of the whole map, a layout of every node, once for every node it drew. drive-perf.js is a guard now (LIMIT_MS, default 50 for an AOT build; 400 nodes).
-  Deploy it with the library versions that are live. (2) BrowserStack parallel UI drives and SpawnGen's own test time (CPU 5.5 min, pre-deploy 32 min, live 66 min). (3) drive-hive-bs:
+  Live now: 200 nodes 21 ms a frame, 400 nodes 41 to 43, everything visible. (1c) OPEN: TRELLIS.2 lost the WebGPU device once at the end of the 18 examples (driver reset, event 4101, 2026-12-23 09:19), alone 4 of 4 pass on
+  the live site and the new build: the December problem after heavy runs (fixed then in ML 5.8.69) is not quite gone; Chrome is 159 now. The live check records stage times and clocks for Tuvok. (2) BrowserStack parallel UI drives and SpawnGen's own test time (CPU 5.5 min, pre-deploy 32 min, live 66 min). (3) drive-hive-bs:
   desktop<->Mac pairs stay "unknown" (the Macs print no route to the short-lived probe; the hub's TURN is on TJ's LAN, so this machine
   cannot judge that leg). (4) Mac + Windows BrowserStack hive pairing not run yet.
 - Cross-team facts learned this week: hub.spawndev.com (tracker + TURN) runs on a VM on TJ's LAN; Swarm orders messages per channel only;

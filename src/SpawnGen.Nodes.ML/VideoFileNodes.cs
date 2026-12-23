@@ -84,19 +84,15 @@ public sealed class LoadVideo
 
     /// <summary>
     /// Builds the loader's kernels once (the idle warm-up, CodecWarmUp): every caller gets the same task, so a warm-up already under way is
-    /// joined, never repeated. First what common files need (AV1 key and motion frames, VP9, the converter, Opus), then the full AV1 parser
-    /// that only files using rare coding tools need (screen recordings, some aomenc output), so even those load warm later.
+    /// joined, never repeated. It is what common files need: AV1 key and motion frames, VP9, the converter, Opus. The full AV1 parser, which only
+    /// files with rare coding tools need (some screen recordings), is left to the first such file, which then waits about two minutes for it
+    /// (Chrome, RTX 2060). Built ahead for everyone (until 2026-12-23) it kept Chrome's GPU process busy for 135 s after the first video instead
+    /// of 36, and a page opened or reloaded in that time could not draw until it was done.
     /// </summary>
     internal static Task WarmUpAsync(ILGPU.Runtime.Accelerator accelerator)
     {
         var shared = Shared(accelerator);
-        lock (shared) return shared.WarmUp ??= WarmUpAllAsync(shared.Loader);
-    }
-
-    static async Task WarmUpAllAsync(VideoLoaderGpu loader)
-    {
-        await loader.WarmUpAsync();
-        await loader.WarmUpAsync(everyTool: true);
+        lock (shared) return shared.WarmUp ??= shared.Loader.WarmUpAsync();
     }
 
     /// <summary>The decoded frames (each H x W x 3 interleaved, ComfyUI's IMAGE layout) as one batch.</summary>

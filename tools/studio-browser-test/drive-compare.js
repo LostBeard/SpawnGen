@@ -50,13 +50,13 @@ function solidPng(w, h, [r, g, b]) {
     return Array.from(ctx.getImageData(Math.round((x - r.left) * k), Math.round((y - r.top) * k), 1, 1).data);
   }, [x, y]);
   // Scan a row through the middle of the node for the picture's extent.
-  let xs = [];
-  for (let x = 300; x < 1300; x += 4) { const p = await sample(x, 560); if ((p[0] > 150 && p[2] < 90) || (p[2] > 150 && p[0] < 90)) xs.push(x); }
-  if (!xs.length) for (let y = 300; y < 800 && !xs.length; y += 20) for (let x = 300; x < 1300; x += 4) { const p = await sample(x, y); if ((p[0] > 150 && p[2] < 90) || (p[2] > 150 && p[0] < 90)) xs.push(x); }
+  let xs = []; const from = 820; // right of the Load Image nodes, which show their pictures too, and of the links (blue as well)
+  for (let x = from; x < 1300; x += 4) { const p = await sample(x, 560); if ((p[0] > 150 && p[2] < 90) || (p[2] > 150 && p[0] < 90)) xs.push(x); }
+  if (!xs.length) for (let y = 300; y < 800 && !xs.length; y += 20) for (let x = from; x < 1300; x += 4) { const p = await sample(x, y); if ((p[0] > 150 && p[2] < 90) || (p[2] > 150 && p[0] < 90)) xs.push(x); }
   check('the picture is drawn', xs.length > 10, xs.length ? `${xs[0]}..${xs[xs.length - 1]}` : 'not found');
   if (xs.length > 10) {
     const left = xs[0], right = xs[xs.length - 1];
-    let row = 560; for (let y = 300; y < 800; y += 10) { const p = await sample(left + 4, y); if (p[0] > 150 || p[2] > 150) { row = y + 20; break; } }
+    let row = 560; for (let y = 300; y < 800; y += 10) { const p = await sample(left + 4, y); if (p[0] > 150 && p[1] < 90 && p[2] < 90) { row = y + 20; break; } }
     for (const f of [0.25, 0.75]) {
       const px = left + (right - left) * f;
       await page.mouse.move(px, row);

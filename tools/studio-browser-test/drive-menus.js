@@ -16,7 +16,11 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   const results = [];
   const check = (name, ok, detail) => { results.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + detail + ']' : '')); };
   const counts = async () => { const m = (await page.textContent('.status')).match(/(\d+) nodes, (\d+) links/); return m ? [+m[1], +m[2]] : [-1, -1]; };
-  const menu = async (x, y) => { await page.mouse.click(x, y, { button: 'right' }); await page.waitForTimeout(300); return page.locator('.menu li').allTextContents(); };
+  // the positions below were taken with the canvas centred at y 474; the page fits the graph into the canvas once, and a toolbar that
+  // wraps differently later ("History (1)") moves the canvas with everything on it: measured before every use
+  let fit = 0, top = 0, dy = 0;
+  const measure = async first => { const b = await page.locator('canvas').boundingBox(); if (first) { fit = b.y + b.height / 2 - 474; top = b.y; } dy = Math.round(fit + b.y - top); };
+  const menu = async (x, y) => { await measure(); await page.mouse.click(x, y + dy, { button: 'right' }); await page.waitForTimeout(300); return page.locator('.menu li').allTextContents(); };
   const pick = async label => { await page.click(`.menu li:has-text("${label}")`); await page.waitForTimeout(400); };
   // The newest run's output nodes, once it has finished.
   const newestRun = async after => {
@@ -32,6 +36,7 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 
   await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(3500);
   await page.setInputFiles('input[accept=".json,.png"]', path.join(__dirname, 'menus-workflow.json')); await page.waitForTimeout(1200);
+  await measure(true);
   check('the workflow opens: 4 nodes, 2 links', JSON.stringify(await counts()) === '[4,2]');
 
   // Queue Selected Output Node on the top Preview as Text.
@@ -47,6 +52,7 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 
   // A link: Add Reroute here, then undo.
   items = await menu(800, 600);
+  await page.screenshot({ path: path.join(__dirname, 'out', 'menus-link.png') });
   check('a link offers Add Reroute here', items.some(t => /Add Reroute here/.test(t)), items.join(' | '));
   await pick('Add Reroute here');
   check('the reroute goes into the link', JSON.stringify(await counts()) === '[5,3]', JSON.stringify(await counts()));
@@ -107,8 +113,8 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   check('On Event is saved as mode 1', wf2.nodes.find(n => n.id === 2).mode === 1, JSON.stringify(wf2.nodes.map(n => [n.id, n.mode])));
   // Align: the top Text and the bottom Preview as Text, lined up on the left.
   await page.mouse.click(300, 820);
-  await page.mouse.click(590, 313);
-  await page.keyboard.down('Shift'); await page.mouse.click(1000, 573); await page.keyboard.up('Shift');
+  await measure(); await page.mouse.click(590, 313 + dy);
+  await page.keyboard.down('Shift'); await page.mouse.click(1000, 573 + dy); await page.keyboard.up('Shift');
   await page.mouse.click(300, 820, { button: 'right' }); await page.waitForTimeout(300);
   await page.click('.menu li.has-sub:has-text("Align")');
   const edges = await page.locator('.menu li.has-sub.open .sub li').allTextContents();

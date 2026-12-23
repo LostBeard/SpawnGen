@@ -36,7 +36,9 @@ const URL = process.env.STUDIO_URL || 'http://localhost:8188/';
   check("the browser engine's list does not", !inBrowser.includes('catalog_demo') && inBrowser.includes('sd_turbo'), inBrowser.join(', '));
   await page.selectOption('select.engine', { index: 0 });
   await page.waitForTimeout(500);
-  check('switching back to the server brings it back', (await choices()).includes('catalog_demo'));
+  let back = false; // the page reads the server's lists again first, about a second in a build without AOT
+  for (let i = 0; i < 10 && !back; i++) { if (i) await page.waitForTimeout(500); back = (await choices()).includes('catalog_demo'); }
+  check('switching back to the server brings it back', back);
   check('no browser errors', problems.length === 0, problems.join(' | '));
   await browser.close();
   process.exit(results.every(Boolean) ? 0 : 1);

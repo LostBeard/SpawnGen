@@ -83,6 +83,8 @@ const prompt = {
   await page.goto(URL);
   await page.waitForSelector('canvas');
   await page.waitForTimeout(3500);
+  // the results are read from the page's own memory, so the browser has to run it, also on a page that comes from a server
+  if (await page.locator('select.engine').count()) await page.selectOption('select.engine', { label: 'This browser (WebGPU)' });
   await page.setInputFiles('input[accept=".json,.png"]', wfPath);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: path.join(OUT, 'painter-sg-0.png') });

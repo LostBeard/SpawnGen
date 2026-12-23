@@ -17,8 +17,8 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   const results = [];
   const check = (name, ok, detail) => { results.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + detail + ']' : '')); };
   const queueAndWait = async () => {
-    await page.locator('button:has-text("Queue")').click();
-    for (let i = 0; i < 40; i++) { await page.waitForTimeout(500); if (i > 2 && await page.locator('button:has-text("Queue")').isVisible()) break; }
+    await page.click('.toolbar button.primary:has-text("Queue")');
+    for (let i = 0; i < 120; i++) { await page.waitForTimeout(500); if (i > 2 && !(await page.locator('button.queued').count()) && !/Running|Queued/.test(await page.textContent('.status'))) break; }
     await page.waitForTimeout(500);
   };
 

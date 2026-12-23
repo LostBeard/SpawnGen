@@ -57,8 +57,9 @@ const workflow = {
   const found = await page.evaluate(() => {
     const c = document.querySelector('canvas'); const r = c.getBoundingClientRect(); const k = c.width / r.width;
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const from = Math.round(c.width * 0.49); // Load Image, left of it, shows the same picture
     let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, bright = 0;
-    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    for (let y = 0; y < c.height; y++) for (let x = from; x < c.width; x++) {
       const i = (y * c.width + x) * 4; const R = d[i], G = d[i + 1], B = d[i + 2];
       if (R > 90 && G < 30 && Math.abs(R - B) < 12) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; if (R > 200) bright++; }
     }

@@ -33,8 +33,8 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   await page.setInputFiles('input[accept=".json,.png"]', path.join(__dirname, 'custom-nodes-workflow.json'));
   await page.waitForTimeout(1200);
   check('a workflow with a custom node opens without a missing-node warning', /^3 nodes, 2 links/.test((await page.textContent('.status')).trim()), (await page.textContent('.status')).trim());
-  await page.locator('button:has-text("Queue")').click();
-  for (let i = 0; i < 40; i++) { await page.waitForTimeout(500); if (i > 2 && await page.locator('button:has-text("Queue")').isVisible()) break; }
+  await page.click('.toolbar button.primary:has-text("Queue")');
+  for (let i = 0; i < 120; i++) { await page.waitForTimeout(500); if (i > 2 && !(await page.locator('button.queued').count()) && !/Running|Queued/.test(await page.textContent('.status'))) break; }
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(OUT, 'custom.png') });
   const history = await page.evaluate(async () => Object.values(await (await fetch('/history')).json()).pop());

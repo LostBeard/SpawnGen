@@ -23,7 +23,7 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   await page.waitForTimeout(3000);
   await page.click('.toolbar button:has-text("Templates")');
   await page.waitForSelector('.templates .tpl-card', { timeout: 60000 });
-  const count = Number(await page.textContent('.templates .tpl-count'));
+  const count = Math.max(...(await page.locator('.templates .tpl-show').allTextContents()).map(t => Number((t.match(/\((\d+)\)/) || [])[1] || 0)));
   const groups = await page.locator('.templates .tpl-groups button').allTextContents();
   check('the templates load (all of them, in ComfyUI\'s groups)', count > 300 && groups.length > 5, `${count} templates; groups ${groups.join(', ')}`);
   await page.waitForTimeout(2500);

@@ -8,7 +8,7 @@ const URL = process.env.STUDIO_URL || 'http://localhost:5280/';
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
   const logs = [];
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.type() + ': ' + m.text()); });
@@ -19,6 +19,9 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   const undoEnabled = async () => !(await page.getAttribute('button[title^="Undo"]', 'disabled') !== null);
   const results = [];
   const check = (name, ok, detail) => { results.push({ name, ok }); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + detail + ']' : '')); };
+
+  // Waits for a change instead of a fixed time: a busy PC took longer than 400 ms for the wheel's zoom now and then (2026-12-17).
+  const until = async (is, ms = 5000) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(50)) { if (await is()) return true; if (Date.now() > end) return false; } };
 
   await page.goto(URL);
   await page.waitForSelector('canvas');
@@ -32,47 +35,38 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(1040 + i * 15, 234 + i * 15);
   await page.mouse.up();
-  await page.waitForTimeout(400);
-  check('dragging a node enables undo', await undoEnabled());
+  check('dragging a node enables undo', await until(undoEnabled));
   await shot('drive-2-dragged');
   await page.keyboard.press('Control+z');
-  await page.waitForTimeout(400);
-  check('ctrl+z undoes the drag', !(await undoEnabled()));
+  check('ctrl+z undoes the drag', await until(async () => !(await undoEnabled())));
 
   // Wheel zoom at the cursor.
   const zoom = async () => parseInt((await status()).match(/(\d+)%/)[1]);
   const z0 = await zoom(); // 100 after the initial fit
   await page.mouse.move(800, 450);
   await page.mouse.wheel(0, -400);
-  await page.waitForTimeout(400);
-  const z1 = await zoom();
-  check('wheel zooms in', z1 > z0, `${z0}% -> ${z1}%`);
+  check('wheel zooms in', await until(async () => (await zoom()) > z0), `${z0}% -> ${await zoom()}%`);
   await page.mouse.click(200, 700); // deselect first: F fits the selection when there is one
   await page.keyboard.press('f');
-  await page.waitForTimeout(400);
-  check('F fits the view again', (await zoom()) === z0, `${await zoom()}%`);
+  check('F fits the view again', await until(async () => (await zoom()) === z0), `${await zoom()}%`);
 
   // Double-click empty canvas: node search, add a node.
   await page.mouse.dblclick(200, 700);
   await page.waitForSelector('.search input');
   await shot('drive-3-search');
   await page.keyboard.type('preview');
-  await page.waitForTimeout(300);
-  const listed = await page.locator('.search li').allTextContents();
-  check('search filters the node list', listed.length >= 1 && listed.every(t => /preview/i.test(t)) && listed.some(t => /Preview Image/i.test(t)), listed.join(' | '));
+  let listed = [];
+  check('search filters the node list', await until(async () => { listed = await page.locator('.search li').allTextContents(); return listed.length >= 1 && listed.every(t => /preview/i.test(t)) && listed.some(t => /Preview Image/i.test(t)); }), listed.join(' | '));
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(500);
-  check('Enter in search places the node', /^8 nodes/.test(await status()), await status());
+  check('Enter in search places the node', await until(async () => /^8 nodes/.test(await status())), await status());
   await page.keyboard.press('Control+z');
-  await page.waitForTimeout(300);
-  check('undo removes the placed node', /^7 nodes/.test(await status()), await status());
+  check('undo removes the placed node', await until(async () => /^7 nodes/.test(await status())), await status());
 
   // The seed's "control after generate" combo sits right under the seed: pick a mode.
   await page.mouse.click(1030, 378);
   await page.waitForSelector('.widget-edit select');
   await page.selectOption('.widget-edit select', 'increment');
-  await page.waitForTimeout(400);
-  check('control after generate combo closes after a pick', (await page.locator('.widget-edit').count()) === 0);
+  check('control after generate combo closes after a pick', await until(async () => (await page.locator('.widget-edit').count()) === 0));
 
   // Edit a widget in place: KSampler steps row (below the control row).
   await page.mouse.click(1030, 404);
@@ -81,8 +75,7 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   await page.keyboard.press('Control+a');
   await page.keyboard.type('4');
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(400);
-  check('widget editor closes on Enter', (await page.locator('.widget-edit').count()) === 0);
+  check('widget editor closes on Enter', await until(async () => (await page.locator('.widget-edit').count()) === 0));
   await shot('drive-5-after-edit');
 
   // Dragging along a number widget scrubs it (one step per 8 px): 4 + 6 steps = 10, and no editor opens.

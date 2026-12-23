@@ -21,8 +21,10 @@ listen; drive-hive-bs 9/9 on the live site.
   (~16 min) -> `bash tools/hf-space/publish.sh <run>` -> live.cmd on NV1080 (~66 min) + BrowserStack Macs (bs-live3.ps1: 9 examples x 2
   sites incl. Speak and listen, + drive-hive-bs.js) -> _TestStats, board. The scratch scripts live in the session scratchpad (gone after a
   reset): recreate from this list; drive-*.js / bs-*.js are in tools/studio-browser-test.
-- Open items: (1) the wheel-zoom check in drive.js reads the zoom a fixed 400 ms after the wheel; make it wait for the change if it flakes
-  again. (2) BrowserStack parallel UI drives and SpawnGen's own test time (CPU 5.5 min, pre-deploy 32 min, live 66 min). (3) drive-hive-bs:
+- 2026-12-23: Lore works on Qwen4 in SpawnDev.ILGPU.ML (TJ's request); SpawnGen gets the waiting times. Public by now: ILGPU 5.4.95, ML 5.8.83, SpawnJS 3.0.17; the next deploy takes what is stable then, after Geordi's word on
+  Codecs' precompiled shaders.
+- Open items: (1) DONE 2026-12-23: drive.js waits for each change (up to 5 s) instead of a fixed 300 to 500 ms, and draws on the real GPU; 16/16 on both live sites. About 45 other drive-*.js still start Chrome with --disable-gpu: take the
+  flag out and run them before the next deploy. (2) BrowserStack parallel UI drives and SpawnGen's own test time (CPU 5.5 min, pre-deploy 32 min, live 66 min). (3) drive-hive-bs:
   desktop<->Mac pairs stay "unknown" (the Macs print no route to the short-lived probe; the hub's TURN is on TJ's LAN, so this machine
   cannot judge that leg). (4) Mac + Windows BrowserStack hive pairing not run yet.
 - Cross-team facts learned this week: hub.spawndev.com (tracker + TURN) runs on a VM on TJ's LAN; Swarm orders messages per channel only;

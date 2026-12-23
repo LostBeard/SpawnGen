@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Nodes;
 
 namespace SpawnGen.Nodes.ML;
@@ -10,11 +11,11 @@ namespace SpawnGen.Nodes.ML;
 
 /// <summary>SIGMAS: a run's noise levels, from the most noise down.</summary>
 [Socket("SIGMAS")]
-public sealed record Sigmas(float[] Values);
+public sealed record Sigmas(float[] Values) : IPlainData;
 
 /// <summary>SAMPLER: a sampler by name, with its options.</summary>
 [Socket("SAMPLER")]
-public sealed record SamplerChoice(string Name, SamplerOptions? Options = null);
+public sealed record SamplerChoice(string Name, SamplerOptions? Options = null) : IPlainData;
 
 /// <summary>The scheduler node formulas.</summary>
 public static class SigmaSchedules

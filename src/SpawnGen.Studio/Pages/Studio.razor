@@ -1299,6 +1299,7 @@
         _doc = new EditorDocument(Registry);
         _view = new EditorView(_doc, text => _renderer!.MeasureText(text));
         _images ??= new ImageCache(JS);
+        _images.Loaded = () => _view.Invalidate();
         _renderer = new NodeRenderer(_view, _visuals, _images);
         _renderer.CropPictureUrl = CropPictureUrl;
         // Painter nodes: their paintings live in the page by tab and subgraph level; a saved one comes back from the engine's input folder
@@ -1307,8 +1308,8 @@
         _renderer.PainterFileUrl = file => _engine?.ViewUrl(file, "", "input");
         _view.PainterCanvas = _painter;
         _painter.Changed += () => _studio?.MarkDirty();
-        _view.CropPictureSize = id => _doc.Graph.FindNode(id) is { } cropped && CropPictureUrl(cropped) is { } url && _renderer.PictureSizes.TryGetValue(url, out var size)
-            ? size : null;
+        // the editor maps drags on a crop picture to its pixels with its size
+        _view.CropPictureSize = id => _doc.Graph.FindNode(id) is { } cropped && CropPictureUrl(cropped) is { } url ? _images.SizeOf(url) : null;
         Server.EventReceived += OnServerEvent;
         Browser.EventReceived += OnServerEvent;
         Server.ConnectionChanged += RefreshUi;

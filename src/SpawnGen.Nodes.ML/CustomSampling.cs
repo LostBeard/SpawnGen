@@ -1,3 +1,4 @@
+using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Nodes;
 using SpawnGen.Engine.Types;
 
@@ -9,7 +10,7 @@ namespace SpawnGen.Nodes.ML;
 
 /// <summary>NOISE: the starting noise of a run, from a seed, or none.</summary>
 [Socket("NOISE")]
-public sealed record NoiseChoice(long Seed, bool Enabled);
+public sealed record NoiseChoice(long Seed, bool Enabled) : IPlainData;
 
 [Node("RandomNoise", Category = "model/sampling/noise", DisplayName = "RandomNoise")]
 public sealed class RandomNoise

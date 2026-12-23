@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Nodes;
 using SpawnGen.Engine.Types;
 
@@ -9,7 +10,7 @@ namespace SpawnGen.Nodes.Core;
 /// an array, as ComfyUI's (a plain list) does.
 /// </summary>
 [Socket("HISTOGRAM")]
-public sealed class Histogram : ReadOnlyCollection<long>
+public sealed class Histogram : ReadOnlyCollection<long>, IPlainData
 {
     public Histogram(long[] bins) : base(bins) => Bins = bins;
 

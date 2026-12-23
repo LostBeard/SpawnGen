@@ -22,24 +22,33 @@ public sealed class ImageCache(SpawnJSRuntime js) : IDisposable
     sealed class Entry(HTMLImageElement image)
     {
         public HTMLImageElement Image { get; } = image;
-        public bool Loaded { get; set; }
+        public (double W, double H)? Size { get; set; }
     }
 
     readonly Dictionary<string, Entry> _items = [];
 
-    /// <summary>The picture for <paramref name="url"/>, or null while it is still loading. <paramref name="onLoaded"/> fires once it has (with its natural size).</summary>
-    public HTMLImageElement? Get(string url, Action<double, double> onLoaded)
+    /// <summary>
+    /// Fires when a picture has loaded: draw again. Several nodes may show one picture (Load Image's preview and the Crop Image behind it), so nobody waits for a
+    /// call of their own: each asks again while it draws (<see cref="Get"/>, <see cref="SizeOf"/>).
+    /// </summary>
+    public Action? Loaded { get; set; }
+
+    /// <summary>The natural size of the picture for <paramref name="url"/>, or null while it is still loading.</summary>
+    public (double W, double H)? SizeOf(string url) => _items.TryGetValue(url, out var entry) ? entry.Size : null;
+
+    /// <summary>The picture for <paramref name="url"/>, or null while it is still loading; the first call starts that.</summary>
+    public HTMLImageElement? Get(string url)
     {
-        if (_items.TryGetValue(url, out var entry)) return entry.Loaded ? entry.Image : null;
+        if (_items.TryGetValue(url, out var entry)) return entry.Size is null ? null : entry.Image;
 
         var image = new HTMLImageElement();
         entry = new Entry(image);
         _items[url] = entry;
         image.OnLoad += e =>
         {
-            entry.Loaded = true;
+            entry.Size = (image.NaturalWidth, image.NaturalHeight);
             e.Dispose();
-            onLoaded(image.NaturalWidth, image.NaturalHeight);
+            Loaded?.Invoke();
         };
         image.Src = url;
         return null;

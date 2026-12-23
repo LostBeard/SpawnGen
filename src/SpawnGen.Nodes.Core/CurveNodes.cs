@@ -1,4 +1,5 @@
 using System.Globalization;
+using SpawnGen.Engine.Execution;
 using SpawnGen.Engine.Nodes;
 using SpawnGen.Engine.Types;
 
@@ -14,7 +15,7 @@ namespace SpawnGen.Nodes.Core;
 /// cubic; a lookup table of n entries samples x = i / (n - 1) (x = 0 for a table of one).
 /// </remarks>
 [Socket("CURVE")]
-public sealed class Curve
+public sealed class Curve : IPlainData
 {
     readonly double[] _x, _y, _tangents;
 

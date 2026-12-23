@@ -4,6 +4,12 @@ using SpawnGen.Engine.Types;
 namespace SpawnGen.Engine.Execution;
 
 /// <summary>
+/// Marks a node's value as a few numbers or texts: it holds no model and no memory worth freeing, so it stays in the <see cref="ResultCache"/> when the results of
+/// earlier models are dropped. Not for values that are large (audio, video, 3D files) or that refer to a model, its name included.
+/// </summary>
+public interface IPlainData;
+
+/// <summary>
 /// Remembers node outputs by signature so an edit only re-runs the nodes downstream of it. Least-recently-used
 /// entries are dropped past <c>capacity</c>. Tensors (IMAGE / LATENT / MASK) are counted across entries (a Save node passes
 /// its input on, so one tensor can be in two): when the last entry holding one goes, its device buffer is freed. Other
@@ -63,13 +69,14 @@ public sealed class ResultCache(int capacity = 512)
     }
 
     /// <summary>
-    /// Plain data keeps no model alive: null, text, numbers, booleans, enums, tensors and lists of those. Everything else (MODEL / CLIP / VAE
-    /// handles, conditioning, audio or 3D objects the engine does not know) counts as possibly holding a model: the cautious side.
+    /// Plain data keeps no model alive: null, text, numbers, booleans, enums, tensors, values marked <see cref="IPlainData"/>, and lists and dictionaries of
+    /// those. Everything else (MODEL / CLIP / VAE handles, conditioning, audio or 3D objects) counts as possibly holding a model: the cautious side.
     /// </summary>
     static bool IsPlainData(object? value) => value switch
     {
-        null or string or HostTensor => true,
+        null or string or HostTensor or IPlainData or System.Numerics.BigInteger => true,
         IReadOnlyList<object?> list => list.All(IsPlainData),
+        IReadOnlyDictionary<string, object?> dict => dict.Values.All(IsPlainData),
         _ => value.GetType().IsPrimitive || value is decimal || value.GetType().IsEnum,
     };
 

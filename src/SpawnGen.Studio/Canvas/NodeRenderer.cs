@@ -500,11 +500,12 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
     void DrawPreview(CanvasRenderingContext2D ctx, EditorNode node, Rect area, bool detailed)
     {
         var preview = node.Previews[0];
-        var image = images.Get(preview.Url, (w, h) =>
+        var image = images.Get(preview.Url);
+        if (images.SizeOf(preview.Url) is { } natural && (preview.Width != natural.W || preview.Height != natural.H))
         {
-            node.Previews = node.Previews.Select(p => p.Url == preview.Url ? p with { Width = w, Height = h } : p).ToList();
-            view.Invalidate();
-        });
+            node.Previews = node.Previews.Select(p => p.Url == preview.Url ? p with { Width = natural.W, Height = natural.H } : p).ToList();
+            view.Invalidate(); // the node takes the picture's shape in the next frame
+        }
 
         RoundRect(ctx, area, 5);
         ctx.FillStyle = Theme.Current.TextBoxFill;
@@ -520,7 +521,7 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
             if (playing is not null) ctx.DrawImage(playing, area.X, area.Y, area.Width, area.Height);
             else ctx.DrawImage(image, area.X, area.Y, area.Width, area.Height);
             ctx.Restore();
-            if (node.CompareWith is { } other && images.Get(other.Url, (_, _) => view.Invalidate()) is { } second)
+            if (node.CompareWith is { } other && images.Get(other.Url) is { } second)
             {
                 // Compare Images: the second picture right of the split, which follows the pointer over the picture (the middle otherwise).
                 var p = view.PointerWorld;
@@ -691,7 +692,7 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
         ctx.Clip();
         ctx.FillStyle = "#202020";
         ctx.FillRect(c.X, c.Y, c.Width, c.Height);
-        if (node.BoxesBackground is { } bg && images.Get(bg.Url, (_, _) => view.Invalidate()) is { } picture)
+        if (node.BoxesBackground is { } bg && images.Get(bg.Url) is { } picture)
         {
             ctx.GlobalAlpha = 0.85;
             ctx.DrawImage(picture, c.X, c.Y, c.Width, c.Height);
@@ -800,9 +801,6 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
     /// <summary>The picture a Crop Image node shows (its input's: the upstream node's last result, or Load Image's file), set by the Studio.</summary>
     public Func<EditorNode, string?>? CropPictureUrl { get; set; }
 
-    /// <summary>The natural size of each picture drawn so far (the editor maps drags on a crop picture to its pixels with it).</summary>
-    public Dictionary<string, (double W, double H)> PictureSizes { get; } = [];
-
     /// <summary>
     /// Crop Image's crop region: the input picture with everything outside the region dimmed, the region's rectangle with its corner handles, the
     /// Ratio choice and its lock, and the X / Y / Width / Height fields.
@@ -818,8 +816,8 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
         ctx.FillStyle = "#1c1c1c";
         ctx.Fill();
         var url = CropPictureUrl?.Invoke(node);
-        var picture = url is null ? null : images.Get(url, (pw, ph) => { PictureSizes[url] = (pw, ph); view.Invalidate(); });
-        if (picture is not null && url is not null && PictureSizes.TryGetValue(url, out var size))
+        var picture = url is null ? null : images.Get(url);
+        if (picture is not null && images.SizeOf(url!) is { } size)
         {
             var fit = CropWidget.Fit(box, size.W, size.H);
             ctx.DrawImage(picture, fit.X, fit.Y, fit.Width, fit.Height);
@@ -903,12 +901,12 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
         // the linked picture's size first: the canvas takes it
         bool linked = view.Document.Graph.LinkInto(node.Id, "image") is not null;
         var url = linked ? CropPictureUrl?.Invoke(node) : null;
-        var picture = url is null ? null : images.Get(url, (pw, ph) => { PictureSizes[url] = (pw, ph); view.Invalidate(); });
-        node.PainterPicture = url is not null && PictureSizes.TryGetValue(url, out var ps) ? ((int)ps.W, (int)ps.H) : null;
+        var picture = url is null ? null : images.Get(url);
+        node.PainterPicture = url is not null && images.SizeOf(url) is { } ps ? ((int)ps.W, (int)ps.H) : null;
 
         // a workflow that names an uploaded painting and has none in the page yet: the file is drawn back into the canvas once it has loaded
         if (Painter is not null && !Painter.Has(node.Id) && PainterWidget.MaskFile(node.Widgets.GetValueOrDefault(w.Name)) is { } file
-            && PainterFileUrl?.Invoke(file) is { } fileUrl && images.Get(fileUrl, (_, _) => view.Invalidate()) is { } saved)
+            && PainterFileUrl?.Invoke(file) is { } fileUrl && images.Get(fileUrl) is { } saved)
             Painter.Load(node.Id, saved);
 
         var (lay, shown, cw, ch) = view.PainterGeometry(node, w);

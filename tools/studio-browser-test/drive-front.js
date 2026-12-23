@@ -4,7 +4,7 @@ const { chromium } = require('playwright-core');
 const URL = process.env.STUDIO_URL || 'http://localhost:8188/';
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 (async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const problems = [];
   page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });

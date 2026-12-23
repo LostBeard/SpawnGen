@@ -11,7 +11,7 @@ const OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
   const problems = [];
   page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });

@@ -28,7 +28,7 @@ const workflow = {
 (async () => {
   const wfPath = path.join(OUT, 'curve-histogram-workflow.json');
   fs.writeFileSync(wfPath, JSON.stringify(workflow));
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const problems = [];
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(m.text()); });

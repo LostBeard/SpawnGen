@@ -36,7 +36,7 @@ async function queue(color) {
   await queue(0x336699);
   await queue(0x993366);
 
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const problems = [];
   page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });

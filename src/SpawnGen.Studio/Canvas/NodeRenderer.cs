@@ -82,7 +82,7 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
     {
         ctx.SetTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
         var r = view.MinimapScreenRect;
-        var (scale, _) = view.MinimapMapping();
+        var map = view.MinimapMapping(geometries.Select(g => g.Geo.Bounds)); double scale = map.Scale;      // once a frame
         RoundRect(ctx, r, 6);
         ctx.FillStyle = Theme.Current.MinimapFill;
         ctx.Fill();
@@ -94,19 +94,19 @@ public sealed class NodeRenderer(EditorView view, SpawnGen.Studio.Run.RunVisuals
         ctx.Clip();
         foreach (var g in view.Document.Graph.Groups)
         {
-            var a = view.WorldToMinimap(new Point(g.X, g.Y));
+            var a = view.WorldToMinimap(new Point(g.X, g.Y), map);
             ctx.FillStyle = "rgba(120,150,190,0.25)";
             ctx.FillRect(a.X, a.Y, g.Width * scale, g.Height * scale);
         }
         var selected = view.SelectedNodes;
         foreach (var (node, geo) in geometries)
         {
-            var a = view.WorldToMinimap(new Point(geo.Bounds.X, geo.Bounds.Y));
+            var a = view.WorldToMinimap(new Point(geo.Bounds.X, geo.Bounds.Y), map);
             ctx.FillStyle = selected.Contains(node.Id) ? Theme.Accent : Theme.Current.MinimapNode;
             ctx.FillRect(a.X, a.Y, Math.Max(2, geo.Bounds.Width * scale), Math.Max(2, geo.Bounds.Height * scale));
         }
         var vis = view.Viewport.VisibleWorld(cssWidth, cssHeight);
-        var v = view.WorldToMinimap(new Point(vis.X, vis.Y));
+        var v = view.WorldToMinimap(new Point(vis.X, vis.Y), map);
         ctx.StrokeStyle = Theme.Current.MinimapView;
         ctx.LineWidth = 1.5;
         ctx.StrokeRect(v.X, v.Y, vis.Width * scale, vis.Height * scale);

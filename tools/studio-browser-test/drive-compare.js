@@ -24,7 +24,7 @@ function solidPng(w, h, [r, g, b]) {
 (async () => {
   fs.writeFileSync(path.join(OUTPUT_DIR, 'compare_a.png'), solidPng(64, 64, [220, 30, 30]));
   fs.writeFileSync(path.join(OUTPUT_DIR, 'compare_b.png'), solidPng(64, 64, [30, 30, 220]));
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const problems = [];
   page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });

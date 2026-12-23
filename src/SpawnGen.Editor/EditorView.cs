@@ -1303,11 +1303,13 @@ public sealed class EditorView
     /// The map from world to minimap pixels: the world area it shows is every node and group plus the part in view, so the view's rectangle is always on it,
     /// scaled to fit and centred. <paramref name="Scale"/> is minimap pixels per world unit; <paramref name="Origin"/> is the world point at the minimap's top left.
     /// </summary>
-    public (double Scale, Point Origin) MinimapMapping()
+    /// <param name="nodes">The nodes' bounds when the caller has them: laying out every node is the costly part. Ask once a frame and hand the result to <see cref="WorldToMinimap(Point, ValueTuple{double, Point})"/>;
+    /// asked again for every node it drew, the minimap took a second a frame at 200 nodes, and the page died (2026-12-23).</param>
+    public (double Scale, Point Origin) MinimapMapping(IEnumerable<Rect>? nodes = null)
     {
         if (_minimapLock is { } locked) return locked; // while dragging on it the map must hold still, or it would slide under the pointer
         var area = Viewport.VisibleWorld(ScreenSize.X, ScreenSize.Y);
-        foreach (var n in Document.Graph.Nodes) area = Rect.Union(area, Hits.Geometry(n).Bounds);
+        foreach (var b in nodes ?? Document.Graph.Nodes.Select(n => Hits.Geometry(n).Bounds)) area = Rect.Union(area, b);
         foreach (var g in Document.Graph.Groups) area = Rect.Union(area, new Rect(g.X, g.Y, g.Width, g.Height));
         double scale = Math.Min((MinimapWidth - 8) / area.Width, (MinimapHeight - 8) / area.Height);
         double shownW = MinimapWidth / scale, shownH = MinimapHeight / scale;
@@ -1321,9 +1323,12 @@ public sealed class EditorView
         return new Point(origin.X + (screen.X - r.X) / scale, origin.Y + (screen.Y - r.Y) / scale);
     }
 
-    public Point WorldToMinimap(Point world)
+    public Point WorldToMinimap(Point world) => WorldToMinimap(world, MinimapMapping());
+
+    /// <summary>With a mapping from <see cref="MinimapMapping"/>, for many points of one frame.</summary>
+    public Point WorldToMinimap(Point world, (double Scale, Point Origin) map)
     {
-        var (scale, origin) = MinimapMapping();
+        var (scale, origin) = map;
         var r = MinimapScreenRect;
         return new Point(r.X + (world.X - origin.X) * scale, r.Y + (world.Y - origin.Y) * scale);
     }

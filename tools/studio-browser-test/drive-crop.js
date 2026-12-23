@@ -38,7 +38,7 @@ const workflow = {
   fs.writeFileSync(path.join(INPUT_DIR, 'crop_test_magenta.png'), solidPng(768, 768, [255, 0, 255]));
   const wfPath = path.join(OUT, 'crop-workflow.json');
   fs.writeFileSync(wfPath, JSON.stringify(workflow));
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
   const problems = [];
   page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });

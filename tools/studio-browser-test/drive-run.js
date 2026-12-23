@@ -12,7 +12,7 @@ fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   // CDP_URL attaches to an already running window (the desktop shell with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333).
   const attach = process.env.CDP_URL;
-  const browser = attach ? await chromium.connectOverCDP(attach) : await chromium.launch({ executablePath: CHROME, headless: true, args: ['--disable-gpu'] });
+  const browser = attach ? await chromium.connectOverCDP(attach) : await chromium.launch({ executablePath: CHROME, headless: true });
   const page = attach ? browser.contexts()[0].pages()[0] : await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const problems = [];
   page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });

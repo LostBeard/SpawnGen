@@ -24,10 +24,24 @@ async function connect(opts = {}) {
   } catch (e) { throw new Error(mask(e.message)); }
 }
 
+/** As connect, but in the browser's ordinary window: { browser, context }. connect() gives contexts that Chrome treats as private windows, whose storage ends at some hundred MB (0.4 to 0.9 GB seen, 2026-12-24): no large
+ *  model can be stored there. This goes through BrowserStack's DevTools endpoint, whose default context has the profile on the disk. */
+async function connectOrdinary(opts = {}) {
+  if (!user || !key) throw new Error('BROWSERSTACK_USERNAME / BROWSERSTACK_ACCESS_KEY are not set');
+  const caps = { browser: 'chrome', browser_version: opts.browserVersion || 'latest', os: opts.os || 'OS X', os_version: opts.osVersion || 'Golden Gate', name: opts.name || 'SpawnGen drive', build: opts.build || 'SpawnGen drives',
+    'browserstack.username': user, 'browserstack.accessKey': key, 'browserstack.idleTimeout': '300' };
+  if (opts.local) { caps['browserstack.local'] = 'true'; if (opts.localIdentifier) caps['browserstack.localIdentifier'] = opts.localIdentifier; }
+  try {
+    const browser = await chromium.connectOverCDP(`wss://cdp.browserstack.com/puppeteer?caps=${encodeURIComponent(JSON.stringify(caps))}`, { timeout: 180000 });
+    const context = browser.contexts()[0]; if (!context) { await browser.close(); throw new Error('the browser has no ordinary window'); }
+    return { browser, context };
+  } catch (e) { throw new Error(mask(e.message)); }
+}
+
 /** Reports the session result to BrowserStack's dashboard (passed / failed with a reason). */
 async function markSession(page, passed, reason) {
   const action = { action: 'setSessionStatus', arguments: { status: passed ? 'passed' : 'failed', reason: String(reason).slice(0, 250) } };
   await page.evaluate(() => {}, `browserstack_executor: ${JSON.stringify(action)}`).catch(() => {});
 }
 
-module.exports = { connect, markSession, mask };
+module.exports = { connect, connectOrdinary, markSession, mask };

@@ -69,6 +69,8 @@ public static partial class PngReader
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         if (png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(Signature)) return result;
+        long left = ClaimedSize.MaxText;      // for the compressed ones together
+        static int Spend(ref long left, int bytes) { left -= bytes; return bytes; }
         for (int pos = 8; pos + 12 <= png.Length;)
         {
             int len = (int)BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(pos));
@@ -86,8 +88,11 @@ public static partial class PngReader
                 case "zTXt":
                 {
                     int z = data.IndexOf((byte)0);
-                    if (z > 0 && z + 2 <= data.Length && Inflate(data[(z + 2)..]) is { } bytes)
+                    if (z > 0 && z + 2 <= data.Length && Inflate(data[(z + 2)..], left) is { } bytes)
+                    {
+                        left -= bytes.Length;
                         result[System.Text.Encoding.Latin1.GetString(data[..z])] = System.Text.Encoding.Latin1.GetString(bytes);
+                    }
                     break;
                 }
                 case "iTXt":
@@ -102,7 +107,7 @@ public static partial class PngReader
                     int translated = rest.IndexOf((byte)0);
                     if (translated < 0) break;
                     var body = rest[(translated + 1)..];
-                    var text = compressed ? (Inflate(body) is { } b ? System.Text.Encoding.UTF8.GetString(b) : null) : System.Text.Encoding.UTF8.GetString(body);
+                    var text = compressed ? (Inflate(body, left) is { } b ? System.Text.Encoding.UTF8.GetString(b.AsSpan(0, Spend(ref left, b.Length))) : null) : System.Text.Encoding.UTF8.GetString(body);
                     if (text is not null) result[System.Text.Encoding.UTF8.GetString(data[..z])] = text;
                     break;
                 }
@@ -113,14 +118,15 @@ public static partial class PngReader
         return result;
     }
 
-    static byte[]? Inflate(ReadOnlySpan<byte> compressed)
+    static byte[]? Inflate(ReadOnlySpan<byte> compressed, long most)
     {
         try
         {
             using var input = new MemoryStream(compressed.ToArray());
             using var z = new ZLibStream(input, CompressionMode.Decompress);
             using var output = new MemoryStream();
-            z.CopyTo(output);
+            var piece = new byte[64 << 10];
+            for (int n; (n = z.Read(piece)) > 0; output.Write(piece, 0, n)) if (output.Length + n > most) return null;      // a few KB can become gigabytes
             return output.ToArray();
         }
         catch (InvalidDataException) { return null; }
@@ -185,7 +191,8 @@ public static partial class PngReader
         // samples are put at their place in the picture, at the file's bit depth.
         int bitsPerPixel = samples * depth, bytesPerPixel = Math.Max(1, bitsPerPixel / 8);
         (int X0, int Y0, int Dx, int Dy)[] passes = interlace == 1 ? Adam7 : [(0, 0, 1, 1)];
-        int RowBytes(int w) => (w * bitsPerPixel + 7) / 8;
+        ClaimedSize.Check("PNG", width, height);
+        int RowBytes(int w) => (int)(((long)w * bitsPerPixel + 7) / 8);
         static int Count(int start, int step, int size) => start >= size ? 0 : (size - start + step - 1) / step;
         long rawLength = 0;
         foreach (var p in passes)
@@ -193,12 +200,13 @@ public static partial class PngReader
             int pw = Count(p.X0, p.Dx, width), ph = Count(p.Y0, p.Dy, height);
             if (pw > 0 && ph > 0) rawLength += (long)ph * (RowBytes(pw) + 1);
         }
+        ClaimedSize.CheckDeflated("PNG", width, height, rawLength, idat.Length);
         var raw = new byte[rawLength];
         idat.Position = 0;
         using (var z = new ZLibStream(idat, CompressionMode.Decompress))
             z.ReadExactly(raw);
 
-        var s = new int[width * height * samples];
+        var s = new int[checked(width * height * samples)];
         long offset = 0;
         foreach (var (x0, y0, dx, dy) in passes)
         {

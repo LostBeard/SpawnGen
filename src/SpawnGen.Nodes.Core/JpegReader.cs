@@ -163,8 +163,9 @@ public static class JpegReader
                 c.BlocksPerColumn = ((_height * c.V + _vMax - 1) / _vMax + 7) / 8;
                 c.BlocksPerLineForMcu = mcusPerLine * c.H;
                 c.BlocksPerColumnForMcu = mcusPerColumn * c.V;
-                c.Coefficients = new short[c.BlocksPerLineForMcu * c.BlocksPerColumnForMcu * 64];
             }
+            ClaimedSize.CheckJpeg(_width, _height, _components.Sum(c => (long)c.BlocksPerLineForMcu * c.BlocksPerColumnForMcu), d.Length);
+            foreach (var c in _components) c.Coefficients = new short[checked(c.BlocksPerLineForMcu * c.BlocksPerColumnForMcu * 64)];
         }
 
         void ReadHuffman(int p, int end)

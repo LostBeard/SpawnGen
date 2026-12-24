@@ -53,7 +53,7 @@
 
   <ItemGroup>
     <PackageReference Include="SpawnDev.Blazor.BootRecovery" Version="1.0.1" />
-    <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.14" />
+    <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.20" />
     <PackageReference Include="SpawnDev.SpawnJS.RazorRenderer" Version="2.2.9" />
     <PackageReference Include="SpawnDev.SpawnJS.WebWorkers" Version="2.2.10" />
   </ItemGroup>

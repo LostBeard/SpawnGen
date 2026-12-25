@@ -236,6 +236,33 @@ public class Ltx2ModelTests
             Assert.That(LTXVPreprocess.Qp(c), Is.EqualTo(qp), $"compression {c}");
     }
 
+    /// <summary>
+    /// H.264 codes whole blocks of 16 lines and columns. A picture whose sides are no multiple of 16 has to come back as itself: same size, and every row and colour where it was (SpawnDev.MultiMedia up to 2.6.3 gave the coder's
+    /// padding out, and the colours were read from the wrong place).
+    /// </summary>
+    [TestCase(256, 256), TestCase(320, 180), TestCase(1000, 750), TestCase(854, 480), TestCase(642, 362)]
+    public void LTXVPreprocess_keeps_colours_in_place_at_any_even_size(int width, int height)
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Ignore("the H.264 encoder is Windows' so far");
+        var data = new float[width * height * 3];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int o = (y * width + x) * 3; float across = x / (float)width, down = y / (float)height;
+                data[o] = 0.2f + 0.6f * across; data[o + 1] = 0.2f + 0.6f * down; data[o + 2] = 0.8f - 0.6f * across;
+            }
+        var back = LTXVPreprocess.H264RoundTrip(new ImageBatch(1, height, width, 3, data), 20);
+        Assert.That((back.Width, back.Height), Is.EqualTo((width, height)));
+        double worst = 0; int worstRow = 0;
+        for (int y = 0; y < height; y++)
+        {
+            double off = 0; for (int i = 0; i < width * 3; i++) off += Math.Abs(back.Data[y * width * 3 + i] - data[y * width * 3 + i]);
+            off /= width * 3; if (off > worst) (worst, worstRow) = (off, y);
+        }
+        TestContext.Out.WriteLine($"{width} x {height}: the worst row is {worstRow}, {worst:0.000} off on average");
+        Assert.That(worst, Is.LessThan(0.03));
+    }
+
     /// <summary>The node at the template's compression against ComfyUI's picture: close, not exact (a different H.264 encoder).</summary>
     [Test, Explicit("Windows: Media Foundation H.264.")]
     public void LTXVPreprocess_at_33_is_close_to_ComfyUI()

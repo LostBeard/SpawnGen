@@ -55,7 +55,7 @@
     <PackageReference Include="SpawnDev.Blazor.BootRecovery" Version="1.0.1" />
     <PackageReference Include="SpawnDev.SpawnJS" Version="3.0.22" />
     <!-- Hive brings RTC; from 2.5.21 on its desktop part (SIPSorcery, BouncyCastle) is left out of a page: 6 MB less to download -->
-    <PackageReference Include="SpawnDev.RTC" Version="2.5.21" />
+    <PackageReference Include="SpawnDev.RTC" Version="2.5.23" />
     <PackageReference Include="SpawnDev.SpawnJS.RazorRenderer" Version="2.2.9" />
     <PackageReference Include="SpawnDev.SpawnJS.WebWorkers" Version="2.2.10" />
   </ItemGroup>

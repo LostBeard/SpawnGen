@@ -64,6 +64,7 @@ public static class HivePairing
         await File.WriteAllBytesAsync(Path.Combine(folder, "hive.id"), membership.HiveId, cancellationToken);
         await File.WriteAllBytesAsync(Path.Combine(folder, "registry.bin"), membership.Registry, cancellationToken);
         await File.WriteAllTextAsync(Path.Combine(folder, "tracker.txt"), membership.TrackerUrl, cancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "trust.bin"), membership.TrustState!, cancellationToken);
         return result;
     }
 
@@ -79,6 +80,10 @@ public static class HivePairing
         var (result, verifier) = await PairingGuest.JoinViaTrackerAsync(crypto, scanned, deviceKey, label, showCode, HiveDefaults.RtcConfig(), cancellationToken: cancellationToken,
             useTrackerTurn: HiveDefaults.UseTrackerTurn);
         if (!result.Succeeded || verifier?.Current is null) return (result, null);
-        return (result, new HiveMembership(deviceKey, verifier.PinnedRoot, verifier.HiveId, verifier.Current.ToWire(), scanned.TrackerUrl!));
+        return (result, new HiveMembership(deviceKey, verifier.PinnedRoot, verifier.HiveId, verifier.Current.ToWire(), scanned.TrackerUrl!)
+        {
+            // kept from the pairing on (Swarm 0.3.17): a registry that a co-owner signed cannot be verified from the root alone after a restart
+            TrustState = verifier.ExportTrustState(),
+        });
     }
 }

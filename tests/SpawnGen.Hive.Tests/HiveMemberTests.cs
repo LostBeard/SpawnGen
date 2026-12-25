@@ -182,6 +182,7 @@ public class HiveMemberTests
             Assert.That(hostResult.Succeeded, Is.True, $"owner: {hostResult.Outcome} {hostResult.Detail}");
             Assert.That(joinResult.Succeeded, Is.True, $"device: {joinResult.Outcome} {joinResult.Detail}");
             Assert.That(File.ReadAllText(Path.Combine(b, "tracker.txt")), Is.EqualTo(trackerUrl), "the tracker came in the invite");
+            Assert.That((await HiveIdentity.LoadAsync(crypto, b)).TrustState, Is.Not.Null.And.Not.Empty, "the trust state is kept from the pairing on, before the member runs for the first time");
 
             const string dit = "sha256:aa";
             var skill = SliceSkills.Of([(dit, 1L << 30)], "cpu");

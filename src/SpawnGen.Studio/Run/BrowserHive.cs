@@ -256,7 +256,7 @@ public sealed class BrowserHive : IAsyncDisposable
         var (result, membership) = await HivePairing.JoinAsync(crypto, key, invite, label, showCode, cancellationToken);
         Console.WriteLine($"[hive] pairing: {result.Outcome}");
         if (membership is null) return $"Not joined: {result.Outcome} ({result.Detail})";
-        Keep(membership.RootPublicKey, membership.HiveId, membership.Registry, membership.TrackerUrl);
+        Keep(membership.RootPublicKey, membership.HiveId, membership.Registry, membership.TrackerUrl, membership.TrustState);
         await StartAsync(crypto, membership);
         return null;
     }

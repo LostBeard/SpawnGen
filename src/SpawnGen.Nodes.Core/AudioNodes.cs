@@ -13,8 +13,11 @@ public sealed class LoadAudio
     public static string[] AudioNames() =>
         [.. InputFiles.Store.List(n => AudioFiles.LoadableExtensions.Contains(Path.GetExtension(n).ToLowerInvariant()))];
 
-    public async Task<AudioClip> ExecuteAsync([Input(OptionsProvider = nameof(AudioNames), Upload = "audio")] string audio) =>
-        await AudioFiles.LoadAsync(await InputFiles.Store.ReadAsync(RecordAudio.StripAnnotation(audio)));
+    public async Task<AudioClip> ExecuteAsync([Input(OptionsProvider = nameof(AudioNames), Upload = "audio")] string audio)
+    {
+        var name = RecordAudio.StripAnnotation(audio); var bytes = await InputFiles.Store.ReadAsync(name);
+        try { return await AudioFiles.LoadAsync(bytes); } catch (InvalidDataException e) { throw DamagedFile.Named(name, e); }
+    }
 }
 
 /// <summary>

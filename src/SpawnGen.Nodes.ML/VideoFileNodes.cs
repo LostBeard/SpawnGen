@@ -38,6 +38,7 @@ public sealed class LoadVideo
         {
             throw new NotSupportedException($"'{name}': {e.Message} (SpawnGen decodes VP9 and AV1 video in WebM, MKV, MP4, MOV and IVF files so far)", e);
         }
+        catch (InvalidDataException e) { throw SpawnGen.Nodes.Core.DamagedFile.Named(name, e); }
         if (video.Timings is { } timings) Console.WriteLine($"[loadvideo] {name}: {timings}");
         var audio = Audio(video.Audio) ?? await DecodeAacAsync(video.UndecodedAudio);
         var clip = new VideoClip(Frames(video), video.FrameRate, audio, video.BitDepth.ToString(System.Globalization.CultureInfo.InvariantCulture),

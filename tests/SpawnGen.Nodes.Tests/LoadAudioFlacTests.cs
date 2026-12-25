@@ -71,6 +71,17 @@ public class LoadAudioFlacTests
             Assert.That(LoadAudio.AudioNames(), Is.EqualTo(new[] { "song.flac" }));
             AssertComfyUIs("stereo24_48000", await new LoadAudio().ExecuteAsync("song.flac"));
 
+            // damaged: the error names the file, a workflow can load several
+            var flac = File.ReadAllBytes(Path.Combine(Dir, "stereo24_48000.flac")); var broken = (byte[])flac.Clone(); Array.Fill(broken, (byte)0x55, 50, flac.Length - 50);
+            foreach (var (file, bytes) in new[] { ("cut.wav", WavFile.Encode(new AudioClip([new float[100]], 8000))[..30]), ("broken.flac", broken) })
+            {
+                await inputs.SaveAsync(file, bytes); string said = "";
+                try { await new LoadAudio().ExecuteAsync(file); said = "nothing"; } catch (Exception e) { said = $"{e.GetType().Name}: {e.Message}"; }
+                TestContext.Out.WriteLine($"{file}: {said}"); Assert.That(said, Does.StartWith($"InvalidDataException: '{file}' cannot be read: the file is damaged"));
+            }
+
+            await inputs.SaveAsync("text.wav", "no sound"u8.ToArray()); Assert.That(async () => await new LoadAudio().ExecuteAsync("text.wav"), Throws.TypeOf<NotSupportedException>().With.Message.Contains("WAV and FLAC files work"));
+
             AudioFiles.Decode = null;
             Assert.That(async () => await new LoadAudio().ExecuteAsync("song.flac"), Throws.TypeOf<NotSupportedException>().With.Message.Contains("SpawnDev.Codecs"));
         }

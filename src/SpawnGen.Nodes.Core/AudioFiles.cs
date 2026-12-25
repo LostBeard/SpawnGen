@@ -56,7 +56,8 @@ public static class AudioFiles
     {
         if (WavFile.LooksLikeWav(data)) return WavFile.Decode(data);
         if (Decode is { } decode && await decode(data) is { } clip) return clip;
-        throw new NotSupportedException("This audio file is not WAV; reading FLAC needs SpawnDev.Codecs, which is not installed in this build.");
+        throw new NotSupportedException(Decode == null ? "This audio file is not WAV; reading FLAC needs SpawnDev.Codecs, which is not installed in this build."
+            : "This is no sound SpawnGen can read: WAV and FLAC files work. Its first bytes are of neither, whatever its name says.");
     }
 
     /// <summary>The Opus rate a clip is resampled to: the lowest Opus rate at or above its rate, at most 48000.</summary>

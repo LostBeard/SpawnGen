@@ -9,7 +9,9 @@ public static class WavFile
     public static bool LooksLikeWav(ReadOnlySpan<byte> data) =>
         data.Length >= 12 && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F' && data[8] == 'W' && data[9] == 'A' && data[10] == 'V' && data[11] == 'E';
 
-    public static AudioClip Decode(byte[] data)
+    public static AudioClip Decode(byte[] data) => DamagedFile.Read("WAV sound", () => DecodeWhole(data));
+
+    static AudioClip DecodeWhole(byte[] data)
     {
         if (!LooksLikeWav(data)) throw new InvalidDataException("Not a WAV file.");
         int format = 0, channels = 0, rate = 0, bits = 0;

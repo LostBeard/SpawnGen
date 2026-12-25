@@ -16,7 +16,9 @@ public static partial class PngReader
     /// without an acTL chunk or with one frame (decode those with <see cref="Decode(byte[], out float[])"/>). <c>HasAlpha</c> is false for grey and RGB
     /// pictures without transparency (their alpha bytes are 255).
     /// </summary>
-    public static (int Width, int Height, bool HasAlpha, List<byte[]> Frames)? DecodeAnimation(byte[] png)
+    public static (int Width, int Height, bool HasAlpha, List<byte[]> Frames)? DecodeAnimation(byte[] png) => DamagedFile.Read("animated PNG", () => DecodeAnimationWhole(png));
+
+    static (int Width, int Height, bool HasAlpha, List<byte[]> Frames)? DecodeAnimationWhole(byte[] png)
     {
         if (png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(Signature)) return null;
         int width = 0, height = 0, depth = 0, colorType = -1, interlace = 0, numFrames = 0;

@@ -21,7 +21,9 @@ public static partial class PngReader
     /// and the text chunks are read, never the pixels, so a browser File stays in JS when the page only looks for its workflow (AGENTS.md
     /// rule 4). Null when the file is not a PNG.
     /// </summary>
-    public static async Task<IReadOnlyDictionary<string, string>?> ReadTextAsync(long length, Func<long, int, Task<byte[]>> read)
+    public static Task<IReadOnlyDictionary<string, string>?> ReadTextAsync(long length, Func<long, int, Task<byte[]>> read) => DamagedFile.ReadAsync("PNG picture", () => ReadTextWholeAsync(length, read));
+
+    static async Task<IReadOnlyDictionary<string, string>?> ReadTextWholeAsync(long length, Func<long, int, Task<byte[]>> read)
     {
         if (length < 8 || !(await read(0, 8)).AsSpan().SequenceEqual(Signature)) return null;
         using var text = new MemoryStream();
@@ -47,7 +49,9 @@ public static partial class PngReader
     /// A PNG's colour type (IHDR) and EXIF orientation (eXIf, 1 without one) read piece by piece as <see cref="ReadTextAsync"/> does: chunk
     /// headers, IHDR and eXIf only, never the pixels. Null when the file is not a PNG. For a GPU decode of a file kept in JS.
     /// </summary>
-    public static async Task<(int ColorType, int Orientation)?> ReadLayoutAsync(long length, Func<long, int, Task<byte[]>> read)
+    public static Task<(int ColorType, int Orientation)?> ReadLayoutAsync(long length, Func<long, int, Task<byte[]>> read) => DamagedFile.ReadAsync("PNG picture", () => ReadLayoutWholeAsync(length, read));
+
+    static async Task<(int ColorType, int Orientation)?> ReadLayoutWholeAsync(long length, Func<long, int, Task<byte[]>> read)
     {
         if (length < 33 || !(await read(0, 8)).AsSpan().SequenceEqual(Signature)) return null;
         int colorType = -1, orientation = 1;
@@ -65,7 +69,9 @@ public static partial class PngReader
         return colorType < 0 ? null : (colorType, orientation);
     }
 
-    public static IReadOnlyDictionary<string, string> ReadText(byte[] png)
+    public static IReadOnlyDictionary<string, string> ReadText(byte[] png) => DamagedFile.Read("PNG picture", () => ReadTextWhole(png));
+
+    static IReadOnlyDictionary<string, string> ReadTextWhole(byte[] png)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         if (png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(Signature)) return result;
@@ -149,6 +155,11 @@ public static partial class PngReader
     /// samples cut to their high byte, the orientation not applied.
     /// </summary>
     public static ImageBatch Decode(byte[] png, out float[]? alpha, bool pillowRgb)
+    {
+        (var image, alpha) = DamagedFile.Read("PNG picture", () => (DecodeWhole(png, out var a, pillowRgb), a)); return image;
+    }
+
+    static ImageBatch DecodeWhole(byte[] png, out float[]? alpha, bool pillowRgb)
     {
         if (png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(Signature))
             throw new InvalidDataException("Not a PNG file (JPEG and other formats are not supported yet).");

@@ -11,10 +11,10 @@ public static class JpegReader
 {
     public static bool IsJpeg(ReadOnlySpan<byte> data) => data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8;
 
-    public static ImageBatch Decode(byte[] data) => new Decoder(data, applyOrientation: true).Decode();
+    public static ImageBatch Decode(byte[] data) => Decode(data, applyOrientation: true);
 
     /// <summary>Decodes with or without the EXIF orientation (Pillow's <c>Image.open</c> leaves it alone; ComfyUI's Load Image applies it).</summary>
-    public static ImageBatch Decode(byte[] data, bool applyOrientation) => new Decoder(data, applyOrientation).Decode();
+    public static ImageBatch Decode(byte[] data, bool applyOrientation) => DamagedFile.Read("JPEG picture", () => new Decoder(data, applyOrientation).Decode());
 
     static readonly byte[] ZigZag =
     [

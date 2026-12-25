@@ -145,7 +145,7 @@ static class VideoFrames
     /// LtxCondition.Device; nothing crosses to the host). An RGBA or grey picture becomes RGB in a kernel into a buffer the caller disposes after
     /// the pipeline has run (<paramref name="owned"/>).
     /// </summary>
-    public static async Task<LtxCondition> LtxConditionAsync(ImageBatch image, Accelerator accelerator, int frameIndex, float strength, List<IDisposable> owned)
+    public static async Task<LtxCondition> LtxConditionAsync(ImageBatch image, Accelerator accelerator, int frameIndex, float strength, int compression, List<IDisposable> owned)
     {
         var parts = await image.DevicePartsAsync(accelerator);
         long pixels = (long)image.Width * image.Height;
@@ -157,7 +157,7 @@ static class VideoFrames
             ImageKernels.ToRgb(accelerator, first, image.Channels, rgb.View);
             first = rgb.View;
         }
-        return LtxCondition.Device(first, image.Width, image.Height, 1, frameIndex, strength);
+        return new LtxCondition { Images01 = first, Width = image.Width, Height = image.Height, Frames = 1, FrameIndex = frameIndex, Strength = strength, Compression = compression };
     }
 }
 
@@ -192,7 +192,8 @@ public sealed class LtxVideo
         [Input(Tooltip = "Optional: the last frame (a keyframe the video moves towards).")] ImageBatch? endImage = null,
         [Input(Min = 0.0, Max = 1.0, Step = 0.01)] double endStrength = 1.0,
         [Input(Tooltip = "The 0.9.8 two-pass recipe: a first pass at 2/3 of the size, the x2 latent upscaler, a short second pass. Sharper; the clip comes out at the width and height set here.")] bool upscale = false,
-        [Input(OptionsProvider = nameof(Precisions), Tooltip = "The transformer's weights: q8 (2.0 GB, fits an 8 GB card) or bf16 (3.6 GB).")] string precision = "q8")
+        [Input(OptionsProvider = nameof(Precisions), Tooltip = "The transformer's weights: q8 (2.0 GB, fits an 8 GB card) or bf16 (3.6 GB).")] string precision = "q8",
+        [Input(Min = 0, Max = 99, Tooltip = "How much the start and end pictures are roughened first, like a frame of compressed video: the model learned from such video, and a flawless picture hardly moves. 50 as Lightricks' own code does it, 0 leaves them as they are.")] int pictureCompression = 50)
     {
         if (string.IsNullOrWhiteSpace(prompt)) throw new ArgumentException("The prompt is empty.", nameof(prompt));
         if (width % 32 != 0 || height % 32 != 0) throw new ArgumentException($"LTX-Video needs sides that are multiples of 32, got {width}x{height}.");
@@ -207,9 +208,9 @@ public sealed class LtxVideo
         var owned = new List<IDisposable>();
         using var release = new DisposeAll(owned);
         if (startImage is not null)
-            conditions.Add(await VideoFrames.LtxConditionAsync(startImage, runtime.Accelerator, 0, (float)startStrength, owned));
+            conditions.Add(await VideoFrames.LtxConditionAsync(startImage, runtime.Accelerator, 0, (float)startStrength, pictureCompression, owned));
         if (endImage is not null)
-            conditions.Add(await VideoFrames.LtxConditionAsync(endImage, runtime.Accelerator, length - 1, (float)endStrength, owned));
+            conditions.Add(await VideoFrames.LtxConditionAsync(endImage, runtime.Accelerator, length - 1, (float)endStrength, pictureCompression, owned));
         var request = new LtxRequest
         {
             Prompt = prompt, Width = width, Height = height, Frames = length, FrameRate = (float)frameRate, Seed = seed, Upscale = upscale, DeviceFrames = true,

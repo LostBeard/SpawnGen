@@ -12,3 +12,8 @@ an Example or a model (run drive-site-examples, look at every picture, then copy
 ILGPU 5.4.80). They had moved 0.6 / 0.9 of 255 (correlation 1.000 / 0.999). Isolated: ML 5.8.74 with only ILGPU raised to 5.4.79 gives the
 same shift, bit-identical to 169943e's output, so it is ILGPU 5.4.79's correctly rounded 1/x on WebGPU (Tuvok's reading), not ML. The other
 16 references stay unchanged (still 0.0 on 5.4.80).
+
+2026-12-25: picture-to-video-ltx-video-2b-1.webp from ML's main branch d4803b7b (ILGPU 5.4.97), 1.9 of 255 from the one before by this drive's measure. Intended: the
+start picture is roughened first, as Lightricks' own code does it (LtxCondition.Compression, "picture compression" in the node, 50), and the woman waves now
+where she raised her hand half way. With 0 the clip is the old one in every value. The other 17 result files are the same in every value as on ML 5.8.85, at
+full size (this drive only compares thumbnails).

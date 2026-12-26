@@ -30,15 +30,9 @@ public sealed class LoadVideo
         var name = RecordAudio.StripAnnotation(file);
         var bytes = await InputFiles.Store.ReadAsync(name);
         var accelerator = (await GpuHelpers.RuntimeAsync(services)).Accelerator;
-        LoadedVideo video;
         // Codecs 1.1.19: a load that starts during the idle warm-up waits for the kernels it needs and builds none twice (SpawnGen's own wait
         // for the whole warm-up went: it would now also wait for the idle full-parser build, measured no gain on 2026-12-16)
-        try { video = await LoaderFor(accelerator).LoadAsync(bytes); }
-        catch (NotSupportedException e)
-        {
-            throw new NotSupportedException($"'{name}': {e.Message} (SpawnGen decodes VP9 and AV1 video in WebM, MKV, MP4, MOV and IVF files so far)", e);
-        }
-        catch (InvalidDataException e) { throw SpawnGen.Nodes.Core.DamagedFile.Named(name, e); }
+        var video = await ReadAsync(LoaderFor(accelerator), name, bytes);
         if (video.Timings is { } timings) Console.WriteLine($"[loadvideo] {name}: {timings}");
         var audio = Audio(video.Audio) ?? await DecodeAacAsync(video.UndecodedAudio);
         var clip = new VideoClip(Frames(video), video.FrameRate, audio, video.BitDepth.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -54,6 +48,18 @@ public sealed class LoadVideo
         var ui = new UiOutput("images", new object[] { entry });
         ui["animated"] = new object[] { true };
         return (clip, ui);
+    }
+
+    /// <summary>The film, or an error that names the file and says whether it is too large, of another kind, or damaged.</summary>
+    internal static async Task<LoadedVideo> ReadAsync(VideoLoaderGpu loader, string name, byte[] bytes)
+    {
+        try { return await loader.LoadAsync(bytes); }
+        catch (SpawnDev.Codecs.DecodeLimitException e) { throw TooLarge.Said($"'{name}'", e); }
+        catch (NotSupportedException e)
+        {
+            throw new NotSupportedException($"'{name}': {e.Message} (SpawnGen decodes VP9 and AV1 video in WebM, MKV, MP4, MOV and IVF files so far)", e);
+        }
+        catch (InvalidDataException e) { throw SpawnGen.Nodes.Core.DamagedFile.Named(name, e); }
     }
 
     /// <summary>

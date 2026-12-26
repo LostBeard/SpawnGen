@@ -1,4 +1,5 @@
 using ILGPU.Runtime;
+using SpawnDev.Codecs;
 using SpawnDev.Codecs.Images;
 using SpawnGen.Nodes.Core;
 
@@ -29,10 +30,11 @@ public static class CodecsImages
             if (_decoder is null || _accelerator != accelerator)
             {
                 _decoder?.Dispose();
-                _decoder = new ImageDecoderGpu(accelerator);
+                _decoder = new ImageDecoderGpu(accelerator) { Limits = TooLarge.PictureLimits };
                 _accelerator = accelerator;
             }
             var info = await _decoder.ReadInfoAsync(data);
+            TooLarge.CheckFrames($"{format} animation", info.Width, info.Height, Math.Max(1, info.FrameCount));
             var frames = new List<byte[]>();
             for (int k = 0; k < Math.Max(1, info.FrameCount); k++)
             {
@@ -46,6 +48,7 @@ public static class CodecsImages
             }
             return new ImageDecoder.DecodedFrames(info.Width, info.Height, info.HasAlpha, frames);
         }
+        catch (DecodeLimitException e) { throw TooLarge.Said($"This {format} picture", e); }
         finally { Gate.Release(); }
     }
 }

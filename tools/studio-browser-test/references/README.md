@@ -17,3 +17,8 @@ same shift, bit-identical to 169943e's output, so it is ILGPU 5.4.79's correctly
 start picture is roughened first, as Lightricks' own code does it (LtxCondition.Compression, "picture compression" in the node, 50), and the woman waves now
 where she raised her hand half way. With 0 the clip is the old one in every value. The other 17 result files are the same in every value as on ML 5.8.85, at
 full size (this drive only compares thumbnails).
+
+2026-12-25, evening: the three videos (picture to video and text to video with LTX, text to video with Wan) from ILGPU 5.4.99 with ML's main branch 0b4896a7. At full size,
+against ML 5.8.85 with ILGPU 5.4.92, text to video had moved by 0.73 of 255 on average with LTX (27 at most) and by 1.46 with Wan (123 at most); looked at, the same scenes, as
+good as before. Isolated: the same ML with ILGPU 5.4.97 gives both old files in every value, so it is ILGPU 5.4.99. Which of its changes was not isolated (its Pow is new). The still
+pictures moved by 1 of 255 at most and keep their references.

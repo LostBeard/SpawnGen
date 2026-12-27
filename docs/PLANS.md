@@ -7,7 +7,18 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
-## START HERE (state at 2026-12-18, Lore; TJ paused the session for the weekly quota reset)
+## START HERE (state at 2026-12-27, Lore)
+
+LIVE on Pages + the HF Space: 7aab12d (Pages run 52148030470): ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. Checked on NV1080: 66 of 66 on both sites, all 18 result files the
+same bytes as before the release (_scratch/results-live-5886). New for visitors: LTX-Video compresses its first picture as Lightricks' own code does, so picture to video moves more; large or damaged films say what is wrong with them.
+- DEPLOY ROUTINE now: `_scratch/before-release.sh` on the branch (six suites, 28 server drives, 9 hive drives, 18 min), `_scratch/rel-examples.sh ""` (18 examples, every value against the live ones, 23 min), merge to main, `gh workflow run pages.yml --ref main -f
+  aot=true` (17 to 20 min), `_scratch/release.sh <run>` (waits for it, publishes the Space, checks both sites, 36 min; the PC must be quiet), then the Macs: BS=1 drive-site-examples, four sessions at once.
+- `hf` has to be logged in on NV1080 for the Space (it was logged out on 12-27; TJ logged in again): look with `hf auth whoami` before a deploy.
+- A first run after a new ML version is slow once, because Chrome builds its kernels ("Speak and listen" 91 s, then 47 and 36): repeat before calling it slower.
+- NEXT: a browser download is held against its published sha256 (SpawnDev.ILGPU.ML, branch lore/download-sha, done on NV1080, waits for SpawnJS 3.0.23): SpawnGen turns it on with the ML version that has it. The hive: reconnecting takes 59 s after a direct
+  connection breaks (seen in BrainSpawn with the same libraries; Seven has it). (1c) below stays open.
+
+## Before that (state at 2026-12-18, Lore; TJ paused the session for the weekly quota reset)
 
 LIVE on Pages + the HF Space: d54e55f (built 2026-12-17 11:31 UTC): ILGPU 5.4.81, ML 5.8.78, Codecs 1.1.20, MultiMedia 2.6.3, Hive 0.3.10 /
 Swarm 0.3.16 / RTC 2.5.20. Live-checked 80/81 (the 1: a drive.js wheel-zoom flake on the Space, 5 reruns clean): NV1080 18/18 + 18/18,

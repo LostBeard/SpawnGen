@@ -17,7 +17,7 @@ public sealed class GpuPictureDecoder(IServiceProvider services) : IPictureDecod
 {
     sealed class State(Accelerator accelerator)
     {
-        public readonly ImageDecoderGpu Decoder = new(accelerator);
+        public readonly ImageDecoderGpu Decoder = new(accelerator) { Limits = TooLarge.PictureLimits };
         public readonly SemaphoreSlim Gate = new(1, 1); // the decoder's staging buffers are not shared between calls
         public readonly Action<Index1D, ArrayView1D<int, Stride1D.Dense>, ArrayView1D<float, Stride1D.Dense>, ArrayView1D<float, Stride1D.Dense>, int, int, int, int, int> FromRgba =
             accelerator.LoadAutoGroupedStreamKernel<Index1D, ArrayView1D<int, Stride1D.Dense>, ArrayView1D<float, Stride1D.Dense>, ArrayView1D<float, Stride1D.Dense>, int, int, int, int, int>(FromRgbaKernel);
@@ -44,12 +44,12 @@ public sealed class GpuPictureDecoder(IServiceProvider services) : IPictureDecod
             using var onDevice = file.Upload(accelerator);
             ImageInfo info;
             try { info = await state.Decoder.ReadInfoAsync(onDevice.View, length); }
-            catch (Exception ex) when (ex is NotSupportedException or InvalidDataException) { return null; } // the host path says what is wrong
+            catch (Exception ex) when (ex is NotSupportedException or InvalidDataException or SpawnDev.Codecs.DecodeLimitException) { return null; } // the host path says what is wrong
             if (info.FrameCount > 1) return null;
             var pixelFormat = info.BitDepth == 16 ? PixelFormat.Rgba16 : PixelFormat.Rgba8;
             using var rgba = accelerator.Allocate1D<byte>(info.GetPixelBufferSize(pixelFormat));
             try { info = await state.Decoder.DecodeAsync(onDevice.View, length, rgba.View, pixelFormat); }
-            catch (Exception ex) when (ex is NotSupportedException or InvalidDataException) { return null; }
+            catch (Exception ex) when (ex is NotSupportedException or InvalidDataException or SpawnDev.Codecs.DecodeLimitException) { return null; }
 
             int orientation = layout?.Orientation ?? info.Orientation;
             bool transparent = info.HasAlpha || layout?.ColorType == 3;

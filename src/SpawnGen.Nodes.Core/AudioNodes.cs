@@ -17,6 +17,7 @@ public sealed class LoadAudio
     {
         var name = RecordAudio.StripAnnotation(audio); var bytes = await InputFiles.Store.ReadAsync(name);
         try { return await AudioFiles.LoadAsync(bytes); } catch (InvalidDataException e) { throw DamagedFile.Named(name, e); }
+        catch (NotSupportedException e) { throw new NotSupportedException($"'{name}': {e.Message}", e); }
     }
 }
 

@@ -95,6 +95,7 @@ public static class CodecsAudio
             using var decoder = new FlacDecoderGpu(accelerator);
             result = await decoder.DecodeFloatAsync(data);
         }
+        catch (SpawnDev.Codecs.DecodeLimitException e) { throw TooLarge.Said("This FLAC sound", e); }
         finally { Gate.Release(); }
         int c = result.Channels;
         // DecodeFloatAsync fills PlanarFloat (it is null only for the integer decode).

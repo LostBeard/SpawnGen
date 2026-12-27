@@ -15,6 +15,9 @@ same bytes as before the release (_scratch/results-live-5886). New for visitors:
   aot=true` (17 to 20 min), `_scratch/release.sh <run>` (waits for it, publishes the Space, checks both sites, 36 min; the PC must be quiet), then the Macs: BS=1 drive-site-examples, four sessions at once.
 - `hf` has to be logged in on NV1080 for the Space (it was logged out on 12-27; TJ logged in again): look with `hf auth whoami` before a deploy.
 - A first run after a new ML version is slow once, because Chrome builds its kernels ("Speak and listen" 91 s, then 47 and 36): repeat before calling it slower.
+- MACS (BrowserStack, 12-27, both sites): 10 examples right on M1, M2 and M6. FLUX.2 text to image HUNG ONCE in 8 runs (an M2, 1012 s, the page did not react to a click afterwards; it stopped while the text encoder was streamed uncached, because
+  a private window has little storage); the other seven gave the reference's picture: M6 84 s, M4 109 and 121, M2 180 to 185. Cause unknown; FetchRangeStream asks again after 90 s, so a silent line alone does not explain it. If it comes back: ask the
+  page (evaluate) whether it still answers, and take its console.
 - NEXT: a browser download is held against its published sha256 (SpawnDev.ILGPU.ML, branch lore/download-sha, done on NV1080, waits for SpawnJS 3.0.23): SpawnGen turns it on with the ML version that has it. The hive: reconnecting takes 59 s after a direct
   connection breaks (seen in BrainSpawn with the same libraries; Seven has it). (1c) below stays open.
 

@@ -67,6 +67,10 @@ let browser = null;
   page.on('console', m => { if (/^\[ModelDownload\]/.test(m.text())) console.log('    ' + m.text().slice(0, 220)); });
   page.on('console', m => { const t = m.text(); if (m.type() === 'error') problems.push(t.slice(0, 300)); if (/^\[(stage|gpu|models)\]/.test(t)) trace.push(t.slice(0, 220)); if (/^\[heap\]/.test(t)) heap.push(t.slice(0, 220)); });
   page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
+  // a page that stops answering (FLUX.2 on a BrowserStack M2, once in 8 runs, 2026-12-27): when it did, for how long, and the last lines it wrote before
+  const lastLines = []; page.on('console', m => { lastLines.push(`${new Date().toISOString().slice(11, 19)} ${m.text().slice(0, 160)}`); if (lastLines.length > 12) lastLines.shift(); });
+  page.on('crash', () => console.log('    THE PAGE CRASHED'));
+  const answers = (ms = 10000) => Promise.race([page.evaluate(() => Math.round(performance.now() / 1000)).catch(e => 'an error: ' + String(e.message).split('\n')[0].slice(0, 120)), new Promise(f => setTimeout(() => f(null), ms))]);
   await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(4000);
   // the WebGPU adapter says "apple" on a Mac; the WebGL renderer names the chip (BrowserStack hands out M4 or M6 at random, and they differ)
   const adapter = await page.evaluate(async () => {
@@ -95,13 +99,16 @@ let browser = null;
     let outcome = 'timed out', detail = '', toasts = new Set();
     while (Date.now() - t0 < MAX) {
       await page.waitForTimeout(2000);
+      const asked = Date.now(), alive = await answers();
+      if (alive === null || typeof alive === 'string' || Date.now() - asked > 8000) console.log(`    [page] at ${Math.round((asked - t0) / 1000)} s: ${alive === null ? 'no answer within 10 s' : typeof alive === 'string' ? alive : `answered after ${((Date.now() - asked) / 1000).toFixed(1)} s`}`);
       const toast = await read('.toast', 300);
       if (toast) toasts.add(toast.slice(0, 200));
-      const status = await read('.status');
+      const status = await read('.status', 20000);
       if (/fail|error|could not|not supported|needs|cannot/i.test(toast) && !/Running/.test(status)) { outcome = 'ERROR'; detail = toast; break; }
       if ((await runs()) > before && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
     }
     const secs = Math.round((Date.now() - t0) / 1000);
+    if (outcome === 'timed out') console.log(`    [page] timed out; now it ${await answers() === null ? 'does NOT answer' : 'answers'}. Its last lines:\n      ` + lastLines.join('\n      '));
     if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('BAD RESULT ' + bad); }
     // Every result picture is saved as <RESULTS_DIR>/<example slug>-<n>.<ext>, and with REFERENCE_DIR each is compared with the same file
     // from a known-good run: a fixed seed gives nearly the same picture on any GPU, so the 64x64 grey thumbnails of result and reference must

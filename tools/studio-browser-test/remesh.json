@@ -1,0 +1,237 @@
+{
+ "last_node_id": 5,
+ "last_link_id": 4,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "Load3DAdvanced",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    330,
+    160
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "model_3d",
+     "type": "FILE_3D",
+     "links": [
+      1
+     ]
+    },
+    {
+     "name": "model_3d_info",
+     "type": "LOAD3D_MODEL_INFO",
+     "links": null
+    },
+    {
+     "name": "camera_info",
+     "type": "LOAD3D_CAMERA",
+     "links": null
+    },
+    {
+     "name": "width",
+     "type": "INT",
+     "links": null
+    },
+    {
+     "name": "height",
+     "type": "INT",
+     "links": null
+    }
+   ],
+   "properties": {},
+   "widgets_values": [
+    "none",
+    "",
+    1024,
+    1024
+   ]
+  },
+  {
+   "id": 2,
+   "type": "Get3DComponents",
+   "pos": [
+    400,
+    0
+   ],
+   "size": [
+    230,
+    60
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model_3d",
+     "type": "FILE_3D",
+     "link": 1
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "links": [
+      2
+     ]
+    }
+   ],
+   "properties": {},
+   "widgets_values": []
+  },
+  {
+   "id": 3,
+   "type": "RemeshMesh",
+   "pos": [
+    400,
+    140
+   ],
+   "size": [
+    260,
+    330
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "link": 2
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "links": [
+      3
+     ]
+    }
+   ],
+   "properties": {},
+   "widgets_values": [
+    64,
+    "solid",
+    20,
+    false,
+    1,
+    0,
+    false,
+    0,
+    0.01,
+    20000000
+   ]
+  },
+  {
+   "id": 4,
+   "type": "DecimateMesh",
+   "pos": [
+    720,
+    0
+   ],
+   "size": [
+    230,
+    110
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "links": [
+      4
+     ]
+    }
+   ],
+   "properties": {},
+   "widgets_values": [
+    500,
+    "midpoint"
+   ]
+  },
+  {
+   "id": 5,
+   "type": "SaveGLB",
+   "pos": [
+    720,
+    180
+   ],
+   "size": [
+    230,
+    90
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "link": 4
+    }
+   ],
+   "outputs": [],
+   "properties": {},
+   "widgets_values": [
+    "3d/remesh",
+    ""
+   ]
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   2,
+   0,
+   "FILE_3D"
+  ],
+  [
+   2,
+   2,
+   0,
+   3,
+   0,
+   "MESH"
+  ],
+  [
+   3,
+   3,
+   0,
+   4,
+   0,
+   "MESH"
+  ],
+  [
+   4,
+   4,
+   0,
+   5,
+   0,
+   "MESH"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {},
+ "version": 0.4
+}

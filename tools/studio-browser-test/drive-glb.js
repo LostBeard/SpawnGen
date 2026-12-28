@@ -56,6 +56,18 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   await page.evaluate(() => { window.__viewer = window.spawngenView3D('data:model/gltf-binary;base64,AAAA', 'broken'); });
   await page.waitForSelector('.gv-status.error');
   check('a file that is not a .glb says so', /not a \.glb/.test(await page.locator('.gv-status').textContent()));
+  // no normals: each side is flat and has a brightness of its own; colours at the points show (2026-12-28: a remeshed model was one white shape)
+  const parts = async (attributes, material) => {
+    const p = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], f = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5];
+    const pos = Buffer.from(Float32Array.from(p.flat()).buffer), col = Buffer.from(Uint8Array.from(p.flatMap(q => [q[0] > 0 ? 255 : 0, q[1] > 0 ? 255 : 0, 0, 255]))), idx = Buffer.from(Uint16Array.from(f).buffer), bin = Buffer.concat([pos, col, idx]);
+    const j = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes, indices: 2 }] }], buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 96 }, { buffer: 0, byteOffset: 96, byteLength: 32 }, { buffer: 0, byteOffset: 128, byteLength: 72 }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', min: [-1, -1, -1], max: [1, 1, 1] }, { bufferView: 1, componentType: 5121, normalized: true, count: 8, type: 'VEC4' }, { bufferView: 2, componentType: 5123, count: 36, type: 'SCALAR' }] };
+    let js = Buffer.from(JSON.stringify(j)); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 32)]); const h = Buffer.alloc(20); h.write('glTF'); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + js.length + bin.length, 8); h.writeUInt32LE(js.length, 12); h.write('JSON', 16); const c = Buffer.alloc(8); c.writeUInt32LE(bin.length, 0); c.write('BIN\0', 4);
+    await page.evaluate(() => window.__viewer?.close?.()); await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.evaluate(b => { window.__viewer = window.spawngenView3D('data:model/gltf-binary;base64,' + b, 'plain'); }, Buffer.concat([h, js, c, bin]).toString('base64')); await page.waitForSelector('.glbviewer[data-ready="1"]', { timeout: 15000 }); await page.waitForTimeout(400);
+    const png = (await page.locator('.gv-canvas').screenshot()).toString('base64'); return page.evaluate(async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const k = document.createElement('canvas'); k.width = i.width; k.height = i.height; const g = k.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, k.width, k.height).data, n = {}; for (let o = 0; o < d.length; o += 4) { const c = d[o] + ',' + d[o + 1] + ',' + d[o + 2]; n[c] = (n[c] || 0) + 1; } return Object.entries(n).filter(e => e[1] > 2000).map(e => e[0]); }, png);
+  };
+  const flat = await parts({ POSITION: 0 }); await page.screenshot({ path: path.join(OUT, 'glb-flat.png') }); check('without normals the three visible sides differ in brightness', flat.length === 4, flat.join(' | '));
+  await parts({ POSITION: 0, COLOR_0: 1 }); await page.screenshot({ path: path.join(OUT, 'glb-colors.png') });
   check('no browser errors', problems.length === 0, problems.join(' | '));
   await browser.close();
   process.exit(results.every(Boolean) ? 0 : 1);

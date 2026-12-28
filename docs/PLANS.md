@@ -1874,9 +1874,9 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
      Mesh Normals; all 36 measured cases are right (`tests/SpawnGen.Nodes.Tests/Fixtures/mesh3d/README.md`: rules and numbers). **Load 3D (Advanced)** too, without its viewport: the file as it is, uploads
      (toolbar, the node's button, opening or dropping a 3D file) with a server and in the browser (drive-load3d.js, one of the server drives). Its saved viewport state is kept and passed on.
      **Fill Holes and Decimate Mesh** too (`MeshRepair`): the holes as ComfyUI's in 18 measured cases, the decimation to the same number of faces with a mean distance 0 to 6 % above ComfyUI's (351,122 to
-     50,000 faces: 1.3 s). **Remesh Mesh is measured** (README there): NEXT write it in SpawnGen.Nodes.ML: *udf* with the
-     library's NarrowBandRemesher (dropInnerSkins = drop_inverted_components), project_back, smoothing (Taubin), small pieces dropped, colours from the nearest place of the old mesh; a mesh outside of the unit cube is made to fit and
-     scaled back (ComfyUI cuts it off). Then *sdf* (the sign from the winding) and *solid* (always closed). Then (b).
+     50,000 faces: 1.3 s). **Remesh Mesh** too, all three modes (`RemeshNode`, `RemeshSigned`): *udf* from the
+     library, *sdf* and *solid* here; as many faces as ComfyUI's in 10 of 12 measured cases (the others: one closed where ComfyUI's has 48 open edges, one with 1.5 % more). 256 cells: 0.4 to 2.6 s, 512: 2 to 4 s. A mesh outside of the
+     unit cube is made to fit. Not there: *manifold*, a band above 2, and solid's *fill* (its openings are closed up to twice the band). NEXT: (b), the texture nodes.
    - Order: (a) a MESH socket and the nodes that need no model: Get 3D Components, Create 3D File (from Mesh), Get Mesh Info, Merge, Rotate, Weld,
      Smooth Normals, Fill Holes, Decimate, Remesh (the ML library has a remesher). They work on our TRELLIS.2 node's result at once, and most of what the
      two big templates lack is of this kind. Behaviour measured black-box on the reference install, as always. (b) the texture nodes (Unwrap, Bake, Apply, Render

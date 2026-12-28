@@ -1,5 +1,5 @@
 // A small glTF binary (.glb) viewer: orbit with the left button, pan with the right, zoom with the wheel; double-click fits the model again.
-// Reads positions, normals, UVs, indices and the base colour texture of every mesh (the layout TRELLIS.2 and most exporters write).
+// Reads positions, normals, UVs, colours, indices and the base colour texture of every mesh (the layout TRELLIS.2 and most exporters write).
 // No libraries: one WebGL2 shader (a hemisphere light and a key light over the base colour).
 (function () {
     const TYPE_SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
@@ -72,31 +72,30 @@
     }
 
     const VERTEX = `#version 300 es
-        in vec3 aPos; in vec3 aNormal; in vec2 aUv;
+        in vec3 aPos; in vec3 aNormal; in vec2 aUv; in vec4 aColor;
         uniform mat4 uModel; uniform mat4 uView; uniform mat4 uProj;
-        out vec3 vNormal; out vec2 vUv;
+        out vec3 vNormal; out vec2 vUv; out vec4 vColor; out vec3 vPlace;
         void main() {
             vNormal = mat3(uView * uModel) * aNormal;
-            vUv = aUv;
-            gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
+            vUv = aUv; vColor = aColor;
+            vec4 place = uView * uModel * vec4(aPos, 1.0); vPlace = place.xyz;
+            gl_Position = uProj * place;
         }`;
     const FRAGMENT = `#version 300 es
-        precision mediump float;
-        in vec3 vNormal; in vec2 vUv;
+        precision highp float;
+        in vec3 vNormal; in vec2 vUv; in vec4 vColor; in vec3 vPlace;
         uniform sampler2D uTex; uniform vec4 uBase; uniform float uHasTex; uniform float uHasNormals;
         out vec4 outColor;
         void main() {
-            vec4 base = uBase;
+            vec4 base = uBase * vColor;
             if (uHasTex > 0.5) base *= texture(uTex, vUv);
-            vec3 n = normalize(vNormal);
-            if (!gl_FrontFacing) n = -n;
-            float light = 1.0;
-            if (uHasNormals > 0.5) {
-                float key = max(dot(n, normalize(vec3(0.4, 0.6, 0.7))), 0.0);
-                float fill = max(dot(n, normalize(vec3(-0.5, 0.1, 0.4))), 0.0);
-                float sky = 0.5 + 0.5 * n.y;
-                light = 0.5 + 0.3 * sky + 0.55 * key + 0.2 * fill;
-            }
+            // without normals each triangle is flat (glTF 2.0, 3.7.2.1): its direction is that of the plane its pixels lie in, which always looks at the viewer
+            vec3 n = uHasNormals > 0.5 ? normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0) : normalize(cross(dFdx(vPlace), dFdy(vPlace)));
+            float key = max(dot(n, normalize(vec3(0.4, 0.6, 0.7))), 0.0);
+            float fill = max(dot(n, normalize(vec3(-0.5, 0.1, 0.4))), 0.0);
+            float sky = 0.5 + 0.5 * n.y;
+            // a picture brings its own light and dark; a plain colour needs room above it, or a white model is white all over
+            float light = uHasTex > 0.5 ? 0.5 + 0.3 * sky + 0.55 * key + 0.2 * fill : 0.18 + 0.22 * sky + 0.5 * key + 0.12 * fill;
             outColor = vec4(pow(base.rgb * light, vec3(1.0)), base.a);
         }`;
 
@@ -150,9 +149,11 @@
                     const pos = readAccessor(glb, prim.attributes.POSITION);
                     const nrm = prim.attributes.NORMAL !== undefined ? readAccessor(glb, prim.attributes.NORMAL) : null;
                     const uv = prim.attributes.TEXCOORD_0 !== undefined ? readAccessor(glb, prim.attributes.TEXCOORD_0) : null;
-                    const idx = prim.indices !== undefined ? readAccessor(glb, prim.indices).data : null;
-                    const count = idx ? idx.length : pos.acc.count;
-                    if (!idx) throw new Error("This viewer needs indexed triangles.");
+                    const col = prim.attributes.COLOR_0 !== undefined ? readAccessor(glb, prim.attributes.COLOR_0) : null;
+                    // bytes and 16-bit numbers stand for 0 to 1
+                    const colors = !col ? null : col.data instanceof Float32Array ? col.data : Float32Array.from(col.data, v => v / (col.data instanceof Uint8Array ? 255 : 65535));
+                    const idx = prim.indices !== undefined ? readAccessor(glb, prim.indices).data : Uint32Array.from({ length: pos.acc.count - pos.acc.count % 3 }, (_, i) => i);
+                    const count = idx.length;
                     const material = prim.material !== undefined ? glb.json.materials[prim.material] : {};
                     const pbr = material.pbrMetallicRoughness || {};
                     const make = (data, size) => {
@@ -168,7 +169,7 @@
                         if (wx > max[0]) max[0] = wx; if (wy > max[1]) max[1] = wy; if (wz > max[2]) max[2] = wz;
                     }
                     items.push({
-                        pos: make(pos.data, 3), normal: nrm ? make(nrm.data, 3) : null, uv: uv ? make(uv.data, 2) : null,
+                        pos: make(pos.data, 3), normal: nrm ? make(nrm.data, 3) : null, uv: uv ? make(uv.data, 2) : null, color: colors ? make(colors, col.n) : null,
                         indices: ib, count, indexType: indexData instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT, model: world,
                         base: pbr.baseColorFactor || [1, 1, 1, 1], texture: await textureFor(pbr.baseColorTexture?.index), doubleSided: !!material.doubleSided,
                     });
@@ -221,7 +222,7 @@
                 gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT));
                 gl.linkProgram(program);
                 if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-                const loc = { pos: gl.getAttribLocation(program, "aPos"), normal: gl.getAttribLocation(program, "aNormal"), uv: gl.getAttribLocation(program, "aUv") };
+                const loc = { pos: gl.getAttribLocation(program, "aPos"), normal: gl.getAttribLocation(program, "aNormal"), uv: gl.getAttribLocation(program, "aUv"), color: gl.getAttribLocation(program, "aColor") };
                 const u = n => gl.getUniformLocation(program, n);
                 const uniforms = { model: u("uModel"), view: u("uView"), proj: u("uProj"), tex: u("uTex"), base: u("uBase"), hasTex: u("uHasTex"), hasNormals: u("uHasNormals") };
                 const centre = [0, 1, 2].map(i => (model.min[i] + model.max[i]) / 2);
@@ -267,12 +268,12 @@
                         gl.uniform1f(uniforms.hasTex, item.texture ? 1 : 0);
                         gl.uniform1f(uniforms.hasNormals, item.normal ? 1 : 0);
                         if (item.texture) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, item.texture); gl.uniform1i(uniforms.tex, 0); }
-                        const attrib = (location, a) => {
+                        const attrib = (location, a, x = 0, y = 0, z = 1) => {
                             if (location < 0) return;
-                            if (!a) { gl.disableVertexAttribArray(location); gl.vertexAttrib3f(location, 0, 0, 1); return; }
+                            if (!a) { gl.disableVertexAttribArray(location); gl.vertexAttrib4f(location, x, y, z, 1); return; }
                             gl.bindBuffer(gl.ARRAY_BUFFER, a.buffer); gl.enableVertexAttribArray(location); gl.vertexAttribPointer(location, a.size, gl.FLOAT, false, 0, 0);
                         };
-                        attrib(loc.pos, item.pos); attrib(loc.normal, item.normal); attrib(loc.uv, item.uv);
+                        attrib(loc.pos, item.pos); attrib(loc.normal, item.normal); attrib(loc.uv, item.uv); attrib(loc.color, item.color, 1, 1, 1);
                         if (item.doubleSided) gl.disable(gl.CULL_FACE); else gl.disable(gl.CULL_FACE);
                         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, item.indices);
                         gl.drawElements(gl.TRIANGLES, item.count, item.indexType, 0);

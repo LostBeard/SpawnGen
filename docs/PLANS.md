@@ -1861,7 +1861,20 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
    runs: a host-less requester runs an Anima graph with the sampler marked remote through HiveSliceRunner; the skill is the slice's real
    weights; "gpu" (RX 590 runtime, the weights on its disk) and "bare" (none of them) are the peers: served by gpu, picture 0 of 196,608
    differ, only dec / out ran on the requester. (The choice by held weights is red-checked in the CPU placement test.)
-1. Save 3D (Advanced), Load 3D, Preview 3D: ComfyUI's 3D viewport widget (LOAD_3D: camera, model info, render size).
+1. **3D nodes: measured 2026-12-27, and the order changed.** ComfyUI has 54 local 3D nodes, SpawnGen one of them (Save 3D Model) and its own
+   one-node TRELLIS.2. Of ComfyUI's 425 templates 16 are local and 3D. Load / Preview / Save 3D (Advanced) alone open none of them.
+   (Counted from the template files against `_scratch/comfy_object_info.json` of 2026-11-08, so newer nodes may be missing in the 54. "used" = the
+   usage figure in ComfyUI's index.json.) What a template needs decides, and the license of the original weights, not the label on Comfy-Org's copy:
+   - NOT for us: **Hunyuan3D 2.x** (4 templates; Tencent's license excludes the EU, UK and South Korea). **MoGe** (2 templates, and a part of
+     SAM 3D Body and one TRELLIS.2 template): Microsoft changed the weights to CC BY-NC-SA 4.0, non-commercial, on 2026-12-11; Comfy-Org/MoGe still says MIT.
+     **UltraTex** (FLUX non-commercial). Direct3D-V3's license was not checked.
+   - Free: **Pixal3D and TRELLIS.2** (MIT; 2 templates, used 536 and 210, the most of all 3D ones; 28 and 24 nodes are missing; the picture encoder
+     is DINOv3 under its own license, as in our TRELLIS.2 node), **TripoSplat** (MIT) and **Idol** (Apache 2.0) (used 100 and 95; 8 and 9 nodes, nearly the same).
+   - Order: (a) a MESH socket and the nodes that need no model: Get 3D Components, Create 3D File (from Mesh), Get Mesh Info, Merge, Rotate, Weld,
+     Smooth Normals, Fill Holes, Decimate, Remesh (the ML library has a remesher). They work on our TRELLIS.2 node's result at once, and most of what the
+     two big templates lack is of this kind. Behaviour measured black-box on the reference install, as always. (b) the texture nodes (Unwrap, Bake, Apply, Render
+     UV Atlas). (c) Load / Preview / Save 3D (Advanced) with the viewport widget (LOAD_3D: camera, model info, render size). (d) TRELLIS.2 and Pixal3D from
+     ComfyUI's split files, and (e) the splats: both need the library, to be agreed with Tuvok.
 2. ComfyUI's frontend editors SpawnGen still shows as JSON text (the curve editor is done): crop editor, bounding-box canvas, compositor
    editor; Painter (5 templates). **The bounding-box canvas is done** (Create Bounding Boxes, 11 templates; next: the crop editor, then the
    compositor). **Crop editor done** (b8370f4 logic, then the Studio). **Compositor editor done 2026-11-25** (see "Now: the compositor editor" above; Export PSD left). Its measurements: (probe-comfy-bboxes.js with NODE_TYPE=ImageCropV2, Node 2.0

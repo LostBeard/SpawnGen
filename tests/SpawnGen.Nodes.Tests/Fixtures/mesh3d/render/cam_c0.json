@@ -1,0 +1,26 @@
+{
+ "name": "cam_c0",
+ "type": "dict",
+ "tensors": {},
+ "text": {
+  "position": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 4.0
+  },
+  "target": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "quaternion": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0,
+   "w": 1.0
+  },
+  "fov": 35.0,
+  "cameraType": "perspective",
+  "zoom": 1.0
+ }
+}

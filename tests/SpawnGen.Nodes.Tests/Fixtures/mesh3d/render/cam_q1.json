@@ -1,0 +1,27 @@
+{
+ "name": "cam_q1",
+ "type": "dict",
+ "tensors": {},
+ "text": {
+  "position": {
+   "x": 1.0,
+   "y": 2.0,
+   "z": 3.0
+  },
+  "target": {
+   "x": 0.2928931713104248,
+   "y": 2.0,
+   "z": 2.292893409729004
+  },
+  "quaternion": {
+   "x": 0.0,
+   "y": 0.3826834559440613,
+   "z": 0.0,
+   "w": 0.9238795638084412
+  },
+  "useCustomUp": true,
+  "fov": 35.0,
+  "cameraType": "perspective",
+  "zoom": 1.0
+ }
+}

@@ -1,0 +1,501 @@
+{
+ "RenderMesh": {
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "mode": [
+     "COMBO",
+     {
+      "tooltip": "What to render. auto: texture if present, else vertex colours, else shaded clay.",
+      "multiselect": false,
+      "options": [
+       "auto",
+       "texture",
+       "vertex colors",
+       "solid",
+       "normal",
+       "depth"
+      ]
+     }
+    ],
+    "width": [
+     "INT",
+     {
+      "default": 1024,
+      "min": 64,
+      "max": 4096,
+      "step": 8
+     }
+    ],
+    "height": [
+     "INT",
+     {
+      "default": 1024,
+      "min": 64,
+      "max": 4096,
+      "step": 8
+     }
+    ],
+    "background": [
+     "COLOR",
+     {
+      "default": "#000000",
+      "socketless": true
+     }
+    ]
+   },
+   "optional": {
+    "model_3d_info": [
+     "LOAD3D_MODEL_INFO",
+     {
+      "tooltip": "Model transform from the same Load3D / Preview3D viewer. Connect it with camera_info to match the viewer framing."
+     }
+    ],
+    "camera_info": [
+     "LOAD3D_CAMERA",
+     {
+      "tooltip": "Camera from a Load3D / Preview3D viewer or a Create Camera Info node. If none is connected, a default front view is auto-framed."
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "mesh",
+    "mode",
+    "width",
+    "height",
+    "background"
+   ],
+   "optional": [
+    "model_3d_info",
+    "camera_info"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "IMAGE",
+   "MASK"
+  ],
+  "output_is_list": [
+   false,
+   false
+  ],
+  "output_name": [
+   "image",
+   "mask"
+  ],
+  "output_tooltips": [
+   null,
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "RenderMesh",
+  "display_name": "Render Mesh",
+  "description": "Ray-casts a single view of a mesh. The camera and optional model transform can come from a Load3D / Preview3D viewer.",
+  "python_module": "comfy_extras.nodes_mesh_postprocess",
+  "category": "3d/mesh",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": [
+   "mesh to image",
+   "render mesh",
+   "preview textured mesh"
+  ],
+  "essentials_category": null,
+  "has_intermediate_output": false
+ },
+ "CreateCameraInfo": {
+  "input": {
+   "required": {
+    "mode": [
+     "COMFY_DYNAMICCOMBO_V3",
+     {
+      "tooltip": "How to define the camera: orbit angles, an explicit position, or a position + quaternion.",
+      "options": [
+       {
+        "key": "orbit",
+        "inputs": {
+         "required": {
+          "yaw": [
+           "FLOAT",
+           {
+            "default": 35.0,
+            "min": -360.0,
+            "max": 360.0,
+            "step": 1.0
+           }
+          ],
+          "pitch": [
+           "FLOAT",
+           {
+            "default": 30.0,
+            "min": -89.0,
+            "max": 89.0,
+            "step": 1.0
+           }
+          ],
+          "distance": [
+           "FLOAT",
+           {
+            "tooltip": "Camera distance from the target.",
+            "default": 4.0,
+            "min": 0.01,
+            "max": 1000.0,
+            "step": 0.01
+           }
+          ]
+         }
+        }
+       },
+       {
+        "key": "look_at",
+        "inputs": {
+         "required": {
+          "position_x": [
+           "FLOAT",
+           {
+            "tooltip": "Camera position in world space (right-handed, Y-up).",
+            "default": 4.0,
+            "min": -1000.0,
+            "max": 1000.0,
+            "step": 0.01
+           }
+          ],
+          "position_y": [
+           "FLOAT",
+           {
+            "default": 4.0,
+            "min": -1000.0,
+            "max": 1000.0,
+            "step": 0.01
+           }
+          ],
+          "position_z": [
+           "FLOAT",
+           {
+            "default": 4.0,
+            "min": -1000.0,
+            "max": 1000.0,
+            "step": 0.01
+           }
+          ]
+         }
+        }
+       },
+       {
+        "key": "quaternion",
+        "inputs": {
+         "required": {
+          "position_x": [
+           "FLOAT",
+           {
+            "tooltip": "Camera position in world space (right-handed, Y-up).",
+            "default": 4.0,
+            "min": -1000.0,
+            "max": 1000.0,
+            "step": 0.01
+           }
+          ],
+          "position_y": [
+           "FLOAT",
+           {
+            "default": 4.0,
+            "min": -1000.0,
+            "max": 1000.0,
+            "step": 0.01
+           }
+          ],
+          "position_z": [
+           "FLOAT",
+           {
+            "default": 4.0,
+            "min": -1000.0,
+            "max": 1000.0,
+            "step": 0.01
+           }
+          ],
+          "quat_x": [
+           "FLOAT",
+           {
+            "default": 0.0,
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.001
+           }
+          ],
+          "quat_y": [
+           "FLOAT",
+           {
+            "default": 0.0,
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.001
+           }
+          ],
+          "quat_z": [
+           "FLOAT",
+           {
+            "default": 0.0,
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.001
+           }
+          ],
+          "quat_w": [
+           "FLOAT",
+           {
+            "tooltip": "Camera world-rotation quaternion (three.js: looks down local -Z). Normalized for you.",
+            "default": 1.0,
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.001
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    ],
+    "target_x": [
+     "FLOAT",
+     {
+      "tooltip": "Look-at point (orbit pivot / aim). In orbit mode, move it to pan/translate the whole camera. Ignored in quaternion mode. Defaults to the origin.",
+      "advanced": true,
+      "default": 0.0,
+      "min": -1000.0,
+      "max": 1000.0,
+      "step": 0.01
+     }
+    ],
+    "target_y": [
+     "FLOAT",
+     {
+      "advanced": true,
+      "default": 0.0,
+      "min": -1000.0,
+      "max": 1000.0,
+      "step": 0.01
+     }
+    ],
+    "target_z": [
+     "FLOAT",
+     {
+      "advanced": true,
+      "default": 0.0,
+      "min": -1000.0,
+      "max": 1000.0,
+      "step": 0.01
+     }
+    ],
+    "roll": [
+     "FLOAT",
+     {
+      "tooltip": "Camera roll about the view axis, degrees.",
+      "default": 0.0,
+      "min": -180.0,
+      "max": 180.0,
+      "step": 1.0
+     }
+    ],
+    "fov": [
+     "FLOAT",
+     {
+      "tooltip": "Vertical field of view in degrees.",
+      "default": 35.0,
+      "min": 1.0,
+      "max": 120.0,
+      "step": 1.0
+     }
+    ],
+    "zoom": [
+     "FLOAT",
+     {
+      "tooltip": "Digital zoom (focal-length multiplier). >1 zooms in without moving the camera.",
+      "default": 1.0,
+      "min": 0.01,
+      "max": 100.0,
+      "step": 0.01
+     }
+    ],
+    "camera_type": [
+     "COMBO",
+     {
+      "tooltip": "Projection used by Render Splat: perspective (foreshortening) or orthographic (parallel).",
+      "multiselect": false,
+      "options": [
+       "perspective",
+       "orthographic"
+      ]
+     }
+    ]
+   },
+   "optional": {
+    "camera_info_state": [
+     "CAMERA_INFO_STATE",
+     {
+      "socketless": true
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "mode",
+    "target_x",
+    "target_y",
+    "target_z",
+    "roll",
+    "fov",
+    "zoom",
+    "camera_type"
+   ],
+   "optional": [
+    "camera_info_state"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "LOAD3D_CAMERA"
+  ],
+  "output_is_list": [
+   false
+  ],
+  "output_name": [
+   "camera_info"
+  ],
+  "output_tooltips": [
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "CreateCameraInfo",
+  "display_name": "Create Camera Info",
+  "description": "Build a camera_info. Mode 'orbit' aims with yaw/pitch/distance around the target; 'look_at' places the camera at world position. Coordinates are the viewer's world space (right-handed,Y-up).",
+  "python_module": "comfy_extras.nodes_camera",
+  "category": "3d",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": [
+   "camera position",
+   "make camera info",
+   "orbit camera",
+   "look at camera"
+  ],
+  "essentials_category": null,
+  "has_intermediate_output": false
+ },
+ "CameraAngle": {
+  "input": {
+   "required": {
+    "horizontal_angle": [
+     "INT",
+     {
+      "tooltip": "Azimuth around the subject in degrees. 0 is the front, 90 the right side, 180 the back.",
+      "default": 0,
+      "min": 0,
+      "max": 360,
+      "step": 1
+     }
+    ],
+    "vertical_angle": [
+     "INT",
+     {
+      "tooltip": "Elevation in degrees. Negative looks up from below, positive looks down from above.",
+      "default": 0,
+      "min": -30,
+      "max": 60,
+      "step": 1
+     }
+    ],
+    "zoom": [
+     "FLOAT",
+     {
+      "tooltip": "Lens zoom on the subject: 0 is a wide shot, 10 a close-up. Carried into camera_info.zoom.",
+      "default": 5.0,
+      "min": 0.0,
+      "max": 10.0,
+      "step": 0.1
+     }
+    ]
+   },
+   "optional": {
+    "image": [
+     "IMAGE",
+     {
+      "tooltip": "Optional reference image shown on the front of the subject cube in the 3D preview."
+     }
+    ],
+    "view": [
+     "STRING",
+     {
+      "widgetType": "CAMERA_ANGLE_VIEW",
+      "default": "",
+      "socketless": true,
+      "multiline": false
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "horizontal_angle",
+    "vertical_angle",
+    "zoom"
+   ],
+   "optional": [
+    "image",
+    "view"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "LOAD3D_CAMERA",
+   "STRING"
+  ],
+  "output_is_list": [
+   false,
+   false
+  ],
+  "output_name": [
+   "camera_info",
+   "prompt"
+  ],
+  "output_tooltips": [
+   null,
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "CameraAngle",
+  "display_name": "Compose Camera Angle Prompt",
+  "description": "Pick a camera angle around a subject with a 3D preview. Outputs a camera_info for 3D nodes and a plain-English shot description for prompts.",
+  "python_module": "comfy_extras.nodes_camera_angle",
+  "category": "3d",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": [
+   "multi angle",
+   "camera view",
+   "orbit camera",
+   "shot angle",
+   "camera prompt"
+  ],
+  "essentials_category": null,
+  "has_intermediate_output": false
+ }
+}

@@ -2,7 +2,9 @@
 const { chromium } = require('playwright-core'), fs = require('fs'), path = require('path'); const { cubeGlb } = require('./make-test-glb');
 const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true }); const URL = process.env.STUDIO_URL || 'http://localhost:5280/', CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 (async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'] }), page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+  // BS=1: on a BrowserStack Mac (BS_OS_VERSION), for the GPUs of Apple
+  let browser, page, bs = null; if (process.env.BS) { bs = require('./browserstack'); const c = await bs.connectOrdinary({ osVersion: process.env.BS_OS_VERSION || 'Tahoe', name: 'remesh', build: 'SpawnGen release' }); browser = c.browser; page = c.context.pages()[0] || await c.context.newPage(); console.log('GPU ' + await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'none'; })); }
+  else { browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'] }); page = await browser.newPage({ viewport: { width: 1400, height: 800 } }); }
   const problems = [], results = []; page.on('console', m => { if (m.type() === 'error') problems.push(m.text().slice(0, 300)); }); page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
   const check = (name, ok, detail) => { results.push(!!ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + String(detail).slice(0, 300) + ']' : '')); }, toast = async () => (await page.locator('.toast').count()) ? (await page.textContent('.toast')).trim() : '';
   const cube = path.join(OUT, 'remesh-cube.glb'); fs.writeFileSync(cube, cubeGlb());

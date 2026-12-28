@@ -7,10 +7,11 @@ work that changes it. What is already done and how well it matches ComfyUI is in
 browser, with no Python. SpawnGen also works out the SpawnDev libraries on a real project: what SpawnGen needs from SpawnDev.ILGPU.ML
 (Tuvok) or SpawnDev.Codecs (Geordi) is asked of them, ranked by what it unlocks, never worked around and never treated as a stop.
 
-## START HERE (state at 2026-12-27, Lore)
+## START HERE (state at 2026-12-28, Lore)
 
-LIVE on Pages + the HF Space: 7aab12d (Pages run 52148030470): ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. Checked on NV1080: 66 of 66 on both sites, all 18 result files the
-same bytes as before the release (_scratch/results-live-5886). New for visitors: LTX-Video compresses its first picture as Lightricks' own code does, so picture to video moves more; large or damaged films say what is wrong with them.
+LIVE on Pages + the HF Space: c48ad75 (Pages run 52222712052), the libraries of 7aab12d: ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. New for visitors: your own 3D files (Load 3D)
+and twelve nodes for them, to the solid body for 3D printing; the 3D viewer shades models without normals. Checked: 66 of 66 on both sites, drive-load3d / -remesh / -glb on both, all 18 result files the same bytes as 7aab12d's; Macs M2, M4, M6: remesh in
+0.8 to 1.1 s, ten examples right. The live results are in _scratch/results-live-3d. NV1080 is Lore's alone (TJ): no waiting for a quiet PC.
 - DEPLOY ROUTINE now: `_scratch/before-release.sh` on the branch (six suites, 28 server drives, 9 hive drives, 18 min), `_scratch/rel-examples.sh ""` (18 examples, every value against the live ones, 23 min), merge to main, `gh workflow run pages.yml --ref main -f
   aot=true` (17 to 20 min), `_scratch/release.sh <run>` (waits for it, publishes the Space, checks both sites, 36 min; the PC must be quiet), then the Macs: BS=1 drive-site-examples, four sessions at once.
 - `hf` has to be logged in on NV1080 for the Space (it was logged out on 12-27; TJ logged in again): look with `hf auth whoami` before a deploy.
@@ -18,7 +19,7 @@ same bytes as before the release (_scratch/results-live-5886). New for visitors:
 - MACS (BrowserStack, 12-27, both sites): 10 examples right on M1, M2 and M6. FLUX.2 text to image HUNG ONCE in 8 runs (an M2, 1012 s, the page did not react to a click afterwards; it stopped while the text encoder was streamed uncached, because
   a private window has little storage); the other seven gave the reference's picture: M6 84 s, M4 109 and 121, M2 180 to 185. Cause unknown; FetchRangeStream asks again after 90 s, so a silent line alone does not explain it. Eight more runs the same evening (seven M2, one M4): all right, 109 to 199 s, the page answered
   at once all the time: 1 of 16. The page itself had stood still in the bad run (it answered nothing for about 110 s at the end). drive-site-examples says now when a page does not answer, for how long, and its last console lines.
-- NEXT: a browser download is held against its published sha256 (SpawnDev.ILGPU.ML, branch lore/download-sha, done on NV1080, waits for SpawnJS 3.0.23): SpawnGen turns it on with the ML version that has it. The hive: reconnecting takes 59 s after a direct
+- NEXT: a browser download is held against its published sha256 (SpawnDev.ILGPU.ML, branch lore/download-sha fa32f9de, read by Tuvok, comes with the version after 5.8.87): a whole checked download on a real iPhone after his deploy, then SpawnGen turns it on. The hive: reconnecting takes 59 s after a direct
   connection breaks (seen in BrainSpawn with the same libraries; Seven has it). (1c) below stays open.
 
 ## Before that (state at 2026-12-18, Lore; TJ paused the session for the weekly quota reset)

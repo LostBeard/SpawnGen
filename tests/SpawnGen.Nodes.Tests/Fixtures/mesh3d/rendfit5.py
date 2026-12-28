@@ -1,0 +1,14 @@
+from rendfit3 import trace; from tex import *; import rendfit as rf; from show import get,glb
+j,b=glb('in/sball.glb'); at=j['meshes'][0]['primitives'][0]
+def acc(j,b,i): A=j['accessors'][i]; v=j['bufferViews'][A['bufferView']]; k={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4}[A['type']]; return np.frombuffer(b,{5126:'<f4',5125:'<u4',5123:'<u2'}[A['componentType']],A['count']*k,v.get('byteOffset',0)+A.get('byteOffset',0)).reshape(-1,k)
+P,C,N=[acc(j,b,at['attributes'][k]).astype(float) for k in ('POSITION','COLOR_0','NORMAL')]; F=acc(j,b,at['indices']).reshape(-1,3).astype(int); o,D,r,u,f=rf.rays(0,0,6); D=D.reshape(-1,3); H,T,W=trace(P,F,o,D); m=H>=0; print('covered',m.sum())
+s=lambda z:np.where(z<=.0031308,z*12.92,1.055*np.maximum(z,1e-9)**(1/2.4)-.055); q=img('q_ballvc')[0].reshape(-1,3)[m]; I=lambda A:(A[F[H[m]]]*W[m][...,None]).sum(1)
+print('colour: mix then sRGB',np.abs(s(I(C[:,:3]))-q).max(),'sRGB then mix',np.abs(I(s(C[:,:3]))-q).max(),'plain',np.abs(I(C[:,:3])-q).max(),'range',C.min(),C.max())
+L=D[m]/np.linalg.norm(D[m],axis=1,keepdims=True); G=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]); G/=np.maximum(np.linalg.norm(G,axis=1,keepdims=True),1e-20); un=lambda v:v/np.linalg.norm(v,axis=1,keepdims=True)
+S=img('q_ballsolid')[0].reshape(-1,3)[m][:,0]; Z=img('q_ballnormal')[0].reshape(-1,3)[m]
+for n,v in (('file normals',un(I(N))),('faces',G[H[m]])): print(n,'solid off',np.abs(.72*np.maximum(.15,np.abs((v*L).sum(1)))-S).max().round(5),'normal off',np.abs(v*.5+.5-Z).max().round(5))
+a,_=get('read_a_glb'); P,N=a['vertices'][0].astype(float),a['normals'][0].astype(float); F=a['faces'][0].astype(int); o,D,r,u,f=rf.rays(35,20,4); D=D.reshape(-1,3); H,T,W=trace(P,F,o,D); L=D/np.linalg.norm(D,axis=1,keepdims=True); G=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]); G=un(G); q=img('q_boxnormal')[0].reshape(-1,3); print('faces seen',np.unique(H),'colours',np.unique(q.round(3),axis=0).tolist()[:6]); R=np.stack([r,u,f],1)
+for k in np.unique(H): print(k,'face normal in the camera',((G[k]@R)*.5+.5).round(3),'file normal',((un(N[F[k]])@R)*.5+.5).round(3).tolist(),'theirs',q[H==k].mean(0).round(3))
+j,b=glb('in/sball.glb'); at=j['meshes'][0]['primitives'][0]; P,C=[acc(j,b,at['attributes'][k]).astype(float) for k in ('POSITION','COLOR_0')]; F=acc(j,b,at['indices']).reshape(-1,3).astype(int); o,D,r,u,f=rf.rays(0,0,6); D=D.reshape(-1,3); H,T,W=trace(P,F,o,D); m=H>=0; q=img('q_ballvc')[0].reshape(-1,3)[m]; x=(C[F[H[m]]][:,:,:3]*W[m][...,None]).sum(1)
+for g in (2.2,2.4,2.0): print('COL power 1/%s'%g,np.abs(np.maximum(x,0)**(1/g)-q).max().round(5),'before mixing',np.abs(((C[:,:3]**(1/g))[F[H[m]]]*W[m][...,None]).sum(1)-q).max().round(5))
+i=np.argsort(x.ravel())[::40]; print('COL linear',x.ravel()[i].round(4)); print('COL theirs',q.ravel()[i].round(4)); print('COL sRGB  ',s(x.ravel()[i]).round(4))

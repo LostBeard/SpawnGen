@@ -19,13 +19,15 @@ public sealed class DeviceRays(Accelerator accelerator) : IMeshRays
     sealed class Grid : IDisposable
     {
         public readonly MemoryBuffer1D<float, Stride1D.Dense> Info, Corners; public readonly MemoryBuffer1D<int, Stride1D.Dense> Start, List;
-        public Grid(Accelerator a, FaceFinder f, float near, float far, bool front) { var d = f.Data(); Info = a.Allocate1D(new[] { d.Low.X, d.Low.Y, d.Low.Z, d.Cell, d.X, d.Y, d.Z, near, far, front ? 1f : 0 }); Start = a.Allocate1D(d.Start); List = a.Allocate1D(d.List.Length > 0 ? d.List : [0]); Corners = a.Allocate1D(d.Corners); }
+        public Grid(Accelerator a, FaceFinder f, float near, float far, bool front, bool both = true) { var d = f.Data(); Info = a.Allocate1D(new[] { d.Low.X, d.Low.Y, d.Low.Z, d.Cell, d.X, d.Y, d.Z, near, far, front ? 1f : 0, both ? 1f : 0 }); Start = a.Allocate1D(d.Start); List = a.Allocate1D(d.List.Length > 0 ? d.List : [0]); Corners = a.Allocate1D(d.Corners); }
         public void Dispose() { Info.Dispose(); Start.Dispose(); List.Dispose(); Corners.Dispose(); }
     }
 
-    public async Task<float[]> FacingAsync(FaceFinder finder, float[] places, float band, bool front, CancellationToken ct)
+    public Task<float[]> FacingAsync(FaceFinder finder, float[] places, float band, bool front, CancellationToken ct) => HitsAsync(finder, places, band, front, true, ct);
+    public Task<float[]> FirstAsync(FaceFinder finder, float[] places, float far, CancellationToken ct) => HitsAsync(finder, places, far, false, false, ct);
+    async Task<float[]> HitsAsync(FaceFinder finder, float[] places, float band, bool front, bool both, CancellationToken ct)
     {
-        int n = places.Length / IMeshRays.Stride; if (n == 0) return []; using var grid = new Grid(accelerator, finder, 0, band, front); using var at = accelerator.Allocate1D(places); using var hits = accelerator.Allocate1D<float>(n * 4L); Action<Index1D, FV, IV, IV, FV, FV, FV, int> code = FacingKernel; var boxed = accelerator.LoadBoxedLaunchAutoGroupedKernel(code.Method, out _); var kernel = boxed is null ? accelerator.LoadAutoGroupedStreamKernel(code) : null;
+        int n = places.Length / IMeshRays.Stride; if (n == 0) return []; using var grid = new Grid(accelerator, finder, 0, band, front, both); using var at = accelerator.Allocate1D(places); using var hits = accelerator.Allocate1D<float>(n * 4L); Action<Index1D, FV, IV, IV, FV, FV, FV, int> code = FacingKernel; var boxed = accelerator.LoadBoxedLaunchAutoGroupedKernel(code.Method, out _); var kernel = boxed is null ? accelerator.LoadAutoGroupedStreamKernel(code) : null;
         for (int first = 0; first < n; first += Places) { int count = Math.Min(Places, n - first); if (boxed is not null) Start(accelerator, boxed, count, grid.Info.View, grid.Start.View, grid.List.View, grid.Corners.View, at.View, hits.View, first); else kernel!(count, grid.Info.View, grid.Start.View, grid.List.View, grid.Corners.View, at.View, hits.View, first); await accelerator.SynchronizeAsync(); ct.ThrowIfCancellationRequested(); }
         return await hits.CopyToHostAsync();
     }
@@ -41,7 +43,7 @@ public sealed class DeviceRays(Accelerator accelerator) : IMeshRays
     {
         int i = index + first, o = i * IMeshRays.Stride; float px = places[o], py = places[o + 1], pz = places[o + 2], dx = places[o + 3], dy = places[o + 4], dz = places[o + 5], far = info[8]; int front = info[9] > 0 ? 1 : 0;
         int up = Walk(info, start, list, corners, px, py, pz, dx, dy, dz, 0, far, front, 0, out float t, out float v, out float w); if (up >= 0) far = t;
-        int down = Walk(info, start, list, corners, px, py, pz, -dx, -dy, -dz, 0, far, -front, 0, out float t2, out float v2, out float w2); if (down >= 0) { up = down; t = -t2; v = v2; w = w2; }
+        if (info[10] > 0) { int down = Walk(info, start, list, corners, px, py, pz, -dx, -dy, -dz, 0, far, -front, 0, out float t2, out float v2, out float w2); if (down >= 0) { up = down; t = -t2; v = v2; w = w2; } }
         hits[i * 4] = up; hits[i * 4 + 1] = v; hits[i * 4 + 2] = w; hits[i * 4 + 3] = t;
     }
 

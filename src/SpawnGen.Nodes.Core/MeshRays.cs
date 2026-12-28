@@ -11,6 +11,8 @@ public interface IMeshRays
     /// <summary>For each place the nearest face of the mesh along its direction or against it, no further than <paramref name="band"/>: face (-1: none), shares of the second and third corner, and how far along the direction (negative: against it).</summary>
     /// <param name="front">Only faces that look to the side of the direction</param>
     Task<float[]> FacingAsync(FaceFinder finder, float[] places, float band, bool front, CancellationToken ct);
+    /// <summary>For each place the first face along its direction, no further than <paramref name="far"/>; as <see cref="FacingAsync"/>.</summary>
+    Task<float[]> FirstAsync(FaceFinder finder, float[] places, float far, CancellationToken ct);
     /// <summary>For each place how many of the rays (3 values each, about the direction) meet a face between two distances.</summary>
     Task<int[]> BlockedAsync(FaceFinder finder, float[] places, float[] rays, float near, float far, CancellationToken ct);
 }
@@ -28,13 +30,15 @@ public static class Breathing
 public sealed class HostRays : IMeshRays
 {
     const int Row = 256;
-    public async Task<float[]> FacingAsync(FaceFinder finder, float[] places, float band, bool front, CancellationToken ct)
+    public Task<float[]> FacingAsync(FaceFinder finder, float[] places, float band, bool front, CancellationToken ct) => HitsAsync(finder, places, band, front, true, ct);
+    public Task<float[]> FirstAsync(FaceFinder finder, float[] places, float far, CancellationToken ct) => HitsAsync(finder, places, far, false, false, ct);
+    static async Task<float[]> HitsAsync(FaceFinder finder, float[] places, float band, bool front, bool both, CancellationToken ct)
     {
         int n = places.Length / IMeshRays.Stride; var hits = new float[n * 4]; await Breathing.RowsAsync((n + Row - 1) / Row, ct, row =>
         {
             for (int i = row * Row; i < Math.Min(n, (row + 1) * Row); i++)
             {
-                int o = i * IMeshRays.Stride; Vector3 p = new(places[o], places[o + 1], places[o + 2]), d = new(places[o + 3], places[o + 4], places[o + 5]); var up = finder.Cast(p, d, 0, band, front ? d : default); var down = finder.Cast(p, -d, 0, up.Face >= 0 ? up.Distance : band, front ? d : default); var hit = down.Face >= 0 ? down : up;
+                int o = i * IMeshRays.Stride; Vector3 p = new(places[o], places[o + 1], places[o + 2]), d = new(places[o + 3], places[o + 4], places[o + 5]); var up = finder.Cast(p, d, 0, band, front ? d : default); var down = both ? finder.Cast(p, -d, 0, up.Face >= 0 ? up.Distance : band, front ? d : default) : (-1, default, 0); var hit = down.Face >= 0 ? down : up;
                 (hits[i * 4], hits[i * 4 + 1], hits[i * 4 + 2], hits[i * 4 + 3]) = (hit.Face, hit.Shares.Y, hit.Shares.Z, down.Face >= 0 ? -down.Distance : up.Distance);
             }
         }); return hits;

@@ -109,9 +109,10 @@ public static class MeshTextures
     public static float ToSrgb(float v) => v <= .0031308f ? Math.Max(0, v) * 12.92f : v >= 1 ? 1 : 1.055f * MathF.Pow(v, 1 / 2.4f) - .055f;
     public static float ToLinear(float v) => v <= .04045f ? v / 12.92f : MathF.Pow((v + .055f) / 1.055f, 2.4f);
 
-    /// <summary>A picture at a place, bilinear, repeated outside of 0 to 1 (glTF's default).</summary>
-    public static float Sample(ImageBatch image, float u, float v, int channel)
+    /// <summary>A picture at a place, bilinear, repeated outside of 0 to 1 (glTF's default). hold: inside of 0 to 1 the opposite edge does not run in (as ComfyUI's Render Mesh reads it).</summary>
+    public static float Sample(ImageBatch image, float u, float v, int channel, bool hold = false)
     {
+        if (hold && u is >= 0 and <= 1) u = Math.Clamp(u, .5f / image.Width, 1 - .5f / image.Width); if (hold && v is >= 0 and <= 1) v = Math.Clamp(v, .5f / image.Height, 1 - .5f / image.Height);
         int w = image.Width, h = image.Height, c = image.Channels; float x = u * w - .5f, y = v * h - .5f; int x0 = (int)MathF.Floor(x), y0 = (int)MathF.Floor(y); float a = x - x0, b = y - y0; float At(int i, int j) => image.Data[((j % h + h) % h * w + (i % w + w) % w) * c + channel]; return (At(x0, y0) * (1 - a) + At(x0 + 1, y0) * a) * (1 - b) + (At(x0, y0 + 1) * (1 - a) + At(x0 + 1, y0 + 1) * a) * b;
     }
 

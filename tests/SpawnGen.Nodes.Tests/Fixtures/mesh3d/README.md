@@ -31,8 +31,13 @@ shapes in the .json). `fit.py` checks the explanations below against the numbers
 - **Apply Texture to Mesh** (`tex.py`, `texfit.py`, numbers in `tex/`): base_color becomes the texture as it is. If metallic, roughness or occlusion is given, a new metal-rough picture is made: red = occlusion (1 without), green = roughness, blue = metallic
   (0 without), each from the picture's RED channel, all enlarged (bilinear) to the largest of the three; with occlusion the material points its occlusionTexture at it. Without any of them the old one stays. A normal map comes with tangents at the points
   (attribute TANGENT, w = -1 where V runs down the picture). Factors, emissive picture and everything else stay.
+  Colours at the points stay in ComfyUI and are multiplied with the picture by every viewer; SpawnGen takes them off.
   Without a material the file gets metallic factor 1 if there is a metal-rough picture, else 0 (`tex5.py`).
 - **Unwrap Mesh UVs** (`tex4.py`): normals go, colours stay; the base colour picture stays although its UVs are gone (ours goes).
+- **Bake Normal Map from Mesh** (`tex6.py`, `tex7.py`): from each pixel's place on low_poly along its normal, up and down to cage_distance x the diagonal; the smoothed normal found there in the frame (tangent, bitangent, normal) x .5 + .5; nothing found or only
+  a side that looks away: 0.5, 0.5, 1. Exact against the calculated slope of a bump, except that ComfyUI's green points DOWN the picture; the TANGENT it writes (w = -1) turns it over again. glTF 2.0 says "+Y is up": SpawnGen writes green up and w = 1.
+- **Bake Ambient Occlusion** (`tex7.py`, `tex8.py`, a floor with a wall against the calculated shade): 1 - strength x the part of the rays that hit something; rays by the cosine about low_poly's normal but from the place on high_poly, max_distance x the diagonal of high_poly long, from bias x diagonal above the surface;
+  hits nearer than the bias do not count. Its rays are random and differ from run to run.
 - **Mesh Texture to Image**: metallic = blue, roughness = green, occlusion = red only if the picture carries it, else white in the size of the base colour; the factors are not multiplied in. A mesh without a base colour picture is refused.
 - **Render UV Atlas** (`tex2.py`, `tex3.py`): ground 33, 33, 33; each connected chart in a colour of the "tab20" list (first 31, 119, 180; again from the start after 20), a later one over an earlier one; the edges with only one face as black lines over everything
   (with a gap here and there); UV x (size - 1), a pixel is filled when its middle is inside; faces outside of 0 to 1 are not drawn, lines from there are pulled to the border. Which chart has which colour follows no rule (the same order for equal and for growing sizes).

@@ -84,7 +84,7 @@
     const FRAGMENT = `#version 300 es
         precision highp float;
         in vec3 vNormal; in vec2 vUv; in vec4 vColor; in vec3 vPlace;
-        uniform sampler2D uTex; uniform vec4 uBase; uniform float uHasTex; uniform float uHasNormals;
+        uniform sampler2D uTex, uRelief, uShade; uniform vec4 uBase; uniform float uHasTex, uHasNormals, uHasRelief, uShadeStrength;
         out vec4 outColor;
         void main() {
             // glTF 2.0, 3.9.2: factors and the points' colours are linear, a picture is sRGB, and so is what we show
@@ -92,11 +92,18 @@
             if (uHasTex > 0.5) base *= texture(uTex, vUv);
             // without normals each triangle is flat (glTF 2.0, 3.7.2.1): its direction is that of the plane its pixels lie in, which always looks at the viewer
             vec3 n = uHasNormals > 0.5 ? normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0) : normalize(cross(dFdx(vPlace), dFdy(vPlace)));
+            // a normal map: red along U, green towards the picture's top (against V), blue outward (glTF 2.0, 3.9.3)
+            vec3 px = dFdx(vPlace), py = dFdy(vPlace); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float det = ux.x * uy.y - uy.x * ux.y;
+            if (uHasRelief > 0.5 && uHasNormals > 0.5 && abs(det) > 1e-20) {
+                vec3 t = (px * uy.y - py * ux.y) / det, up = (px * uy.x - py * ux.x) / det, m = texture(uRelief, vUv).xyz * 2.0 - 1.0;
+                t = normalize(t - n * dot(n, t)); vec3 b = cross(n, t); if (dot(b, up) < 0.0) b = -b; n = normalize(t * m.x + b * m.y + n * m.z);
+            }
             float key = max(dot(n, normalize(vec3(0.4, 0.6, 0.7))), 0.0);
             float fill = max(dot(n, normalize(vec3(-0.5, 0.1, 0.4))), 0.0);
             float sky = 0.5 + 0.5 * n.y;
             // a picture brings its own light and dark; a plain colour needs room above it, or a white model is white all over
             float light = uHasTex > 0.5 ? 0.5 + 0.3 * sky + 0.55 * key + 0.2 * fill : 0.18 + 0.22 * sky + 0.5 * key + 0.12 * fill;
+            light *= 1.0 + uShadeStrength * (texture(uShade, vUv).r - 1.0);
             outColor = vec4(base.rgb * light, base.a);
         }`;
 
@@ -172,7 +179,7 @@
                     items.push({
                         pos: make(pos.data, 3), normal: nrm ? make(nrm.data, 3) : null, uv: uv ? make(uv.data, 2) : null, color: colors ? make(colors, col.n) : null,
                         indices: ib, count, indexType: indexData instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT, model: world,
-                        base: pbr.baseColorFactor || [1, 1, 1, 1], texture: await textureFor(pbr.baseColorTexture?.index), doubleSided: !!material.doubleSided,
+                        base: pbr.baseColorFactor || [1, 1, 1, 1], texture: await textureFor(pbr.baseColorTexture?.index), relief: await textureFor(material.normalTexture?.index), shade: await textureFor(material.occlusionTexture?.index), shadeStrength: material.occlusionTexture?.strength ?? 1, doubleSided: !!material.doubleSided,
                     });
                 }
             }
@@ -225,7 +232,7 @@
                 if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
                 const loc = { pos: gl.getAttribLocation(program, "aPos"), normal: gl.getAttribLocation(program, "aNormal"), uv: gl.getAttribLocation(program, "aUv"), color: gl.getAttribLocation(program, "aColor") };
                 const u = n => gl.getUniformLocation(program, n);
-                const uniforms = { model: u("uModel"), view: u("uView"), proj: u("uProj"), tex: u("uTex"), base: u("uBase"), hasTex: u("uHasTex"), hasNormals: u("uHasNormals") };
+                const uniforms = { model: u("uModel"), view: u("uView"), proj: u("uProj"), tex: u("uTex"), base: u("uBase"), hasTex: u("uHasTex"), hasNormals: u("uHasNormals"), relief: u("uRelief"), hasRelief: u("uHasRelief"), shade: u("uShade"), shadeStrength: u("uShadeStrength") };
                 const centre = [0, 1, 2].map(i => (model.min[i] + model.max[i]) / 2);
                 const radius = Math.max(1e-6, Math.hypot(model.max[0] - model.min[0], model.max[1] - model.min[1], model.max[2] - model.min[2]) / 2);
                 let yaw = 0.6, pitch = 0.25, dist = radius * 2.6, target = centre.slice();
@@ -269,6 +276,9 @@
                         gl.uniform1f(uniforms.hasTex, item.texture ? 1 : 0);
                         gl.uniform1f(uniforms.hasNormals, item.normal ? 1 : 0);
                         if (item.texture) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, item.texture); gl.uniform1i(uniforms.tex, 0); }
+                        // each sampler has its own place, used or not
+                        gl.uniform1i(uniforms.relief, 1); gl.uniform1i(uniforms.shade, 2); gl.uniform1f(uniforms.hasRelief, item.relief && item.uv ? 1 : 0); gl.uniform1f(uniforms.shadeStrength, item.shade && item.uv ? item.shadeStrength : 0);
+                        if (item.relief) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, item.relief); } if (item.shade) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, item.shade); }
                         const attrib = (location, a, x = 0, y = 0, z = 1) => {
                             if (location < 0) return;
                             if (!a) { gl.disableVertexAttribArray(location); gl.vertexAttrib4f(location, x, y, z, 1); return; }

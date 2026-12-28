@@ -278,5 +278,185 @@
   "search_aliases": null,
   "essentials_category": null,
   "has_intermediate_output": false
+ },
+ "BakeNormalMapFromMesh": {
+  "input": {
+   "required": {
+    "low_poly": [
+     "MESH",
+     {}
+    ],
+    "high_poly": [
+     "MESH",
+     {}
+    ],
+    "resolution": [
+     "INT",
+     {
+      "display_name": "resolution",
+      "default": 1024,
+      "min": 64,
+      "max": 8192,
+      "step": 64
+     }
+    ],
+    "cage_distance": [
+     "FLOAT",
+     {
+      "tooltip": "Surface search band, as a fraction of the bounding box diagonal. Raise for wrong/missing patches under heavy decimation; lower if it grabs across gaps.",
+      "default": 0.05,
+      "min": 0.001,
+      "max": 0.5,
+      "step": 0.001
+     }
+    ],
+    "ignore_backfaces": [
+     "BOOLEAN",
+     {
+      "tooltip": "Skip high-poly surfaces facing away from the texel, so crevices/enclosed spaces don't grab the opposite wall. Disable only if the high-poly winding is inconsistent.",
+      "default": true
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "low_poly",
+    "high_poly",
+    "resolution",
+    "cage_distance",
+    "ignore_backfaces"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "IMAGE"
+  ],
+  "output_is_list": [
+   false
+  ],
+  "output_name": [
+   "normal_map"
+  ],
+  "output_tooltips": [
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "BakeNormalMapFromMesh",
+  "display_name": "Bake Normal Map from Mesh",
+  "description": "Bakes a tangent-space normal map (glTF/OpenGL +Y) from a high-poly mesh into a low-poly's UV layout, capturing detail lost during decimation. Feed the UV-unwrapped low_poly and the high_poly it was decimated from. Outputs an image for Apply Texture To Mesh's normal_map input.",
+  "python_module": "comfy_extras.nodes_mesh_postprocess",
+  "category": "3d/texturing",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": null,
+  "essentials_category": null,
+  "has_intermediate_output": false
+ },
+ "BakeAmbientOcclusion": {
+  "input": {
+   "required": {
+    "low_poly": [
+     "MESH",
+     {}
+    ],
+    "high_poly": [
+     "MESH",
+     {}
+    ],
+    "resolution": [
+     "INT",
+     {
+      "default": 1024,
+      "min": 64,
+      "max": 8192,
+      "step": 64
+     }
+    ],
+    "samples": [
+     "INT",
+     {
+      "tooltip": "Rays per texel. More = smoother, slower. Raise if grainy.",
+      "default": 64,
+      "min": 4,
+      "max": 1024,
+      "step": 4
+     }
+    ],
+    "max_distance": [
+     "FLOAT",
+     {
+      "tooltip": "Ray length, as a fraction of the bounding box diagonal. Smaller = tighter, more local occlusion.",
+      "default": 0.5,
+      "min": 0.01,
+      "max": 2.0,
+      "step": 0.01
+     }
+    ],
+    "strength": [
+     "FLOAT",
+     {
+      "tooltip": "Scales the occlusion. >1 darkens, <1 lightens.",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 2.0,
+      "step": 0.05
+     }
+    ],
+    "bias": [
+     "FLOAT",
+     {
+      "tooltip": "Ray origin lift off the surface, as a fraction of the bounding box diagonal. Raise if even surfaces show dark blotches/holes.",
+      "default": 0.01,
+      "min": 0.0001,
+      "max": 0.2,
+      "step": 0.0005
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "low_poly",
+    "high_poly",
+    "resolution",
+    "samples",
+    "max_distance",
+    "strength",
+    "bias"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "IMAGE"
+  ],
+  "output_is_list": [
+   false
+  ],
+  "output_name": [
+   "occlusion"
+  ],
+  "output_tooltips": [
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "BakeAmbientOcclusion",
+  "display_name": "Bake Ambient Occlusion",
+  "description": "Bakes an ambient-occlusion map from a high-poly mesh into a low-poly's UV layout (white = open, dark = crevices). Feed the UV-unwrapped low_poly and the high_poly it was decimated from. Outputs a grayscale image for Apply Texture To Mesh's occlusion input (packed into the ORM map / occlusionTexture).",
+  "python_module": "comfy_extras.nodes_mesh_postprocess",
+  "category": "3d/texturing",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": null,
+  "essentials_category": null,
+  "has_intermediate_output": false
  }
 }

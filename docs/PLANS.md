@@ -1877,7 +1877,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
      **Fill Holes and Decimate Mesh** too (`MeshRepair`): the holes as ComfyUI's in 18 measured cases, the decimation to the same number of faces with a mean distance 0 to 6 % above ComfyUI's (351,122 to
      50,000 faces: 1.3 s). **Remesh Mesh** too, all three modes (`RemeshNode`, `RemeshSigned`): *udf* from the
      library, *sdf* and *solid* here; as many faces as ComfyUI's in 10 of 12 measured cases (the others: one closed where ComfyUI's has 48 open edges, one with 1.5 % more). 256 cells: 0.4 to 2.6 s, 512: 2 to 4 s. A mesh outside of the
-     unit cube is made to fit. Not there: *manifold*, a band above 2, and solid's *fill* (its openings are closed up to twice the band). NEXT: (b), the texture nodes.
+     unit cube is made to fit. Not there: *manifold*, a band above 2, and solid's *fill* (its openings are closed up to twice the band). (b) DONE 2026-12-28, the texture nodes: `MeshTextures`
+     (Apply Texture to Mesh, Mesh Texture to Image, Render UV Atlas, and SpawnGen's own **Bake Texture from Mesh**: a remeshed model gets the original's picture back), `UnwrapNode` (the library's UvAtlas), `MeshDetail` (Bake Normal Map from Mesh,
+     Bake Ambient Occlusion). Exact against ComfyUI where it can be; three deliberate differences, all for the glTF standard: green points up in a normal map (ComfyUI's down, turned by its TANGENT), points' colours come off when a picture goes on, the
+     ground between the pieces is filled. The viewer shows normal maps and occlusion. A ball of 40,000 triangles reduced to 400 is 0.79 of 255 from the original in the viewer (9.32 without the normal map): drive-relief.js. Not live yet.
+     Occlusion is the slow one: 1,024 x 1,024 with 64 rays 4.3 s on 8 cores, and a browser has one for it: a candidate for the GPU. NEXT: (c), the viewport widget; BakeTextureFromVoxel, Paint Mesh and Render Mesh go with (d).
    - Order: (a) a MESH socket and the nodes that need no model: Get 3D Components, Create 3D File (from Mesh), Get Mesh Info, Merge, Rotate, Weld,
      Smooth Normals, Fill Holes, Decimate, Remesh (the ML library has a remesher). They work on our TRELLIS.2 node's result at once, and most of what the
      two big templates lack is of this kind. Behaviour measured black-box on the reference install, as always. (b) the texture nodes (Unwrap, Bake, Apply, Render

@@ -25,7 +25,7 @@ public class MeshTextureTests
     {
         var a = Read("a.glb"); ImageBatch i = Image("tex.raw", 8), g = Image("tex2.raw", 4); (Mesh3D Mesh, string Name)[] cases = [(MeshTextures.Apply(a, i, null, null, null, null), "mesh_ap1"), (MeshTextures.Apply(a, i, g, i, g, i), "mesh_ap2"), (MeshTextures.Apply(a, i, null, g, null, null), "mesh_ap3")];
         foreach (var (mesh, name) in cases) { void Same(string key, MeshTexture? mine) => Assert.That(Off(MeshTextures.ToImage(mine!).Data, Raw(Path.Combine(Folder, "tex", $"{name}.{key}.bin"))), Is.LessThanOrEqualTo(Bit), $"{name} {key}"); Same("texture", mesh.BaseColor); Same("metallic_roughness", mesh.MetallicRoughness); Same("normal_map", mesh.NormalMap); Assert.That(mesh.Material, Is.EqualTo(a.Material)); Assert.That(mesh.OcclusionInRoughness, Is.EqualTo(name == "mesh_ap2")); }
-        Assert.That(Off(cases[1].Mesh.Tangents!, Raw(Path.Combine(Folder, "tex", "mesh_ap2.tangents.bin"))), Is.LessThan(1e-5)); Assert.That(cases[0].Mesh.Tangents, Is.Null);
+        var turned = Raw(Path.Combine(Folder, "tex", "mesh_ap2.tangents.bin")); for (int k = 3; k < turned.Length; k += 4) turned[k] *= -1; Assert.That(Off(cases[1].Mesh.Tangents!, turned), Is.LessThan(1e-5), "the picture's top is up, not down (README)"); Assert.That(cases[0].Mesh.Tangents, Is.Null); var painted = Read("l.glb"); Assert.That(painted.Colors, Is.Not.Null); Assert.That(MeshTextures.Apply(painted, i, null, null, null, null).Colors, Is.Null, "or the colour counts twice");
         var j = JsonNode.Parse(MeshFiles.WriteGlb(cases[1].Mesh).AsSpan(20, BitConverter.ToInt32(MeshFiles.WriteGlb(cases[1].Mesh), 12)))!; var material = j["materials"]![0]!; Assert.That((int)material["occlusionTexture"]!["index"]!, Is.EqualTo((int)material["pbrMetallicRoughness"]!["metallicRoughnessTexture"]!["index"]!)); Assert.That(j["meshes"]![0]!["primitives"]![0]!["attributes"]!["TANGENT"], Is.Not.Null);
         Assert.That(MeshFiles.Read(MeshFiles.WriteGlb(cases[1].Mesh), "glb").OcclusionInRoughness, "and it is read again"); Assert.That(() => MeshTextures.Apply(Read("e.glb"), i, null, null, null, null), Throws.ArgumentException);
     }
@@ -68,7 +68,7 @@ public class MeshTextureTests
     }
 
     /// <summary>Names, inputs, defaults and limits as in ComfyUI, so that its workflows open and run.</summary>
-    [TestCase("UnwrapMesh")] [TestCase("ApplyTextureToMesh")] [TestCase("MeshTextureToImage")] [TestCase("RenderUVAtlas")]
+    [TestCase("UnwrapMesh")] [TestCase("ApplyTextureToMesh")] [TestCase("MeshTextureToImage")] [TestCase("RenderUVAtlas")] [TestCase("BakeNormalMapFromMesh")] [TestCase("BakeAmbientOcclusion")]
     public void The_node_has_ComfyUIs_inputs(string name)
     {
         var mine = new NodeRegistry().AddAssembly(typeof(SaveGLB).Assembly).AddAssembly(typeof(UnwrapMesh).Assembly).GetSchema(name)!; var theirs = JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "object_info_texture.json")))![name]!; Assert.That((mine.DisplayName, mine.Category), Is.EqualTo(((string?)theirs["display_name"], (string?)theirs["category"]))); Assert.That(mine.Outputs.Select(o => o.Name), Is.EqualTo(theirs["output_name"]!.AsArray().Select(o => (string?)o)));
@@ -85,6 +85,43 @@ public class MeshTextureTests
         static float Factor(Mesh3D m) { var file = MeshFiles.WriteGlb(m); return (float)JsonNode.Parse(file.AsSpan(20, BitConverter.ToInt32(file, 12)))!["materials"]![0]!["pbrMetallicRoughness"]!["metallicFactor"]!; } Assert.That((Factor(MeshTextures.Apply(plain, grey, null, null, null, null)), Factor(MeshTextures.Apply(plain, grey, grey, null, null, null))), Is.EqualTo((0f, 1f)), "as ComfyUI: a metal picture is not multiplied by 0");
     }
 
+    static Mesh3D Sheet(int n, Func<double, double, double> height) { var v = new List<float>(); var uv = new List<float>(); var f = new List<int>(); for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { double a = x / (n - 1.0), b = y / (n - 1.0); v.AddRange([(float)a, (float)b, (float)height(a, b)]); uv.AddRange([(float)a, (float)(1 - b)]); if (x < n - 1 && y < n - 1) { int i = y * n + x; f.AddRange([i, i + 1, i + n + 1, i, i + n + 1, i + n]); } } return new Mesh3D([.. v], [.. f]) { Uvs = [.. uv] }; }
+
+    [TestCase("n_b")] [TestCase("n_w")]
+    public void The_relief_is_as_ComfyUIs_with_green_up(string name)
+    {
+        var high = Sheet(129, name == "n_b" ? (x, y) => .03 * Math.Exp(-((x - .3) * (x - .3) + (y - .8) * (y - .8)) / .01) : (x, y) => .02 * Math.Sin(2 * Math.PI * 3 * x) * Math.Cos(2 * Math.PI * 2 * y)); var theirs = Theirs(name); for (int i = 1; i < theirs.Length; i += 3) theirs[i] = 1 - theirs[i]; Assert.That(Off(MeshDetail.Normals(Sheet(2, (_, _) => 0), high, 64, .05, true).Data, theirs), Is.LessThan(2e-3)); if (name == "n_w") return;
+        // the bump's upper side looks up: green above a half (glTF 2.0, 3.9.3)
+        var mine = MeshDetail.Normals(Sheet(2, (_, _) => 0), high, 64, .05, true); Assert.That(mine.Data[((int)((1 - .86) * 64) * 64 + (int)(.3 * 64)) * 3 + 1], Is.EqualTo(.62f).Within(.01f), "calculated: a slope of 0.25"); var away = MeshDetail.Normals(Sheet(2, (_, _) => .3), high, 64, .05, true); Assert.That((away.Data.Where((_, i) => i % 3 == 0).Max(), away.Data.Where((_, i) => i % 3 == 2).Min()), Is.EqualTo((.5f, 1f)), "too far away");
+        var turned = high with { Faces = [.. high.Faces.Reverse()] }; Assert.That(MeshDetail.Normals(Sheet(2, (_, _) => 0), turned, 64, .05, true).Data[1], Is.EqualTo(.5f)); Assert.That(Off(MeshDetail.Normals(Sheet(2, (_, _) => 0), turned, 64, .05, false).Data, mine.Data), Is.LessThan(1e-3));
+    }
+
+    [TestCase("ao_w", 2.0, .001)] [TestCase("ao_s", .2, .001)] [TestCase("ao_l", 2.0, .05)] [TestCase("ao_wave", .5, .01)]
+    public void The_shade_is_as_ComfyUIs(string name, double reach, double bias)
+    {
+        const float h = .4f; var wall = new Mesh3D([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, h, 0, 0, h], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); var high = name == "ao_wave" ? Sheet(129, (x, y) => .02 * Math.Sin(2 * Math.PI * 3 * x) * Math.Cos(2 * Math.PI * 2 * y)) : wall; var theirs = Theirs(name); var mine = MeshDetail.Occlusion(Sheet(2, (_, _) => 0), high, 64, 256, reach, 1, bias).Data;
+        // both have noise: the means of blocks of 4 x 4 pixels
+        double worst = 0; for (int y = 0; y < 64; y += 4) for (int x = 0; x < 64; x += 4) { double a = 0, b = 0; for (int i = 0; i < 16; i++) { int at = ((y + i / 4) * 64 + x + i % 4) * 3; a += mine[at]; b += theirs[at]; } worst = Math.Max(worst, Math.Abs(a - b) / 16); } TestContext.Out.WriteLine($"{name}: blocks off by {worst:F4} at most, mean {mine.Average():F4} and {theirs.Average():F4}"); Assert.That(worst, Is.LessThan(.015)); Assert.That(mine.Average(), Is.EqualTo(theirs.Average()).Within(.0005));
+    }
+
+    [Test]
+    public void Rays_find_what_a_look_at_every_face_finds()
+    {
+        var mesh = Read("two.glb"); var finder = new FaceFinder(mesh); var random = new Random(3); int hits = 0; for (int t = 0; t < 400; t++)
+        {
+            Vector3 P(float r) => new(random.NextSingle() * 2 * r - r, random.NextSingle() * 2 * r - r, random.NextSingle() * 2 * r - r); var o = P(3); var d = Vector3.Normalize(P(1) - o); if (t % 10 == 0) d = Vector3.UnitX; float least = float.PositiveInfinity;
+            for (int f = 0; f < mesh.FaceCount; f++) { Vector3 At(int k) { int v = mesh.Faces[f * 3 + k] * 3; return new(mesh.Vertices[v], mesh.Vertices[v + 1], mesh.Vertices[v + 2]); } Vector3 a = At(0), n = Vector3.Cross(At(1) - a, At(2) - a); float along = Vector3.Dot(n, d); if (along == 0) continue; float s = Vector3.Dot(n, a - o) / along; if (s < 0) continue; var p = o + d * s; bool inside = true; for (int k = 0; k < 3; k++) inside &= Vector3.Dot(Vector3.Cross(At((k + 1) % 3) - At(k), p - At(k)), n) >= 0; if (inside) least = Math.Min(least, s); }
+            var hit = finder.Cast(o, d, 0, 100); if (float.IsInfinity(least)) { continue; } hits++; Assert.That(hit.Face, Is.GreaterThanOrEqualTo(0)); Assert.That(hit.Distance, Is.EqualTo(least).Within(1e-3)); Assert.That(finder.Cast(o, d, 0, 100, default, any: true).Face, Is.GreaterThanOrEqualTo(0)); Assert.That(finder.Cast(o, d, 0, least * .99f).Face, Is.EqualTo(-1));
+        }
+        Assert.That(hits, Is.GreaterThan(80));
+    }
+
+    [Test]
+    public void The_two_bakes_are_quick()
+    {
+        var ball = Read("ball.glb"); var to = new UnwrapMesh().Execute(ball, "pec", 1024, 2, 0); var t = System.Diagnostics.Stopwatch.StartNew(); MeshDetail.Normals(to, ball, 1024, .05, true); long normals = t.ElapsedMilliseconds; t.Restart(); MeshDetail.Occlusion(to, ball, 1024, 64, .5, 1, .01); TestContext.Out.WriteLine($"1,024 x 1,024: normal map {normals} ms, occlusion {t.ElapsedMilliseconds} ms");
+    }
+
     [Test]
     public void The_nearest_face_is_found_at_any_distance()
     {
@@ -94,6 +131,6 @@ public class MeshTextureTests
     [Test]
     public void A_large_picture_is_baked_quickly()
     {
-        var ball = Read("ball.glb"); var to = new UnwrapMesh().Execute(ball, "pec", 2048, 2, 0); var t = System.Diagnostics.Stopwatch.StartNew(); MeshTextures.Lay(to, 2048); var lay = t.ElapsedMilliseconds; t.Restart(); var finder = new FaceFinder(ball); var build = t.ElapsedMilliseconds; t.Restart(); int last = -1; for (int i = 0; i < 200000; i++) { int f = i / 40 % to.FaceCount, a = to.Faces[f * 3] * 3; float s = i % 40 / 40f; int c = to.Faces[f * 3 + 1] * 3; last = finder.Find(new(to.Vertices[a] * s + to.Vertices[c] * (1 - s), to.Vertices[a + 1] * s + to.Vertices[c + 1] * (1 - s), to.Vertices[a + 2] * s + to.Vertices[c + 2] * (1 - s)), default, last).Face; } TestContext.Out.WriteLine($"2,048 parts: lay {lay} ms, build {build} ms, 200,000 searches on one core {t.ElapsedMilliseconds} ms, {ball.FaceCount} faces, {Environment.ProcessorCount} cores"); t.Restart(); var b = MeshTextures.Bake(to, ball, 2048); TestContext.Out.WriteLine($"2,048 x 2,048: {t.ElapsedMilliseconds} ms"); Assert.That(b.Base.Width, Is.EqualTo(2048)); Assert.That(t.Elapsed.TotalSeconds, Is.LessThan(10));
+        var ball = Read("ball.glb"); var to = new UnwrapMesh().Execute(ball, "pec", 2048, 2, 0); var t = System.Diagnostics.Stopwatch.StartNew(); MeshTextures.Lay(to, 2048); var lay = t.ElapsedMilliseconds; t.Restart(); var finder = new FaceFinder(ball); var build = t.ElapsedMilliseconds; t.Restart(); int last = -1; for (int i = 0; i < 200000; i++) { int f = i / 40 % to.FaceCount, a = to.Faces[f * 3] * 3; float s = i % 40 / 40f; int c = to.Faces[f * 3 + 1] * 3; last = finder.Find(new(to.Vertices[a] * s + to.Vertices[c] * (1 - s), to.Vertices[a + 1] * s + to.Vertices[c + 1] * (1 - s), to.Vertices[a + 2] * s + to.Vertices[c + 2] * (1 - s)), default, last).Face; } TestContext.Out.WriteLine($"2,048 parts: lay {lay} ms, build {build} ms, 200,000 searches on one core {t.ElapsedMilliseconds} ms, {ball.FaceCount} faces, {Environment.ProcessorCount} cores"); t.Restart(); var b = MeshTextures.Bake(to, ball, 2048); TestContext.Out.WriteLine($"2,048 x 2,048: {t.ElapsedMilliseconds} ms"); Assert.That(b.Occlusion.Data.Min(), Is.EqualTo(1f)); int black = 0; for (int i = 0; i < b.Base.Data.Length; i += 3) if (b.Base.Data[i] + b.Base.Data[i + 1] + b.Base.Data[i + 2] == 0) black++; Assert.That(black, Is.Zero, "no ground is left that could run into the pieces from afar"); Assert.That(t.Elapsed.TotalSeconds, Is.LessThan(10));
     }
 }

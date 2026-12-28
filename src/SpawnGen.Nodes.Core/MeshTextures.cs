@@ -21,16 +21,18 @@ public static class MeshTextures
     public static Mesh3D Apply(Mesh3D mesh, ImageBatch baseColor, ImageBatch? metallic, ImageBatch? roughness, ImageBatch? occlusion, ImageBatch? normalMap)
     {
         if (mesh.Uvs is null) throw new ArgumentException("Apply Texture to Mesh: the mesh has no UVs, so a picture has no place on it. Put Unwrap Mesh UVs before the bake.");
-        mesh = mesh with { BaseColor = FromImage(baseColor) }; ImageBatch?[] parts = [occlusion, roughness, metallic];
+        mesh = mesh with { BaseColor = FromImage(baseColor), Colors = null };      // colours at the points are multiplied with a picture (glTF 2.0, 3.9.2): a mesh would have its colour twice. ComfyUI leaves them
+         ImageBatch?[] parts = [occlusion, roughness, metallic];
         if (parts.Any(p => p is not null))
         {
             int w = parts.Max(p => p?.Width ?? 0), h = parts.Max(p => p?.Height ?? 0); var made = new ImageBatch(1, h, w, 3); for (int k = 0; k < 3; k++) { var from = parts[k] is { } p ? Channel(p, 0, w, h) : null; for (int i = 0; i < w * h; i++) made.Data[i * 3 + k] = from is null ? k == 0 ? 1 : 0 : from[i]; }
             mesh = mesh with { MetallicRoughness = FromImage(made), OcclusionInRoughness = occlusion is not null };
         }
-        return normalMap is null ? mesh : mesh with { NormalMap = FromImage(normalMap), Tangents = Tangents(mesh) };
+        if (normalMap is null) return mesh; if (mesh.Normals is null) mesh = mesh with { Normals = Meshes.Smooth(mesh, 180).Normals };      // the bake looks from these; without normals in the file a viewer shows flat faces and leaves the tangents out
+        return mesh with { NormalMap = FromImage(normalMap), Tangents = Tangents(mesh) };
     }
 
-    /// <summary>At every vertex the direction in which U grows, along the surface, and on which side V does (w). Needed by a normal map.</summary>
+    /// <summary>At every vertex the direction in which U grows, along the surface, and on which side the picture's top is (w: 1 if the picture is not mirrored). Needed by a normal map; ComfyUI's w is the other one, see <see cref="MeshDetail.Normals"/>.</summary>
     public static float[] Tangents(Mesh3D mesh)
     {
         int n = mesh.VertexCount; Vector3[] along = new Vector3[n], down = new Vector3[n]; var normals = mesh.Normals ?? Meshes.Smooth(mesh, 180).Normals!; var uvs = mesh.Uvs!; Vector2 Uv(int v) => new(uvs[v * 2], uvs[v * 2 + 1]);
@@ -39,7 +41,7 @@ public static class MeshTextures
             int i = mesh.Faces[f], j = mesh.Faces[f + 1], k = mesh.Faces[f + 2]; Vector3 e = MeshFiles.At(mesh.Vertices, j) - MeshFiles.At(mesh.Vertices, i), g = MeshFiles.At(mesh.Vertices, k) - MeshFiles.At(mesh.Vertices, i); Vector2 a = Uv(j) - Uv(i), b = Uv(k) - Uv(i); float det = a.X * b.Y - b.X * a.Y; if (Math.Abs(det) < 1e-20f) continue;
             Vector3 t = (e * b.Y - g * a.Y) / det, s = (g * a.X - e * b.X) / det; foreach (int v in new[] { i, j, k }) { along[v] += t; down[v] += s; }
         }
-        var result = new float[n * 4]; for (int v = 0; v < n; v++) { var normal = MeshFiles.At(normals, v); var t = MeshFiles.Unit(along[v] - normal * Vector3.Dot(normal, along[v])); if (t == Vector3.Zero) t = MeshFiles.Unit(Vector3.Cross(normal, Math.Abs(normal.X) < .9f ? Vector3.UnitX : Vector3.UnitY)); (result[v * 4], result[v * 4 + 1], result[v * 4 + 2], result[v * 4 + 3]) = (t.X, t.Y, t.Z, Vector3.Dot(Vector3.Cross(normal, t), down[v]) < 0 ? -1 : 1); }
+        var result = new float[n * 4]; for (int v = 0; v < n; v++) { var normal = MeshFiles.At(normals, v); var t = MeshFiles.Unit(along[v] - normal * Vector3.Dot(normal, along[v])); if (t == Vector3.Zero) t = MeshFiles.Unit(Vector3.Cross(normal, Math.Abs(normal.X) < .9f ? Vector3.UnitX : Vector3.UnitY)); (result[v * 4], result[v * 4 + 1], result[v * 4 + 2], result[v * 4 + 3]) = (t.X, t.Y, t.Z, Vector3.Dot(Vector3.Cross(normal, t), down[v]) < 0 ? 1 : -1); }
         return result;
     }
 
@@ -61,17 +63,19 @@ public static class MeshTextures
         return (face, shares);
     }
 
-    /// <summary>Pixels beside the charts take the colour of their neighbours, so that no ground shows at a seam, also in a smaller copy of the picture.</summary>
-    static void Spread(ImageBatch[] images, int[] face, int rounds)
+    /// <summary>
+    /// The ground between the pieces takes the colours beside it, ring by ring until it is full: a viewer takes smaller copies of a picture from afar, and there any ground runs into the pieces. Across the picture's edge too, it repeats.
+    /// </summary>
+    internal static void Spread(ImageBatch[] images, int[] face)
     {
         int w = images[0].Width, h = images[0].Height; var round = new int[face.Length]; var rim = new List<int>(); for (int i = 0; i < face.Length; i++) if (face[i] >= 0) round[i] = 1;      // 0: empty
-        void Around(int i, int mark) { int x = i % w, y = i / w; for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int a = x + dx, b = y + dy; if ((uint)a < w && (uint)b < h && round[b * w + a] == 0) { round[b * w + a] = mark; rim.Add(b * w + a); } } }
-        for (int i = 0; i < face.Length; i++) if (face[i] >= 0 && (i % w > 0 && face[i - 1] < 0 || i % w < w - 1 && face[i + 1] < 0 || i >= w && face[i - w] < 0 || i < face.Length - w && face[i + w] < 0)) Around(i, 2);
-        for (int mark = 2; rim.Count > 0 && mark < rounds + 2; mark++)
+        void Around(int i, int mark) { int x = i % w, y = i / w; for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int at = (y + dy + h) % h * w + (x + dx + w) % w; if (round[at] == 0) { round[at] = mark; rim.Add(at); } } }
+        for (int i = 0; i < face.Length; i++) if (face[i] >= 0) { int x = i % w, row = i - x; if (face[row + (x + 1) % w] < 0 || face[row + (x + w - 1) % w] < 0 || face[(i + w) % face.Length] < 0 || face[(i + face.Length - w) % face.Length] < 0) Around(i, 2); }
+        for (int mark = 2; rim.Count > 0; mark++)
         {
             var now = rim; rim = []; foreach (var image in images)
             {
-                int c = image.Channels; var data = image.Data; foreach (int i in now) { int x = i % w, y = i / w, n = 0; float r = 0, g = 0, b = 0; for (int v = Math.Max(0, y - 1); v <= Math.Min(h - 1, y + 1); v++) for (int u = Math.Max(0, x - 1); u <= Math.Min(w - 1, x + 1); u++) { int at = v * w + u; if (round[at] == 0 || round[at] >= mark) continue; n++; r += data[at * c]; g += data[at * c + 1]; b += data[at * c + 2]; } if (n > 0) (data[i * c], data[i * c + 1], data[i * c + 2]) = (r / n, g / n, b / n); }
+                int c = image.Channels; var data = image.Data; foreach (int i in now) { int x = i % w, y = i / w, n = 0; float r = 0, g = 0, b = 0; for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int at = (y + dy + h) % h * w + (x + dx + w) % w; if (round[at] == 0 || round[at] >= mark) continue; n++; r += data[at * c]; g += data[at * c + 1]; b += data[at * c + 2]; } if (n > 0) (data[i * c], data[i * c + 1], data[i * c + 2]) = (r / n, g / n, b / n); }
             }
             foreach (int i in now) Around(i, mark + 1);
         }
@@ -99,7 +103,7 @@ public static class MeshTextures
             }
         }
         if (OperatingSystem.IsBrowser()) for (int y = 0; y < size; y++) { ct.ThrowIfCancellationRequested(); Row(y); } else Parallel.For(0, size, new ParallelOptions { CancellationToken = ct }, Row);
-        int around = Math.Max(4, size / 128); Spread([color, metal, roughness, occlusion], face, around); return (color, metal, roughness, occlusion);
+        Spread([color, metal, roughness, occlusion], face); return (color, metal, roughness, occlusion);
     }
 
     public static float ToSrgb(float v) => v <= .0031308f ? Math.Max(0, v) * 12.92f : v >= 1 ? 1 : 1.055f * MathF.Pow(v, 1 / 2.4f) - .055f;
@@ -165,12 +169,32 @@ public sealed class FaceFinder
         return best >= 0 ? (best, shares) : (any, sharesAny);
         void Try(int f) { if (best >= 0) { var ball = _ball[f]; float far = reach + ball.W; if (Vector3.DistanceSquared(p, new(ball.X, ball.Y, ball.Z)) > far * far) return; } var (a, b, c) = Corners(f); var (d, s) = MeshParts.Nearest(p, a, b, c); if (d < leastAny) { leastAny = d; any = f; sharesAny = s; } if (d < least && (facing == default || Vector3.Dot(_normal[f], facing) > 0)) { least = d; best = f; shares = s; reach = MathF.Sqrt(d); } }
     }
+    /// <summary>The first face a ray meets between two distances; <paramref name="any"/>: one it meets is enough.</summary>
+    /// <param name="facing">Only faces that look to the same side as this direction; zero: every face</param>
+    public (int Face, Vector3 Shares, float Distance) Cast(Vector3 o, Vector3 d, float from, float to, Vector3 facing = default, bool any = false)
+    {
+        // the part of the ray inside the grid
+        float enter = from, leave = to; var high = _low + new Vector3(_x, _y, _z) * _cell; for (int k = 0; k < 3; k++) { if (d[k] == 0) { if (o[k] < _low[k] || o[k] > high[k]) return (-1, default, 0); continue; } float a = (_low[k] - o[k]) / d[k], b = (high[k] - o[k]) / d[k]; enter = Math.Max(enter, Math.Min(a, b)); leave = Math.Min(leave, Math.Max(a, b)); } if (enter > leave) return (-1, default, 0);
+        var (x, y, z) = Cell(o + d * enter); int sx = d.X > 0 ? 1 : -1, sy = d.Y > 0 ? 1 : -1, sz = d.Z > 0 ? 1 : -1; float Wall(float place, float way, float low, int cell, int step) => way == 0 ? float.PositiveInfinity : (low + (cell + (step > 0 ? 1 : 0)) * _cell - place) / way; float tx = Wall(o.X, d.X, _low.X, x, sx), ty = Wall(o.Y, d.Y, _low.Y, y, sy), tz = Wall(o.Z, d.Z, _low.Z, z, sz), wx = d.X == 0 ? float.PositiveInfinity : _cell / Math.Abs(d.X), wy = d.Y == 0 ? float.PositiveInfinity : _cell / Math.Abs(d.Y), wz = d.Z == 0 ? float.PositiveInfinity : _cell / Math.Abs(d.Z);
+        int best = -1; Vector3 shares = default; float least = to; while (true)
+        {
+            int at = (x * _y + y) * _z + z; for (int i = _start[at]; i < _start[at + 1]; i++)
+            {
+                int f = _list[i]; ref readonly var ball = ref _ball[f]; var m = new Vector3(ball.X, ball.Y, ball.Z) - o; float along = Vector3.Dot(m, d); if (Vector3.Dot(m, m) - along * along > ball.W * ball.W * 1.001f) continue; if (facing != default && Vector3.Dot(_normal[f], facing) <= 0) continue;
+                var (a, b, c) = Corners(f); Vector3 e = b - a, g = c - a, h = Vector3.Cross(d, g); float det = Vector3.Dot(e, h); if (det == 0) continue; float inv = 1 / det; var s = o - a; float v = Vector3.Dot(s, h) * inv; if (v < -1e-5f || v > 1.00001f) continue; var q = Vector3.Cross(s, e); float w = Vector3.Dot(d, q) * inv; if (w < -1e-5f || v + w > 1.00001f) continue; float t = Vector3.Dot(g, q) * inv; if (t < from || t > least) continue; least = t; best = f; shares = new(1 - v - w, v, w); if (any) return (best, shares, least);
+            }
+            float next = Math.Min(tx, Math.Min(ty, tz)); if (next > leave || best >= 0 && least <= next) return best < 0 ? (-1, default, 0) : (best, shares, least);
+            if (next == tx) { x += sx; tx += wx; if ((uint)x >= _x) break; } else if (next == ty) { y += sy; ty += wy; if ((uint)y >= _y) break; } else { z += sz; tz += wz; if ((uint)z >= _z) break; }
+        }
+        return best < 0 ? (-1, default, 0) : (best, shares, least);
+    }
+
     /// <summary>How far it is along one axis from a place to the end of the cells looked at; where the grid ends nothing more can come.</summary>
     float Out(float at, int cell, int count, int ring) => Math.Min(cell - ring <= 0 ? float.PositiveInfinity : at - (cell - ring) * _cell, cell + ring >= count - 1 ? float.PositiveInfinity : (cell + ring + 1) * _cell - at);
 }
 
 /// <summary>Apply Texture to Mesh: pictures as the mesh's texture.</summary>
-[Node("ApplyTextureToMesh", Category = "3d/texturing", DisplayName = "Apply Texture to Mesh", OutputNames = ["mesh"], Description = "Puts pictures on a mesh by its UVs. Use the mesh they were baked for.")]
+[Node("ApplyTextureToMesh", Category = "3d/texturing", DisplayName = "Apply Texture to Mesh", OutputNames = ["mesh"], Description = "Puts pictures on a mesh by its UVs. Use the mesh they were baked for. Colors at the mesh's points are taken off: the picture has them.")]
 public sealed class ApplyTextureToMesh
 {
     public Mesh3D Execute(Mesh3D mesh, ImageBatch base_color, ImageBatch? metallic = null, ImageBatch? roughness = null, ImageBatch? occlusion = null, ImageBatch? normal_map = null) => MeshTextures.Apply(mesh, base_color, metallic, roughness, occlusion, normal_map);

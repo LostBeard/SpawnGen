@@ -1,0 +1,17 @@
+{
+ "name": "n_b",
+ "type": "Tensor",
+ "tensors": {
+  "": {
+   "shape": [
+    1,
+    64,
+    64,
+    3
+   ],
+   "dtype": "torch.float32",
+   "min": 0.3765295445919037,
+   "max": 1.0
+  }
+ }
+}

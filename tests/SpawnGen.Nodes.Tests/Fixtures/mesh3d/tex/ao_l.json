@@ -1,0 +1,17 @@
+{
+ "name": "ao_l",
+ "type": "Tensor",
+ "tensors": {
+  "": {
+   "shape": [
+    1,
+    64,
+    64,
+    3
+   ],
+   "dtype": "torch.float32",
+   "min": 0.5966796875,
+   "max": 0.9951171875
+  }
+ }
+}

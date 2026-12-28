@@ -44,6 +44,7 @@ public static class UploadWidget
         "image" => ".png,.jpg,.jpeg,.webp,.gif,.bmp",
         "audio" => ".wav,.flac",
         "video" => ".3gp,.avi,.m4v,.mkv,.mov,.mp4,.mpeg,.mpg,.ogv,.webm,.wmv",
+        "file" => ".glb,.gltf,.obj,.stl,.fbx,.usdz,.ply,.splat,.spz,.ksplat",      // ComfyUI's file_upload: Load 3D
         _ => "",
     };
 

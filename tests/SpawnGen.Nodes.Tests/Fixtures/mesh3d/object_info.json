@@ -262,5 +262,61 @@
   "output_name": [
    "mesh"
   ]
+ },
+ "Load3DAdvanced": {
+  "display_name": "Load 3D (Advanced)",
+  "category": "3d",
+  "input": {
+   "required": {
+    "model_file": [
+     "COMBO",
+     {
+      "multiselect": false,
+      "options": [
+       "none"
+      ],
+      "file_upload": true
+     }
+    ],
+    "viewport_state": [
+     "LOAD_3D",
+     {}
+    ],
+    "width": [
+     "INT",
+     {
+      "tooltip": "Render width of the viewport in pixels.",
+      "default": 1024,
+      "min": 1,
+      "max": 4096,
+      "step": 1
+     }
+    ],
+    "height": [
+     "INT",
+     {
+      "tooltip": "Render height of the viewport in pixels.",
+      "default": 1024,
+      "min": 1,
+      "max": 4096,
+      "step": 1
+     }
+    ]
+   }
+  },
+  "output": [
+   "FILE_3D",
+   "LOAD3D_MODEL_INFO",
+   "LOAD3D_CAMERA",
+   "INT",
+   "INT"
+  ],
+  "output_name": [
+   "model_3d",
+   "model_3d_info",
+   "camera_info",
+   "width",
+   "height"
+  ]
  }
 }

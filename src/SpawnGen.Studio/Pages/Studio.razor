@@ -1706,7 +1706,7 @@
                 if (_engine is null) { ShowMessage($"There is no engine to load {name} into."); return; }
                 var stored = await _engine.UploadFileAsync(name, file);
                 await RefreshInputImagesAsync();
-                var what = kind switch { "image" => "picture", "audio" => "sound", _ => "video" };
+                var what = kind switch { "image" => "picture", "audio" => "sound", "file" => "3D model", _ => "video" };
                 ShowMessage(stored is null ? $"Could not add {name}." : $"{name} was added as an input {what} ({stored}).");
                 return;
             }
@@ -3193,7 +3193,7 @@
             if (file is null) return;
             var stored = await _engine.UploadFileAsync(file.Name, file);
             await RefreshInputImagesAsync();
-            if (stored is null) { ShowMessage($"Could not upload {file.Name} (only PNG, JPEG, WebP, GIF and BMP pictures, WAV and FLAC sound, videos and .latent files can be loaded)."); return; }
+            if (stored is null) { ShowMessage($"Could not upload {file.Name} (only PNG, JPEG, WebP, GIF and BMP pictures, WAV and FLAC sound, videos, 3D models and .latent files can be loaded)."); return; }
             // With a node selected that loads this kind of file, the upload is chosen there (as its own upload button would).
             var kind = UploadKindOf(stored);
             var target = _view.SelectedNodes.Select(id => _doc.Graph.FindNode(id)).OfType<EditorNode>()
@@ -3204,18 +3204,18 @@
                 ChooseUploaded(target.Node.Id, target.Input.Name, UploadWidget.ValueFor(combo, stored));
                 ShowMessage($"Uploaded {stored} and chose it in {target.Node.Title ?? Registry.GetSchema(target.Node.ClassType)?.DisplayName} #{target.Node.Id}.");
             }
-            else ShowMessage($"Uploaded as {stored}: pick it in a Load Image, Load Audio, Load Video or Load Latent node (select the node first, or use its \"{UploadWidget.Label}\" button, to choose it there).");
+            else ShowMessage($"Uploaded as {stored}: pick it in a Load Image, Load Audio, Load Video, Load 3D or Load Latent node (select the node first, or use its \"{UploadWidget.Label}\" button, to choose it there).");
         }
         catch (Exception ex) when (ex is IOException or SpawnDev.SpawnJS.JSObjects.JSException) { ShowMessage($"Could not read the file: {ex.Message}"); }
     }
 
-    const string ToolbarAccept = ".png,.jpg,.jpeg,.webp,.gif,.bmp,.wav,.flac,.3gp,.avi,.m4v,.mkv,.mov,.mp4,.mpeg,.mpg,.ogv,.webm,.wmv,.latent";
+    const string ToolbarAccept = ".png,.jpg,.jpeg,.webp,.gif,.bmp,.wav,.flac,.3gp,.avi,.m4v,.mkv,.mov,.mp4,.mpeg,.mpg,.ogv,.webm,.wmv,.latent,.glb,.gltf,.obj,.stl,.fbx,.usdz,.ply,.splat,.spz,.ksplat";
 
     /// <summary>The upload kind a stored file fills ("image", "audio", "video"), as ComfyUI's upload flags name them; null for another file (.latent).</summary>
     static string? UploadKindOf(string name)
     {
         var ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
-        foreach (var kind in new[] { "image", "audio", "video" })
+        foreach (var kind in new[] { "image", "audio", "video", "file" })
             if (UploadWidget.Accept(kind).Split(',').Contains(ext)) return kind;
         return null;
     }

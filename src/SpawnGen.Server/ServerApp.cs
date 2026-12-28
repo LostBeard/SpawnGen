@@ -277,8 +277,9 @@ public static class ServerApp
             if (form.Files["image"] is not { } file) return Results.BadRequest("no 'image' file");
             var name = Path.GetFileName(file.FileName);
             if (!ImageDecoder.IsSupportedName(name) && !AudioFiles.LoadableExtensions.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase))
-                && !LoadVideo.Extensions.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase)) && !name.EndsWith(".latent", StringComparison.OrdinalIgnoreCase))
-                return Results.BadRequest("only PNG, JPEG, WebP, GIF and BMP pictures, WAV and FLAC sound, videos and .latent files can be loaded for now");
+                && !LoadVideo.Extensions.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase)) && !name.EndsWith(".latent", StringComparison.OrdinalIgnoreCase)
+                && !Load3DAdvanced.Extensions.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
+                return Results.BadRequest("only PNG, JPEG, WebP, GIF and BMP pictures, WAV and FLAC sound, videos, 3D models and .latent files can be loaded for now");
             // ComfyUI's form fields: type (input, the default; output; temp) and subfolder say where the file goes (a node with image_folder "output" uploads there).
             var type = string.IsNullOrEmpty(form["type"]) ? "input" : form["type"].ToString();
             var root = type switch { "input" => options.InputPath, "output" => options.OutputPath, "temp" => options.TempPath, _ => null };

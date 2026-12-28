@@ -42,3 +42,38 @@ public sealed class Preview3DModel
         return new UiOutput("3d", new List<object> { saved });
     }
 }
+
+/// <summary>
+/// Load 3D (Advanced): a 3D file of the input folder, as it is. Measured with ComfyUI (bef11fc, 2026-12-27): the file's bytes and extension unchanged; model_3d_info and camera_info are those of the
+/// viewport's saved state, [] and None without one; width and height are passed on; "none" gives no model; a missing file is refused by its name. ComfyUI lists the files of input/3d only. Here all of the input
+/// folder's are listed, because SpawnGen stores an upload there and ComfyUI's own templates name files there. The viewport itself (moving the camera in the node) is not there yet: its saved state is kept and used.
+/// </summary>
+[Node("Load3DAdvanced", Category = "3d", DisplayName = "Load 3D (Advanced)", OutputNames = ["model_3d", "model_3d_info", "camera_info", "width", "height"],
+    OutputTypes = [null, "LOAD3D_MODEL_INFO", "LOAD3D_CAMERA", null, null], Description = "Loads a 3D file: GLB, GLTF, OBJ, STL and others. To change the model, connect it to Get 3D Components.")]
+public sealed class Load3DAdvanced
+{
+    public static readonly string[] Extensions = [".glb", ".gltf", ".obj", ".stl", ".fbx", ".usdz", ".ply", ".splat", ".spz", ".ksplat"];
+    static bool IsModel(string name) => Extensions.Contains(Path.GetExtension(name).ToLowerInvariant());
+
+    public static string[] ModelNames()
+    {
+        var store = InputFiles.Store; List<string> inFolders = [];
+        try { foreach (var f in store.Folders().Where(f => f == "3d" || f.StartsWith("3d/", StringComparison.Ordinal))) inFolders.AddRange(store.Entries(f).Where(e => !e.IsFolder && IsModel(e.Name)).Select(e => $"{f}/{e.Name}")); }
+        catch (InvalidOperationException) { }      // the Studio beside a server has names only; the list it shows then comes from the server
+        return ["none", .. inFolders.Order(StringComparer.Ordinal), .. store.List(IsModel)];
+    }
+
+    public async Task<(Model3D? Model, object? Info, object? Camera, long Width, long Height)> ExecuteAsync(
+        [Input(OptionsProvider = nameof(ModelNames), Upload = "file")] string model_file, [Input(Type = "LOAD_3D", Json = "{}", Hidden = true)] object? viewport_state = null,
+        [Input(Min = 1, Max = 4096, Tooltip = "Render width of the viewport in pixels.")] long width = 1024, [Input(Min = 1, Max = 4096, Tooltip = "Render height of the viewport in pixels.")] long height = 1024)
+    {
+        var state = viewport_state as DictValue; object? Saved(string name) => state is not null && state.TryGetValue(name, out var v) ? v : null;
+        Model3D? model = null;
+        if (model_file is not ("none" or ""))
+        {
+            var (name, _) = InputFiles.Annotated(model_file); if (!IsModel(name) || !InputFiles.Store.Exists(name)) throw new FileNotFoundException($"Invalid 3D model file: {model_file}");
+            model = new Model3D(await InputFiles.Store.ReadAsync(name), Path.GetExtension(name).TrimStart('.').ToLowerInvariant());
+        }
+        return (model, Saved("model_3d_info") ?? new ArrayValue(), Saved("camera_info"), width, height);
+    }
+}

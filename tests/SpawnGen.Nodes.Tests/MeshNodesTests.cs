@@ -96,6 +96,28 @@ public class MeshNodesTests
     }
 
     [Test]
+    public async Task Load_3D_gives_the_file_as_it_is()
+    {
+        var before = InputFiles.Store; var store = new MemoryInputStore(); InputFiles.Store = store;
+        try
+        {
+            byte[] owl = File.ReadAllBytes(Path.Combine(Folder, "in", "a.glb")), obj = File.ReadAllBytes(Path.Combine(Folder, "in", "f.obj")); await store.SaveAsync("3d/b/owl.GLB", owl); await store.SaveAsync("3d/a.obj", obj); await store.SaveAsync("frog.obj", obj); await store.SaveAsync("picture.png", [1]); await store.SaveAsync("other/hidden.glb", owl);
+            Assert.That(Load3DAdvanced.ModelNames(), Is.EqualTo(new[] { "none", "3d/a.obj", "3d/b/owl.GLB", "frog.obj" }));
+            var node = new Load3DAdvanced(); var r = await node.ExecuteAsync("3d/b/owl.GLB [input]", null, 640, 480);
+            Assert.That((r.Model!.Bytes, r.Model.Extension, r.Width, r.Height), Is.EqualTo((owl, "glb", 640L, 480L))); Assert.That(r.Info, Is.InstanceOf<ArrayValue>().And.Empty); Assert.That(r.Camera, Is.Null);
+            var camera = new DictValue { ["zoom"] = 1L }; var info = new ArrayValue { new DictValue { ["scale"] = 2L } }; r = await node.ExecuteAsync("frog.obj", new DictValue { ["camera_info"] = camera, ["model_3d_info"] = info, ["image"] = "" }); Assert.That((r.Camera, r.Info, r.Model!.Extension), Is.EqualTo(((object)camera, (object)info, "obj")));
+            r = await node.ExecuteAsync("frog.obj", ""); Assert.That(r.Camera, Is.Null, "workflows save the state as an empty text");
+            Assert.That((await node.ExecuteAsync("none")).Model, Is.Null);
+            Assert.That(async () => await node.ExecuteAsync("3d/gone.glb"), Throws.InstanceOf<FileNotFoundException>().With.Message.EqualTo("Invalid 3D model file: 3d/gone.glb")); Assert.That(async () => await node.ExecuteAsync("picture.png"), Throws.InstanceOf<FileNotFoundException>());
+            // from the file to a mesh and back, as a prompt
+            var registry = new NodeRegistry().AddAssembly(typeof(SaveGLB).Assembly); var results = new MemoryResultStore(); var g = new PromptGraph(); g.Add("l", "Load3DAdvanced", ("model_file", "3d/a.obj"), ("viewport_state", ""), ("width", 1024L), ("height", 1024L));
+            g.Add("m", "Get3DComponents", ("model_3d", PromptInput.Link("l"))); g.Add("s", "SaveGLB", ("mesh", PromptInput.Link("m")), ("filename_prefix", "x")); g.Add("c", "PreviewAny", ("source", PromptInput.Link("l", 2))); await new PromptExecutor(registry, new Services(results)).ExecuteAsync(g);
+            Assert.That(MeshFiles.Read(results.Get("output", "x_00001_.glb", "")!, "glb").Vertices, Is.EqualTo(Read("f.obj").Vertices));
+        }
+        finally { InputFiles.Store = before; }
+    }
+
+    [Test]
     public void The_inputs_are_ComfyUIs()
     {
         var registry = new NodeRegistry().AddAssembly(typeof(SaveGLB).Assembly);

@@ -12,7 +12,8 @@ browser, with no Python. SpawnGen also works out the SpawnDev libraries on a rea
 LIVE on Pages + the HF Space: 5d0f435 (Pages run 52315688151), libraries: ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. New for visitors: "Choose the view" in the 3D nodes, Render Mesh,
 Create Camera Info, Compose Camera Angle Prompt, Preview / Save 3D (Advanced). Checked before the release on a full AOT build (now part of _scratch/before-release.sh, with Data's scanner), then live: 34 page drives, hive, video, all 18 result files the same bytes as before,
 six 3D drives on both sites, relief and retexture on Macs (M2, M4, M6). NV1080 is Lore's alone (TJ): no waiting for a quiet PC. NEXT: ML 5.8.88 (Tuvok writes when a local package is there): full AOT build with it and without the workaround in DeviceRays, then CheckDownloads
-after a whole checked download on a real iPhone; 3D (d) TRELLIS.2 / Pixal3D from split files and (e) splats, both with Tuvok; an example for the site that steers a picture with a rendered 3D model.
+after a whole checked download on a real iPhone; 3D (d) TRELLIS.2 / Pixal3D from split files and (e) splats, both with Tuvok. DONE on main, NOT DEPLOYED (1e648d9): the example "3D model to picture" (toy castle -> Render Mesh -> FLUX.2 Klein), so there are 19 examples now;
+it goes out with the next version, together with Seven's Swarm 0.3.22 / Hive 0.3.14 / RTC 2.5.25 and stable ML 5.8.88.
 
 - DEPLOY ROUTINE now: `_scratch/before-release.sh` on the branch (six suites, 28 server drives, 9 hive drives, 18 min), `_scratch/rel-examples.sh ""` (18 examples, every value against the live ones, 23 min), merge to main, `gh workflow run pages.yml --ref main -f
   aot=true` (17 to 20 min), `_scratch/release.sh <run>` (waits for it, publishes the Space, checks both sites, 36 min; the PC must be quiet), then the Macs: BS=1 drive-site-examples, four sessions at once.

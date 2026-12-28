@@ -9,6 +9,8 @@ browser, with no Python. SpawnGen also works out the SpawnDev libraries on a rea
 
 ## START HERE (state at 2026-12-28, Lore)
 
+What TJ asked for, with its state: `../PLANS.md`. Read that first.
+
 LIVE on Pages + the HF Space: 5d0f435 (Pages run 52315688151), libraries: ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. New for visitors: "Choose the view" in the 3D nodes, Render Mesh,
 Create Camera Info, Compose Camera Angle Prompt, Preview / Save 3D (Advanced). Checked before the release on a full AOT build (now part of _scratch/before-release.sh, with Data's scanner), then live: 34 page drives, hive, video, all 18 result files the same bytes as before,
 six 3D drives on both sites, relief and retexture on Macs (M2, M4, M6). NV1080 is Lore's alone (TJ): no waiting for a quiet PC. NEXT: ML 5.8.88 (Tuvok writes when a local package is there): full AOT build with it and without the workaround in DeviceRays, then CheckDownloads

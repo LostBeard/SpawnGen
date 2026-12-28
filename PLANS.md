@@ -4,6 +4,9 @@ Read this first after every reset, before `docs/PLANS.md` (the working plan with
 Before every release, go through the open ones. Source: TJ's own messages in Lore's session logs since 2026-11-27; older ones from `docs/PLANS.md`, which has their dates and details.
 State: OPEN, PART (what is missing), DONE, WAIT (and for what), CHECK (Lore does not know the state for certain).
 
+Priority since 2026-12-28 (TJ, passed on by Data): BrainSpawn and the stack it runs on first, SpawnGen right after it. Quality first, performance second only to quality;
+"it has to be professional and jaw droppingly powerful".
+
 ## Open
 
 | Date | What TJ asked for | State |

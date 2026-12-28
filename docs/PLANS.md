@@ -9,9 +9,10 @@ browser, with no Python. SpawnGen also works out the SpawnDev libraries on a rea
 
 ## START HERE (state at 2026-12-28, Lore)
 
-LIVE on Pages + the HF Space: c48ad75 (Pages run 52222712052), the libraries of 7aab12d: ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. New for visitors: your own 3D files (Load 3D)
-and twelve nodes for them, to the solid body for 3D printing; the 3D viewer shades models without normals. Checked: 66 of 66 on both sites, drive-load3d / -remesh / -glb on both, all 18 result files the same bytes as 7aab12d's; Macs M2, M4, M6: remesh in
-0.8 to 1.1 s, ten examples right. The live results are in _scratch/results-live-3d. NV1080 is Lore's alone (TJ): no waiting for a quiet PC.
+LIVE on Pages + the HF Space: 6596f22 (Pages run 52285714707), libraries: ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. New for visitors: your own 3D files (Load 3D), the mesh
+nodes to the solid body for 3D printing, and the texture nodes: a reduced or remeshed model gets the original's picture, relief (normal map) and shade (occlusion). Checked: 34 page drives, hive, video, all 18 result files the same bytes as before,
+the five 3D drives on both sites, relief and retexture on Macs (M1, M2, M4, M6: 1.4 to 2.9 s). NV1080 is Lore's alone (TJ): no waiting for a quiet PC. NEXT: ML 5.8.88 (Tuvok writes when a local package is there): full AOT build with it and without
+the workaround in DeviceRays, then CheckDownloads after a whole checked download on a real iPhone; 3D (c), the viewport widget.
 - DEPLOY ROUTINE now: `_scratch/before-release.sh` on the branch (six suites, 28 server drives, 9 hive drives, 18 min), `_scratch/rel-examples.sh ""` (18 examples, every value against the live ones, 23 min), merge to main, `gh workflow run pages.yml --ref main -f
   aot=true` (17 to 20 min), `_scratch/release.sh <run>` (waits for it, publishes the Space, checks both sites, 36 min; the PC must be quiet), then the Macs: BS=1 drive-site-examples, four sessions at once.
 - `hf` has to be logged in on NV1080 for the Space (it was logged out on 12-27; TJ logged in again): look with `hf auth whoami` before a deploy.
@@ -1880,10 +1881,11 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
      unit cube is made to fit. Not there: *manifold*, a band above 2, and solid's *fill* (its openings are closed up to twice the band). (b) DONE 2026-12-28, the texture nodes: `MeshTextures`
      (Apply Texture to Mesh, Mesh Texture to Image, Render UV Atlas, and SpawnGen's own **Bake Texture from Mesh**: a remeshed model gets the original's picture back), `UnwrapNode` (the library's UvAtlas), `MeshDetail` (Bake Normal Map from Mesh,
      Bake Ambient Occlusion). Exact against ComfyUI where it can be; three deliberate differences, all for the glTF standard: green points up in a normal map (ComfyUI's down, turned by its TANGENT), points' colours come off when a picture goes on, the
-     ground between the pieces is filled. The viewer shows normal maps and occlusion. A ball of 40,000 triangles reduced to 400 is 0.79 of 255 from the original in the viewer (9.32 without the normal map): drive-relief.js. Not live yet.
+     ground between the pieces is filled. The viewer shows normal maps and occlusion. A ball of 40,000 triangles reduced to 400 is 0.79 of 255 from the original in the viewer (9.32 without the normal map): drive-relief.js.
      The rays of both bakes run on the graphics card (`DeviceRays`, the same hits as `FaceFinder.Cast` but for 1 in 1.28 million; occlusion 1,024 x 1,024 with 64 rays: 4,279 ms on 8 cores, 203 ms on an RTX 2060; the page without
      AOT: the whole of relief.json 23 s and frozen before, 10 s and frozen for 1.8 s at most now; with AOT 3.4 s and 0.65 s). **AOT only: creating ILGPU's launcher delegate for a kernel can kill the page** (mono looks the closure up among its
-     generic instances and asserts on another entry in the same slot: loader.c:1826; which parameter types it hits changes with every build). 96ca114 was live with it for `DeviceRays`; the fix starts kernels boxed and without a delegate.
+     generic instances and asserts on another entry in the same slot: loader.c:1826; which parameter types it hits changes with every build). The other entry, read with Chrome's debugger: an Action`8 with
+     ArrayView1D<object>, left by a generic method of the ML library (FusedAttentionKernel.ForwardScored<T, TKeys>, compiled once more for T = any reference type); Data and Tuvok have it. 96ca114 was live with it for `DeviceRays`; the fix starts kernels boxed and without a delegate.
      A page without AOT never shows it: test the AOT build before a release (a clean tree of its own, `dotnet publish -p:StudioAot=true`, then the 3D drives with STUDIO_URL; never AOT and not-AOT in one obj folder). Bake Texture from Mesh is still the processor's, in turns with the page (`Breathing`). NEXT: (c), the viewport widget; BakeTextureFromVoxel, Paint Mesh and Render Mesh go with (d).
    - Order: (a) a MESH socket and the nodes that need no model: Get 3D Components, Create 3D File (from Mesh), Get Mesh Info, Merge, Rotate, Weld,
      Smooth Normals, Fill Holes, Decimate, Remesh (the ML library has a remesher). They work on our TRELLIS.2 node's result at once, and most of what the

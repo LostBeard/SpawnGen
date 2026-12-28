@@ -28,6 +28,10 @@ public sealed record Mesh3D(float[] Vertices, int[] Faces) : IPlainData
     public MeshTexture? Emissive { get; init; }
     public MeshMaterial? Material { get; init; }
     public bool Unlit { get; init; }
+    /// <summary>The metal-rough picture's red channel is the occlusion.</summary>
+    public bool OcclusionInRoughness { get; init; }
+    /// <summary>By vertex, for a normal map: where U grows (3 values) and the side of V (1 or -1).</summary>
+    public float[]? Tangents { get; init; }
 
     public int VertexCount => Vertices.Length / 3;
     public int FaceCount => Faces.Length / 3;

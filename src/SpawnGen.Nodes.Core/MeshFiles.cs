@@ -180,6 +180,7 @@ public static class MeshFiles
         return mesh with
         {
             BaseColor = Texture(pbr?["baseColorTexture"]), MetallicRoughness = Texture(pbr?["metallicRoughnessTexture"]), NormalMap = Texture(material["normalTexture"]), Emissive = Texture(material["emissiveTexture"]),
+            OcclusionInRoughness = (int?)material["occlusionTexture"]?["index"] is { } shared && shared == (int?)pbr?["metallicRoughnessTexture"]?["index"],
             Unlit = material["extensions"]?["KHR_materials_unlit"] is not null,
             Material = new MeshMaterial(Numbers(pbr?["baseColorFactor"]) ?? [1, 1, 1, 1], (float?)pbr?["metallicFactor"] ?? 1, (float?)pbr?["roughnessFactor"] ?? 1, (bool?)material["doubleSided"] ?? false, Numbers(material["emissiveFactor"])),
         };
@@ -224,17 +225,19 @@ public static class MeshFiles
         if (mesh.Uvs is { } uvs) attributes["TEXCOORD_0"] = Add(Raw(uvs), 5126, count, "VEC2", 34962);
         if (mesh.Colors is { } colors) attributes["COLOR_0"] = Add(Raw(colors), 5126, count, mesh.ColorSize == 4 ? "VEC4" : "VEC3", 34962);
         if (mesh.Normals is { } normals) attributes["NORMAL"] = Add(Raw(normals), 5126, count, "VEC3", 34962);
+        if (mesh.Tangents is { } tangents && mesh.NormalMap is not null && tangents.Length == count * 4) attributes["TANGENT"] = Add(Raw(tangents), 5126, count, "VEC4", 34962);
         JsonObject? Texture(MeshTexture? texture)
         {
             if (texture is null) return null;
             images.Add((JsonNode)new JsonObject { ["bufferView"] = View(texture.File, null), ["mimeType"] = texture.MimeType }); textures.Add((JsonNode)new JsonObject { ["source"] = images.Count - 1, ["sampler"] = 0 });
             return new JsonObject { ["index"] = textures.Count - 1, ["texCoord"] = 0 };
         }
-        var from = mesh.Material ?? new MeshMaterial([1, 1, 1, 1], 0, 1, true);
+        var from = mesh.Material ?? new MeshMaterial([1, 1, 1, 1], mesh.MetallicRoughness is null ? 0 : 1, 1, true);      // a metal picture is multiplied by the factor
         var pbr = new JsonObject { ["metallicFactor"] = from.Metallic, ["roughnessFactor"] = from.Roughness, ["baseColorFactor"] = new JsonArray([.. from.BaseColor.Select(v => (JsonNode)v)]) };
         if (Texture(mesh.BaseColor) is { } baseColor) pbr["baseColorTexture"] = baseColor;
         if (Texture(mesh.MetallicRoughness) is { } roughness) pbr["metallicRoughnessTexture"] = roughness;
         var material = new JsonObject { ["pbrMetallicRoughness"] = pbr, ["doubleSided"] = from.DoubleSided };
+        if (mesh.OcclusionInRoughness && pbr["metallicRoughnessTexture"] is { } both) material["occlusionTexture"] = new JsonObject { ["index"] = (int)both["index"]!, ["texCoord"] = 0, ["strength"] = 1.0 };
         if (Texture(mesh.NormalMap) is { } normalMap) { normalMap["scale"] = 1.0; material["normalTexture"] = normalMap; }
         if (from.Emissive is { } emissive) material["emissiveFactor"] = new JsonArray([.. emissive.Select(v => (JsonNode)v)]);
         if (Texture(mesh.Emissive) is { } emissiveMap) { material["emissiveTexture"] = emissiveMap; if (from.Emissive is null) material["emissiveFactor"] = new JsonArray(1, 1, 1); }      // the default is black

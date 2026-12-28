@@ -87,7 +87,8 @@
         uniform sampler2D uTex; uniform vec4 uBase; uniform float uHasTex; uniform float uHasNormals;
         out vec4 outColor;
         void main() {
-            vec4 base = uBase * vColor;
+            // glTF 2.0, 3.9.2: factors and the points' colours are linear, a picture is sRGB, and so is what we show
+            vec4 base = uBase * vColor; vec3 c = clamp(base.rgb, 0.0, 1.0); base.rgb = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
             if (uHasTex > 0.5) base *= texture(uTex, vUv);
             // without normals each triangle is flat (glTF 2.0, 3.7.2.1): its direction is that of the plane its pixels lie in, which always looks at the viewer
             vec3 n = uHasNormals > 0.5 ? normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0) : normalize(cross(dFdx(vPlace), dFdy(vPlace)));
@@ -96,7 +97,7 @@
             float sky = 0.5 + 0.5 * n.y;
             // a picture brings its own light and dark; a plain colour needs room above it, or a white model is white all over
             float light = uHasTex > 0.5 ? 0.5 + 0.3 * sky + 0.55 * key + 0.2 * fill : 0.18 + 0.22 * sky + 0.5 * key + 0.12 * fill;
-            outColor = vec4(pow(base.rgb * light, vec3(1.0)), base.a);
+            outColor = vec4(base.rgb * light, base.a);
         }`;
 
     function compile(gl, type, source) {

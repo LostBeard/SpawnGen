@@ -38,7 +38,8 @@ public static class Meshes
     public static Mesh3D Rotate(Mesh3D mesh, Quaternion turn)
     {
         float[] Turned(float[] v) { var to = new float[v.Length]; for (int i = 0; i < v.Length / 3; i++) MeshFiles.Put(to, i, Vector3.Transform(MeshFiles.At(v, i), turn)); return to; }
-        return mesh with { Vertices = Turned(mesh.Vertices), Normals = mesh.Normals is { } n ? Turned(n) : null };
+        return mesh with { Vertices = Turned(mesh.Vertices), Normals = mesh.Normals is { } n ? Turned(n) : null, Tangents = mesh.Tangents is { } t ? TurnedTangents(t) : null };
+        float[] TurnedTangents(float[] t) { var to = (float[])t.Clone(); for (int i = 0; i < t.Length; i += 4) { var v = Vector3.Transform(new(t[i], t[i + 1], t[i + 2]), turn); (to[i], to[i + 1], to[i + 2]) = (v.X, v.Y, v.Z); } return to; }
     }
 
     /// <summary>For each vertex the number of its group: those in one cell of a grid of <paramref name="cell"/> that begins at the lowest corner, cells in the order of x, y, z.</summary>

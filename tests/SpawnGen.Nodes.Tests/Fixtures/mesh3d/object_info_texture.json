@@ -1,0 +1,282 @@
+{
+ "UnwrapMesh": {
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "segmenter": [
+     "COMBO",
+     {
+      "tooltip": "pec: fast parallel-edge-collapse charting on GPU. adaptive: CPU, slower.",
+      "default": "pec",
+      "multiselect": false,
+      "options": [
+       "pec",
+       "adaptive"
+      ]
+     }
+    ],
+    "resolution": [
+     "INT",
+     {
+      "tooltip": "Target atlas resolution for texel-density auto-scale (0 = fit-to-content).",
+      "default": 1024,
+      "min": 0,
+      "max": 8192,
+      "step": 256
+     }
+    ],
+    "padding": [
+     "INT",
+     {
+      "tooltip": "Texel padding between charts.",
+      "default": 1,
+      "min": 0,
+      "max": 16
+     }
+    ],
+    "weld_distance": [
+     "FLOAT",
+     {
+      "tooltip": "Coincident-vert merge radius as a fraction of mesh extent (0 = auto). Raise to ~0.001 if you get per-triangle charts (unwelded input).",
+      "default": 0.0,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.0001
+     }
+    ]
+   },
+   "hidden": {
+    "unique_id": [
+     "UNIQUE_ID"
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "mesh",
+    "segmenter",
+    "resolution",
+    "padding",
+    "weld_distance"
+   ],
+   "hidden": [
+    "unique_id"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "MESH"
+  ],
+  "output_is_list": [
+   false
+  ],
+  "output_name": [
+   "mesh"
+  ],
+  "output_tooltips": [
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "UnwrapMesh",
+  "display_name": "Unwrap Mesh UVs",
+  "description": "Generates a UV atlas: segments the surface into charts, parameterizes each, packs into a [0,1] atlas. Vertices on chart seams are duplicated (one copy per chart, same position, own UV), so the output mesh has more vertices than the input. Run after Remesh/Decimate, before texture baking.",
+  "python_module": "comfy_extras.nodes_mesh_postprocess",
+  "category": "3d/texturing",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": null,
+  "essentials_category": null,
+  "has_intermediate_output": false
+ },
+ "ApplyTextureToMesh": {
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "base_color": [
+     "IMAGE",
+     {}
+    ]
+   },
+   "optional": {
+    "metallic": [
+     "IMAGE",
+     {}
+    ],
+    "roughness": [
+     "IMAGE",
+     {}
+    ],
+    "occlusion": [
+     "IMAGE",
+     {}
+    ],
+    "normal_map": [
+     "IMAGE",
+     {}
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "mesh",
+    "base_color"
+   ],
+   "optional": [
+    "metallic",
+    "roughness",
+    "occlusion",
+    "normal_map"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "MESH"
+  ],
+  "output_is_list": [
+   false
+  ],
+  "output_name": [
+   "mesh"
+  ],
+  "output_tooltips": [
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "ApplyTextureToMesh",
+  "display_name": "Apply Texture to Mesh",
+  "description": "Attaches baked texture IMAGEs to a mesh's UV layout for SaveGLB. Feed the SAME mesh you baked",
+  "python_module": "comfy_extras.nodes_mesh_postprocess",
+  "category": "3d/texturing",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": null,
+  "essentials_category": null,
+  "has_intermediate_output": false
+ },
+ "MeshTextureToImage": {
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "mesh"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "IMAGE",
+   "IMAGE",
+   "IMAGE",
+   "IMAGE",
+   "IMAGE"
+  ],
+  "output_is_list": [
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "output_name": [
+   "base_color",
+   "metallic",
+   "roughness",
+   "occlusion",
+   "normal_map"
+  ],
+  "output_tooltips": [
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "MeshTextureToImage",
+  "display_name": "Mesh Texture to Image",
+  "description": "Extracts a mesh's baked textures as individual IMAGEs: base_color, metallic, roughness, occlusion and normal_map. Channels with nothing baked come back neutral (occlusion white, normal flat).",
+  "python_module": "comfy_extras.nodes_mesh_postprocess",
+  "category": "3d/texturing",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": null,
+  "essentials_category": null,
+  "has_intermediate_output": false
+ },
+ "RenderUVAtlas": {
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "resolution": [
+     "INT",
+     {
+      "default": 1024,
+      "min": 64,
+      "max": 4096,
+      "step": 64
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "mesh",
+    "resolution"
+   ]
+  },
+  "is_input_list": false,
+  "output": [
+   "IMAGE"
+  ],
+  "output_is_list": [
+   false
+  ],
+  "output_name": [
+   "image"
+  ],
+  "output_tooltips": [
+   null
+  ],
+  "output_matchtypes": null,
+  "name": "RenderUVAtlas",
+  "display_name": "Render UV Atlas",
+  "description": "Renders a mesh's UV layout as an image.",
+  "python_module": "comfy_extras.nodes_mesh_postprocess",
+  "category": "3d/texturing",
+  "output_node": false,
+  "deprecated": false,
+  "experimental": false,
+  "dev_only": false,
+  "api_node": false,
+  "price_badge": null,
+  "search_aliases": null,
+  "essentials_category": null,
+  "has_intermediate_output": false
+ }
+}

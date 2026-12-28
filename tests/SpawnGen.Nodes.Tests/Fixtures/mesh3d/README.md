@@ -31,5 +31,9 @@ shapes in the .json). `fit.py` checks the explanations below against the numbers
 - **Apply Texture to Mesh** (`tex.py`, `texfit.py`, numbers in `tex/`): base_color becomes the texture as it is. If metallic, roughness or occlusion is given, a new metal-rough picture is made: red = occlusion (1 without), green = roughness, blue = metallic
   (0 without), each from the picture's RED channel, all enlarged (bilinear) to the largest of the three; with occlusion the material points its occlusionTexture at it. Without any of them the old one stays. A normal map comes with tangents at the points
   (attribute TANGENT, w = -1 where V runs down the picture). Factors, emissive picture and everything else stay.
+  Without a material the file gets metallic factor 1 if there is a metal-rough picture, else 0 (`tex5.py`).
+- **Unwrap Mesh UVs** (`tex4.py`): normals go, colours stay; the base colour picture stays although its UVs are gone (ours goes).
 - **Mesh Texture to Image**: metallic = blue, roughness = green, occlusion = red only if the picture carries it, else white in the size of the base colour; the factors are not multiplied in. A mesh without a base colour picture is refused.
-- **Render UV Atlas**: ground 33, 33, 33; each connected chart in a colour of the "tab10" list (first 31, 119, 180), its border black; UVs outside of 0 to 1 come in again on the other side.
+- **Render UV Atlas** (`tex2.py`, `tex3.py`): ground 33, 33, 33; each connected chart in a colour of the "tab20" list (first 31, 119, 180; again from the start after 20), a later one over an earlier one; the edges with only one face as black lines over everything
+  (with a gap here and there); UV x (size - 1), a pixel is filled when its middle is inside; faces outside of 0 to 1 are not drawn, lines from there are pulled to the border. Which chart has which colour follows no rule (the same order for equal and for growing sizes).
+- A picture is kept as float in the mesh and cut off (not rounded) to 8 bits when a GLB is written.

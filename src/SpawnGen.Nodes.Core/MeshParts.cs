@@ -106,7 +106,7 @@ public static class MeshParts
     }
 
     /// <summary>The place of a triangle nearest to a point: its squared distance and its shares of the corners (Ericson, Real-Time Collision Detection, 5.1.5).</summary>
-    internal static (float Distance, Vector3 Shares) Nearest(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+    public static (float Distance, Vector3 Shares) Nearest(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
     {
         Vector3 ab = b - a, ac = c - a, ap = p - a; float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap); (float, Vector3) At(float v, float w) => (Vector3.DistanceSquared(p, a + ab * v + ac * w), new(1 - v - w, v, w));
         if (d1 <= 0 && d2 <= 0) return At(0, 0); var bp = p - b; float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp); if (d3 >= 0 && d4 <= d3) return At(1, 0); float vc = d1 * d4 - d3 * d2; if (vc <= 0 && d1 >= 0 && d3 <= 0) return At(d1 / (d1 - d3), 0);

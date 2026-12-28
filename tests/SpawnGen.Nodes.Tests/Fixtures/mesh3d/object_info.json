@@ -318,5 +318,148 @@
    "width",
    "height"
   ]
+ },
+ "FillHoles": {
+  "display_name": "Fill Holes",
+  "category": "3d/mesh",
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "max_perimeter": [
+     "FLOAT",
+     {
+      "tooltip": "Max hole perimeter to fill. 0 disables.",
+      "default": 0.03,
+      "min": 0.0,
+      "step": 0.0001
+     }
+    ],
+    "weld_epsilon_rel": [
+     "FLOAT",
+     {
+      "tooltip": "Pre-weld tolerance (fraction of bounding box diagonal); boundary detection needs welded vertices. 0 skips.",
+      "default": 1e-05,
+      "min": 0.0,
+      "step": 1e-06
+     }
+    ],
+    "max_vertices": [
+     "INT",
+     {
+      "tooltip": "Cap boundary vertices per cycle; centroid-fan only works for small near-planar holes. Keep ≤16.",
+      "default": 16,
+      "min": 3,
+      "max": 1024
+     }
+    ],
+    "fill_chains": [
+     "BOOLEAN",
+     {
+      "tooltip": "Also fill open chains (not just cycles). Noisy; OFF matches cumesh.",
+      "default": false
+     }
+    ]
+   }
+  },
+  "output": [
+   "MESH"
+  ],
+  "output_name": [
+   "mesh"
+  ]
+ },
+ "DecimateMesh": {
+  "display_name": "Decimate Mesh",
+  "category": "3d/mesh",
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "target_face_count": [
+     "INT",
+     {
+      "tooltip": "Target max faces. 0 disables.",
+      "default": 200000,
+      "min": 0,
+      "max": 50000000
+     }
+    ],
+    "placement_mode": [
+     "COMFY_DYNAMICCOMBO_V3",
+     {
+      "display_name": "placement_mode",
+      "tooltip": "midpoint: cumesh-faithful (recommended). qem: QEM-optimal placement.",
+      "options": [
+       {
+        "key": "midpoint",
+        "inputs": {
+         "required": {}
+        }
+       },
+       {
+        "key": "qem",
+        "inputs": {
+         "required": {
+          "line_quadric_weight": [
+           "FLOAT",
+           {
+            "tooltip": "Per-edge line-quadric weight; preserves sharp ridges/valleys. 0 = off.",
+            "default": 0.0,
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+           }
+          ],
+          "feature_edge_quadric_weight": [
+           "FLOAT",
+           {
+            "tooltip": "Extra quadric weight on dihedral feature edges (creases). 0 = off.",
+            "default": 0.0,
+            "min": 0.0,
+            "max": 1000.0,
+            "step": 1.0
+           }
+          ],
+          "feature_edge_min_dihedral_deg": [
+           "FLOAT",
+           {
+            "tooltip": "Minimum dihedral angle (degree) to count an edge as a feature edge.",
+            "default": 30.0,
+            "min": 0.0,
+            "max": 180.0,
+            "step": 1.0
+           }
+          ],
+          "clamp_v_to_edge": [
+           "BOOLEAN",
+           {
+            "tooltip": "Project the QEM-optimal position onto the collapsed edge segment.",
+            "default": true
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "hidden": {
+    "unique_id": [
+     "UNIQUE_ID"
+    ]
+   }
+  },
+  "output": [
+   "MESH"
+  ],
+  "output_name": [
+   "mesh"
+  ]
  }
 }

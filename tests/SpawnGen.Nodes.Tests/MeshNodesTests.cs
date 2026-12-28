@@ -16,6 +16,7 @@ public class MeshNodesTests
 
     static DynamicChoice Euler(double x, double y, double z) => new("euler_xyz", new Dictionary<string, object?> { ["angle_x"] = x, ["angle_y"] = y, ["angle_z"] = z });
     static DynamicChoice Turn(double w, double x, double y, double z) => new("quaternion", new Dictionary<string, object?> { ["qw"] = w, ["qx"] = x, ["qy"] = y, ["qz"] = z });
+    static Mesh3D Fill(string file, double length, double weld = 1e-5, int points = 16) => MeshRepair.FillHoles(Read(file), length, weld, points, false);
     static Mesh3D Merge(params string[] files) => new MergeMeshes().Execute([.. files.Select(Read)]);
 
     static readonly Dictionary<string, Func<Mesh3D>> Cases = new()
@@ -30,6 +31,10 @@ public class MeshNodesTests
         ["smooth_we30"] = () => Meshes.Smooth(Meshes.Weld(Read("e.glb"), 1e-5, 0), 30), ["smooth_b0"] = () => Meshes.Smooth(Read("b.glb"), 60), ["i30"] = () => Meshes.Smooth(Read("i.glb"), 30), ["i17"] = () => Meshes.Smooth(Read("i.glb"), 17),
         ["i180"] = () => Meshes.Smooth(Read("i.glb"), 180), ["j60"] = () => Meshes.Smooth(Read("j.glb"), 60), ["j180"] = () => Meshes.Smooth(Read("j.glb"), 180), ["e30"] = () => Meshes.Smooth(Read("e.glb"), 30), ["a30"] = () => Meshes.Smooth(Read("a.glb"), 30),
         ["k_s"] = () => Meshes.Smooth(Read("k.glb"), 180),
+        ["weld_l"] = () => Meshes.Weld(Read("l.glb"), 1e-5, 0), ["dec_m0"] = () => MeshRepair.Decimate(Read("m.glb"), 0, new()),
+        ["fill_l0"] = () => Fill("l.glb", 0), ["fill_l1"] = () => Fill("l.glb", 1), ["fill_l035"] = () => Fill("l.glb", .35), ["fill_l9v4"] = () => Fill("l.glb", 99, points: 4), ["fill_m"] = () => Fill("m.glb", 1), ["fill_mdef"] = () => Fill("m.glb", .03), ["fill_mw0"] = () => Fill("m.glb", 1, 0),
+        ["fill_n16"] = () => Fill("n.glb", 1), ["fill_n20"] = () => Fill("n.glb", 1, points: 20), ["fill_o"] = () => Fill("o.glb", 1), ["o_cTrue"] = () => MeshRepair.FillHoles(Read("o.glb"), 1, 0, 16, true), ["uneven"] = () => Fill("uneven.glb", 8.5, 0, 64),
+        ["ring3"] = () => Fill("ring3.glb", 8.5, 0, 64), ["ring4"] = () => Fill("ring4.glb", 8.5, 0, 64), ["ring5"] = () => Fill("ring5.glb", 8.5, 0, 64), ["ring8"] = () => Fill("ring8.glb", 8.5, 0, 64), ["ring9"] = () => Fill("ring9.glb", 8.5, 0, 64), ["ring13"] = () => Fill("ring13.glb", 8.5, 0, 64),
     };
     static IEnumerable<string> Names => Cases.Keys;
 
@@ -145,8 +150,25 @@ public class MeshNodesTests
     {
         const int n = 420; var v = new float[n * n * 3]; var faces = new List<int>(); for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { int i = y * n + x; (v[i * 3], v[i * 3 + 1], v[i * 3 + 2]) = (x, y, MathF.Sin(x * .3f) * 4); if (x < n - 1 && y < n - 1) faces.AddRange([i, i + 1, i + n + 1, i, i + n + 1, i + n]); }
         var loose = new Mesh3D([.. faces.SelectMany(f => new[] { v[f * 3], v[f * 3 + 1], v[f * 3 + 2] })], [.. Enumerable.Range(0, faces.Count)]); var times = new List<string>(); var t = System.Diagnostics.Stopwatch.StartNew(); T Timed<T>(string what, Func<T> f) { t.Restart(); var r = f(); times.Add($"{what} {t.ElapsedMilliseconds} ms"); return r; }
-        var all = System.Diagnostics.Stopwatch.StartNew(); var welded = Timed("weld", () => Meshes.Weld(loose, 1e-6, 0)); Timed("smooth 180", () => Meshes.Smooth(welded, 180)); var hard = Timed("smooth 30", () => Meshes.Smooth(welded, 30)); var file = Timed("write", () => MeshFiles.WriteGlb(hard)); Timed("read", () => MeshFiles.Read(file, "glb"));
+        var all = System.Diagnostics.Stopwatch.StartNew(); var welded = Timed("weld", () => Meshes.Weld(loose, 1e-6, 0)); Timed("smooth 180", () => Meshes.Smooth(welded, 180)); var hard = Timed("smooth 30", () => Meshes.Smooth(welded, 30)); var few = Timed("decimate to 50,000", () => MeshRepair.Decimate(welded, 50000, new())); Assert.That(few.FaceCount, Is.LessThanOrEqualTo(50000).And.GreaterThan(49990)); Timed("fill", () => MeshRepair.FillHoles(loose, 1, 1e-6, 16, false)); var file = Timed("write", () => MeshFiles.WriteGlb(hard)); Timed("read", () => MeshFiles.Read(file, "glb"));
         TestContext.Out.WriteLine($"{loose.FaceCount:N0} faces: {string.Join(", ", times)}"); Assert.That(welded.VertexCount, Is.EqualTo(n * n)); Assert.That(all.Elapsed.TotalSeconds, Is.LessThan(15));
+    }
+
+    /// <summary>Against what ComfyUI reached with the same meshes (README.md): as many faces, the mean distance of their centres from the ball at most a tenth larger, and the worst one, which is chance, a quarter.</summary>
+    [TestCase("ball.glb", 1000, false, 1000, .0137 * 1.25, .0073 * 1.1)] [TestCase("ball.glb", 100, false, 100, .1097 * 1.25, .0713 * 1.1)] [TestCase("ball.glb", 1000, true, 1000, .0146 * 1.25, .0076 * 1.1)] [TestCase("sheet.glb", 50, false, 50, 1e-6)] [TestCase("sheet.glb", 8, false, 8, .02)] [TestCase("sheet.glb", 8, true, 8, 1e-6)] [TestCase("boxf.glb", 4, false, 4, 9)]
+    public void Decimate_keeps_the_shape(string file, int target, bool optimal, int wanted, double away, double meanAway = 9)
+    {
+        var mesh = MeshRepair.Decimate(Read(file), target, new(optimal)); Assert.That(mesh.FaceCount, Is.LessThanOrEqualTo(wanted).And.GreaterThanOrEqualTo(wanted - 1)); Assert.That((mesh.Uvs, mesh.Normals), Is.EqualTo(((float[]?)null, (float[]?)null))); double worst = 0, area = 0, colour = 0, sum = 0;
+        System.Numerics.Vector3 At(int v) => new(mesh.Vertices[v * 3], mesh.Vertices[v * 3 + 1], mesh.Vertices[v * 3 + 2]); var edges = new Dictionary<(int, int), int>();
+        for (int f = 0; f < mesh.FaceCount; f++)
+        {
+            int i = mesh.Faces[f * 3], j = mesh.Faces[f * 3 + 1], k = mesh.Faces[f * 3 + 2]; var middle = (At(i) + At(j) + At(k)) / 3; var n = System.Numerics.Vector3.Cross(At(j) - At(i), At(k) - At(i)); area += n.Length() / 2;
+            if (file[0] == 'b' && file != "boxf.glb") { worst = Math.Max(worst, 1 - middle.Length()); sum += 1 - middle.Length(); Assert.That(System.Numerics.Vector3.Dot(n, middle), Is.GreaterThan(0), "no face is turned over"); }
+            foreach (var (a, b) in new[] { (i, j), (j, k), (k, i) }) edges[a < b ? (a, b) : (b, a)] = edges.GetValueOrDefault(a < b ? (a, b) : (b, a)) + 1;
+        }
+        if (file == "sheet.glb") { for (int v = 0; v < mesh.VertexCount; v++) worst = Math.Max(worst, Math.Abs(At(v).Z - Math.Max(At(v).X - .5, 0))); Assert.That(area, Is.EqualTo(.5 + .5 * Math.Sqrt(2)).Within(.03)); } else Assert.That(edges.Values, Is.All.EqualTo(2), "it is still closed");
+        if (mesh.Colors is { } c) for (int v = 0; v < mesh.Vertices.Length; v++) colour = Math.Max(colour, Math.Abs(c[v] - (mesh.Vertices[v] * .5 + .5)));
+        TestContext.Out.WriteLine($"{file} to {target}: {mesh.FaceCount} faces, {mesh.VertexCount} vertices, off by {worst:F4}, mean {sum / mesh.FaceCount:F4}, area {area:F4}, colour {colour:F4}"); Assert.That(worst, Is.LessThanOrEqualTo(away)); Assert.That(sum / mesh.FaceCount, Is.LessThanOrEqualTo(meanAway)); Assert.That(colour, Is.LessThan(.001));
     }
 
     [Test]

@@ -57,7 +57,8 @@ public static class Meshes
     public static Mesh3D Weld(Mesh3D mesh, double relative, double absolute)
     {
         double cell = absolute > 0 ? absolute : relative * Diagonal(mesh.Vertices); if (!(cell > 0)) return mesh;
-        var (group, count) = Cells(mesh.Vertices, cell); var members = new int[count]; foreach (int g in group) members[g]++;
+        var (group, count) = Cells(mesh.Vertices, cell); if (count == mesh.VertexCount) return mesh with { Uvs = null, Normals = null };      // nothing lies together: the points keep their order
+        var members = new int[count]; foreach (int g in group) members[g]++;
         float[]? Mean(float[]? from, int size)
         {
             if (from is null) return null;

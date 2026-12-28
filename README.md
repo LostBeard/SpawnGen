@@ -29,7 +29,7 @@ How close to ComfyUI it is, feature by feature, is in [docs/PARITY.md](docs/PARI
   animated WebP saves that match ComfyUI's files. Load Video reads VP9 and AV1 in WebM, MKV, MP4, MOV and IVF (with Opus, Vorbis or AAC
   sound) frame for frame as ComfyUI's LoadVideo does; Save Video writes VP9 or AV1 (with motion frames).
 - **Vision**: upscale, background removal, depth (Depth Anything V2), style transfer, pose (MoveNet), object detection (YOLOv8n), image classification (MobileNetV2), CLIP label matching.
-- **3D**: Image to 3D with TRELLIS.2 (a picture becomes a textured .glb, in the browser too; about 10 GB of weights the first time), Save / Preview 3D Model, a built-in 3D viewer, and tools for your own 3D files (GLB, OBJ, STL): merge, rotate, weld, smooth.
+- **3D**: Image to 3D with TRELLIS.2 (a picture becomes a textured .glb, in the browser too; about 10 GB of weights the first time), Save / Preview 3D Model, a built-in 3D viewer, and tools for your own 3D files (GLB, OBJ, STL): merge, rotate, weld, smooth, close holes, take triangles away.
 - **Audio and text**: Kokoro text to speech, Parakeet speech to text, local LLM text generation (small GGUF chat models) whose output can feed a prompt.
 - **Over 100 nodes in all, most of them plain host code**: image ops, masks, latents, strings, math, primitives, Reroute / Note / groups, Preview Any.
 - **Editor**: node library sidebar, search, undo/redo, copy/paste, groups, colours, workflow tabs with autosave, minimap, settings (link style, snap to grid), history panel with sound and picture players,

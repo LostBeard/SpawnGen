@@ -1,0 +1,266 @@
+{
+ "Get3DComponents": {
+  "display_name": "Get 3D Components",
+  "category": "3d",
+  "input": {
+   "required": {
+    "model_3d": [
+     "FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_OBJ,FILE_3D_STL,FILE_3D",
+     {
+      "tooltip": "3D model file from Load 3D or another 3D node. FBX/USDZ are not supported - convert to GLB first."
+     }
+    ]
+   }
+  },
+  "output": [
+   "MESH"
+  ],
+  "output_name": [
+   "mesh"
+  ]
+ },
+ "MeshToFile3D": {
+  "display_name": "Create 3D File (from Mesh)",
+  "category": "3d",
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ]
+   }
+  },
+  "output": [
+   "FILE_3D_GLB"
+  ],
+  "output_name": [
+   "model_3d"
+  ]
+ },
+ "GetMeshInfo": {
+  "display_name": "Get Mesh Info",
+  "category": "3d/mesh",
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ]
+   },
+   "hidden": {
+    "unique_id": [
+     "UNIQUE_ID"
+    ]
+   }
+  },
+  "output": [
+   "MESH",
+   "STRING"
+  ],
+  "output_name": [
+   "mesh",
+   "info"
+  ]
+ },
+ "MergeMeshes": {
+  "display_name": "Merge Meshes",
+  "category": "3d/mesh",
+  "input": {
+   "required": {
+    "meshes": [
+     "COMFY_AUTOGROW_V3",
+     {
+      "template": {
+       "input": {
+        "required": {
+         "mesh": [
+          "MESH",
+          {}
+         ]
+        }
+       },
+       "prefix": "mesh",
+       "min": 2,
+       "max": 50
+      }
+     }
+    ]
+   }
+  },
+  "output": [
+   "MESH"
+  ],
+  "output_name": [
+   "mesh"
+  ]
+ },
+ "RotateMesh": {
+  "display_name": "Rotate Mesh",
+  "category": "3d/mesh",
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "mode": [
+     "COMFY_DYNAMICCOMBO_V3",
+     {
+      "options": [
+       {
+        "key": "euler_xyz",
+        "inputs": {
+         "required": {
+          "angle_x": [
+           "FLOAT",
+           {
+            "tooltip": "Rotation around the X axis in degrees.",
+            "default": 0.0,
+            "min": -360.0,
+            "max": 360.0,
+            "step": 0.1
+           }
+          ],
+          "angle_y": [
+           "FLOAT",
+           {
+            "tooltip": "Rotation around the Y axis in degrees.",
+            "default": 0.0,
+            "min": -360.0,
+            "max": 360.0,
+            "step": 0.1
+           }
+          ],
+          "angle_z": [
+           "FLOAT",
+           {
+            "tooltip": "Rotation around the Z axis in degrees.",
+            "default": 0.0,
+            "min": -360.0,
+            "max": 360.0,
+            "step": 0.1
+           }
+          ]
+         }
+        }
+       },
+       {
+        "key": "quaternion",
+        "inputs": {
+         "required": {
+          "qw": [
+           "FLOAT",
+           {
+            "default": 1.0,
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.001
+           }
+          ],
+          "qx": [
+           "FLOAT",
+           {
+            "default": 0.0,
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.001
+           }
+          ],
+          "qy": [
+           "FLOAT",
+           {
+            "default": 0.0,
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.001
+           }
+          ],
+          "qz": [
+           "FLOAT",
+           {
+            "default": 0.0,
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.001
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "output": [
+   "MESH"
+  ],
+  "output_name": [
+   "mesh"
+  ]
+ },
+ "WeldVertices": {
+  "display_name": "Weld Vertices",
+  "category": "3d/mesh",
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "epsilon_rel": [
+     "FLOAT",
+     {
+      "tooltip": "Weld tolerance (fraction of bbox diagonal). 1e-5 for float dedup; 1e-3 for visibly-close-but-distinct verts.",
+      "default": 1e-05,
+      "min": 0.0,
+      "step": 1e-06
+     }
+    ],
+    "epsilon_abs": [
+     "FLOAT",
+     {
+      "tooltip": "Absolute weld tolerance (overrides epsilon_rel when > 0).",
+      "default": 0.0,
+      "min": 0.0,
+      "step": 1e-06
+     }
+    ]
+   }
+  },
+  "output": [
+   "MESH"
+  ],
+  "output_name": [
+   "mesh"
+  ]
+ },
+ "MeshSmoothNormals": {
+  "display_name": "Smooth Mesh Normals",
+  "category": "3d/mesh",
+  "input": {
+   "required": {
+    "mesh": [
+     "MESH",
+     {}
+    ],
+    "crease_angle": [
+     "FLOAT",
+     {
+      "tooltip": "Edges whose dihedral angle exceeds this value (degrees) stay hard (vertices are split). 180 = fully smooth; lower preserves sharp edges (e.g. ~30-60 for hard-surface).",
+      "default": 180.0,
+      "min": 0.0,
+      "max": 180.0,
+      "step": 1.0
+     }
+    ]
+   }
+  },
+  "output": [
+   "MESH"
+  ],
+  "output_name": [
+   "mesh"
+  ]
+ }
+}

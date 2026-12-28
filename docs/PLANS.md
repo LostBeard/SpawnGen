@@ -1870,8 +1870,9 @@ each, the library's exports), Wan 2.2 TI2V 5B (one node and the split graph), LT
      **UltraTex** (FLUX non-commercial). Direct3D-V3's license was not checked.
    - Free: **Pixal3D and TRELLIS.2** (MIT; 2 templates, used 536 and 210, the most of all 3D ones; 28 and 24 nodes are missing; the picture encoder
      is DINOv3 under its own license, as in our TRELLIS.2 node), **TripoSplat** (MIT) and **Idol** (Apache 2.0) (used 100 and 95; 8 and 9 nodes, nearly the same).
-   - **(a) is measured for seven nodes (2026-12-27): `tests/SpawnGen.Nodes.Tests/Fixtures/mesh3d/README.md` has the rules and the numbers. Next: write them (MESH type, GLB / OBJ / STL reader, GLB
-     writer, Get Mesh Info, Rotate, Merge, Weld, Smooth) against these fixtures; then measure Fill Holes, Decimate and Remesh.**
+   - **(a): seven nodes are done (2026-12-27)**: MESH (`Mesh3D`), `MeshFiles` (GLB / GLTF / OBJ / STL in, GLB out), Get 3D Components, Create 3D File, Get Mesh Info, Merge, Rotate, Weld, Smooth
+     Mesh Normals; all 36 measured cases are right (`tests/SpawnGen.Nodes.Tests/Fixtures/mesh3d/README.md`: rules and numbers). Without Load 3D they work on Image to 3D (TRELLIS.2)'s result only, so
+     NEXT: Load 3D (Advanced)'s file part (choose or upload a file, FILE_3D out), then measure Fill Holes, Decimate and Remesh.
    - Order: (a) a MESH socket and the nodes that need no model: Get 3D Components, Create 3D File (from Mesh), Get Mesh Info, Merge, Rotate, Weld,
      Smooth Normals, Fill Holes, Decimate, Remesh (the ML library has a remesher). They work on our TRELLIS.2 node's result at once, and most of what the
      two big templates lack is of this kind. Behaviour measured black-box on the reference install, as always. (b) the texture nodes (Unwrap, Bake, Apply, Render

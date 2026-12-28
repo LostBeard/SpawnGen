@@ -1,0 +1,17 @@
+{
+ "name": "ti_norm",
+ "type": "Tensor",
+ "tensors": {
+  "": {
+   "shape": [
+    1,
+    4,
+    4,
+    3
+   ],
+   "dtype": "torch.float32",
+   "min": 0.501960813999176,
+   "max": 1.0
+  }
+ }
+}

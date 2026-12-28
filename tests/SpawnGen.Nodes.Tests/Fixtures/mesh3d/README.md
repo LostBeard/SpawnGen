@@ -28,3 +28,8 @@ shapes in the .json). `fit.py` checks the explanations below against the numbers
     with drop_inverted and drop_enclosed 1 piece. band 2: 0.3652 to 0.4342. project_back 1: 0.3996 to 0.4000. A sheet becomes one closed skin.
   - *sdf*: the surface itself: ball 22,620 faces, 0.3996 to 0.4001; box 22,188, with qef exact to 0.0000, without 0.0043. Needs one closed, evenly wound surface: the two balls come out with 216 open edges, the sheet with 256.
   - *solid*: always one closed piece, half a voxel outside: ball 23,292 faces, 0.4074 to 0.4078; the two balls joined, 9,388; the box in a box filled, volume 0.5421.
+- **Apply Texture to Mesh** (`tex.py`, `texfit.py`, numbers in `tex/`): base_color becomes the texture as it is. If metallic, roughness or occlusion is given, a new metal-rough picture is made: red = occlusion (1 without), green = roughness, blue = metallic
+  (0 without), each from the picture's RED channel, all enlarged (bilinear) to the largest of the three; with occlusion the material points its occlusionTexture at it. Without any of them the old one stays. A normal map comes with tangents at the points
+  (attribute TANGENT, w = -1 where V runs down the picture). Factors, emissive picture and everything else stay.
+- **Mesh Texture to Image**: metallic = blue, roughness = green, occlusion = red only if the picture carries it, else white in the size of the base colour; the factors are not multiplied in. A mesh without a base colour picture is refused.
+- **Render UV Atlas**: ground 33, 33, 33; each connected chart in a colour of the "tab10" list (first 31, 119, 180), its border black; UVs outside of 0 to 1 come in again on the other side.

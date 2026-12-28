@@ -1,0 +1,17 @@
+{
+ "name": "ti_rough",
+ "type": "Tensor",
+ "tensors": {
+  "": {
+   "shape": [
+    1,
+    4,
+    4,
+    3
+   ],
+   "dtype": "torch.float32",
+   "min": 0.0,
+   "max": 0.47058823704719543
+  }
+ }
+}

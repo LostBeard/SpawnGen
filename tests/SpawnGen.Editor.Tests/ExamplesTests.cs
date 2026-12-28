@@ -36,6 +36,26 @@ public class ExamplesTests
     /// <summary>The pictures the browser and server engines put in the inputs (BrowserEngine.ExamplePictures, ServerApp.CopyExamplePicture).</summary>
     static readonly string[] ShippedPictures = ["example.png", "example_inpaint.png"];
 
+    /// <summary>The 3D models put in the inputs the same way (tools/example-castle makes the castle).</summary>
+    static readonly string[] ShippedModels = ["example_castle.glb"];
+
+    [Test]
+    public void Every_example_3d_model_is_one_the_site_ships_and_both_engines_put_it_in_the_inputs()
+    {
+        var used = new List<string>();
+        foreach (var file in Files())
+            foreach (var (_, node) in JsonNode.Parse(File.ReadAllText(Path.Combine(ExamplesFolder(), file)))!.AsObject())
+                if ((string?)node!["inputs"]?["model_file"] is { } name) { Assert.That(ShippedModels, Does.Contain(name), $"{file} loads {name}"); used.Add(name); }
+        Assert.That(used, Is.Not.Empty, "an example loads a 3D model");
+        var root = Path.GetFullPath(Path.Combine(ExamplesFolder(), "..", "..", ".."));
+        foreach (var name in ShippedPictures.Concat(ShippedModels))
+        {
+            Assert.That(File.Exists(Path.Combine(ExamplesFolder(), name)), Is.True, $"examples/{name} is shipped");
+            foreach (var engine in new[] { "SpawnGen.Studio/Run/BrowserEngine.cs", "SpawnGen.Server/ServerApp.cs" })
+                Assert.That(File.ReadAllText(Path.Combine(root, engine)), Does.Contain($"\"{name}\""), $"{engine} puts {name} in the inputs");
+        }
+    }
+
     [TestCaseSource(nameof(Files))]
     public void Every_example_picture_is_one_the_site_ships(string file)
     {
@@ -77,6 +97,7 @@ public class ExamplesTests
         // The examples that start from a picture name a shipped example picture: make them exist for the check, as the engines seed them.
         var inputs = new MemoryInputStore();
         foreach (var name in ShippedPictures) inputs.SaveAsync(name, PngWriter.Encode(new SpawnGen.Engine.Types.ImageBatch(1, 8, 8, 3))).Wait();
+        foreach (var name in ShippedModels) inputs.SaveAsync(name, File.ReadAllBytes(Path.Combine(ExamplesFolder(), name))).Wait();
         var previous = InputFiles.Store;
         InputFiles.Store = inputs;
         try

@@ -39,6 +39,7 @@
     "file": "flux2-klein-edit.json",
     "note": "Edits the picture you load, following the prompt."
   },
+  { "name": "3D model to picture (toy castle, FLUX.2 Klein)", "file": "model-to-picture.json", "note": "A simple 3D model becomes a photo in the same pose. Press \"Choose the view\" in Load 3D to turn it, change the prompt, Queue. Upload your own model (GLB, OBJ, STL) the same way." },
   {
     "name": "Text to video (LTX-Video 2B)",
     "file": "ltx-video-t2v.json",

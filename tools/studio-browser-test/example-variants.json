@@ -652,6 +652,56 @@
       }
     },
     {
+      "example": "model-to-picture.json",
+      "example_name": "3D model to picture (toy castle, FLUX.2 Klein)",
+      "name": "RenderMesh.mode = \u0022texture\u0022",
+      "set": {
+        "3": {
+          "mode": "texture"
+        }
+      }
+    },
+    {
+      "example": "model-to-picture.json",
+      "example_name": "3D model to picture (toy castle, FLUX.2 Klein)",
+      "name": "RenderMesh.mode = \u0022vertex colors\u0022",
+      "set": {
+        "3": {
+          "mode": "vertex colors"
+        }
+      }
+    },
+    {
+      "example": "model-to-picture.json",
+      "example_name": "3D model to picture (toy castle, FLUX.2 Klein)",
+      "name": "RenderMesh.mode = \u0022solid\u0022",
+      "set": {
+        "3": {
+          "mode": "solid"
+        }
+      }
+    },
+    {
+      "example": "model-to-picture.json",
+      "example_name": "3D model to picture (toy castle, FLUX.2 Klein)",
+      "name": "RenderMesh.mode = \u0022normal\u0022",
+      "set": {
+        "3": {
+          "mode": "normal"
+        }
+      }
+    },
+    {
+      "example": "model-to-picture.json",
+      "example_name": "3D model to picture (toy castle, FLUX.2 Klein)",
+      "name": "RenderMesh.mode = \u0022depth\u0022",
+      "set": {
+        "3": {
+          "mode": "depth"
+        }
+      }
+    },
+    {
       "example": "ltx-video-t2v.json",
       "example_name": "Text to video (LTX-Video 2B)",
       "name": "LtxVideo.upscale = true",

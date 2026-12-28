@@ -511,7 +511,7 @@ public static class ServerApp
 
     static void CopyExamplePicture(WebApplication app, string inputPath)
     {
-        foreach (var name in new[] { "example.png", "example_inpaint.png" })
+        foreach (var name in new[] { "example.png", "example_inpaint.png", "example_castle.glb" })
         {
             var target = Path.Combine(inputPath, name);
             if (File.Exists(target) || app.Environment.WebRootFileProvider.GetFileInfo("examples/" + name) is not { Exists: true } example) continue;

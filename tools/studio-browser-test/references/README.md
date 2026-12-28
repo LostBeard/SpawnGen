@@ -22,3 +22,5 @@ full size (this drive only compares thumbnails).
 against ML 5.8.85 with ILGPU 5.4.92, text to video had moved by 0.73 of 255 on average with LTX (27 at most) and by 1.46 with Wan (123 at most); looked at, the same scenes, as
 good as before. Isolated: the same ML with ILGPU 5.4.97 gives both old files in every value, so it is ILGPU 5.4.99. Which of its changes was not isolated (its Pow is new). The still
 pictures moved by 1 of 255 at most and keep their references.
+
+2026-12-28: 3d-model-to-picture-toy-castle-flux-2-klein-1.png (the drawing of the model) and -2.png (the photo made from it), new with the example, ML 5.8.86 / ILGPU 5.4.99.

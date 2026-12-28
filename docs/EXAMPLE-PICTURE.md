@@ -25,3 +25,10 @@ Made 2026-11-19 from example.png with a colour key (red > 0.35 and more than 1.8
 buttons and folds, rows above 84 cleared (the lips matched the key): 30,321 of 262,144 pixels (11.6%). Both engines seed it beside example.png
 (BrowserEngine.ExamplePictures, ServerApp.CopyExamplePicture). The tests ExamplesTests.Every_example_picture_is_one_the_site_ships (an example that
 uses Load Image's MASK output must name a picture whose mask is not empty) and The_inpainting_example_picture_has_a_mask guard it.
+
+## example_castle.glb (the 3D model to picture example's model)
+
+`examples/example_castle.glb` is a toy castle of boxes, cylinders and cones: 1,768 triangles, 128 KB, each part in one plain colour (points' colours, no picture).
+`python tools/example-castle/make.py` writes it, so it is SpawnGen's own work. The example `model-to-picture.json` loads it with Load 3D (Advanced), whose camera is
+kept in the workflow, draws it with Render Mesh, and gives that drawing to FLUX.2 Klein as the reference picture: the result keeps the castle's shape and the camera
+angle, and the prompt says what it is made of and where it stands. Made 2026-12-28; both engines seed it beside the pictures.

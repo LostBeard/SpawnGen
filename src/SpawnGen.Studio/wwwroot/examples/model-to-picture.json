@@ -1,0 +1,92 @@
+{
+  "1": {
+    "class_type": "Load3DAdvanced",
+    "inputs": {
+      "model_file": "example_castle.glb",
+      "viewport_state": {
+        "camera_info": {
+          "position": {
+            "x": 4.3808,
+            "y": 3.4205,
+            "z": 7.0107
+          },
+          "target": {
+            "x": 0,
+            "y": 1.05,
+            "z": 0
+          },
+          "fov": 35,
+          "cameraType": "perspective",
+          "zoom": 1
+        }
+      },
+      "width": 768,
+      "height": 512
+    }
+  },
+  "2": {
+    "class_type": "Get3DComponents",
+    "inputs": {
+      "model_3d": [
+        "1",
+        0
+      ]
+    }
+  },
+  "3": {
+    "class_type": "RenderMesh",
+    "inputs": {
+      "mesh": [
+        "2",
+        0
+      ],
+      "mode": "auto",
+      "width": 768,
+      "height": 512,
+      "background": "#a9c4d8",
+      "model_3d_info": [
+        "1",
+        1
+      ],
+      "camera_info": [
+        "1",
+        2
+      ]
+    }
+  },
+  "4": {
+    "class_type": "Flux2Klein",
+    "inputs": {
+      "prompt": "Turn this simple 3D model into a photograph of a real medieval stone castle on a green hill at golden hour, with mountains behind it. Weathered stone walls, red tiled roofs. Keep the shape of the castle, its towers and the camera angle exactly as they are.",
+      "width": 768,
+      "height": 512,
+      "steps": 4,
+      "seed": 7,
+      "batch_size": 1,
+      "weights": "4-bit",
+      "reference_images": [
+        "3",
+        0
+      ]
+    }
+  },
+  "5": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "3",
+        0
+      ]
+    }
+  },
+  "6": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "4",
+        0
+      ],
+      "filename_prefix": "castle"
+    }
+  }
+}

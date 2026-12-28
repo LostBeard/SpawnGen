@@ -301,12 +301,12 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     }
 
     /// <summary>The examples' Load Image pictures, put in the inputs when missing (see <see cref="AddExamplePictureAsync"/>).</summary>
-    internal static readonly string[] ExamplePictures = ["example.png", "example_inpaint.png"];
+    internal static readonly string[] ExamplePictures = ["example.png", "example_inpaint.png", "example_castle.glb"];
 
     /// <summary>
     /// The examples' Load Image pictures (ComfyUI ships input/example.png the same way): <see cref="ExamplePictures"/> from the page's own
     /// examples folder, made with FLUX.2 Klein 4B (Apache-2.0; docs/EXAMPLE-PICTURE.md), as this page's inputs. example_inpaint.png is example.png
-    /// with the coat transparent, so the Inpainting example has a mask out of the box. Offline or missing, the inputs are simply without them.
+    /// with the coat transparent, so the Inpainting example has a mask out of the box. example_castle.glb is the toy castle of tools/example-castle. Offline or missing, the inputs are simply without them.
     /// </summary>
     async Task AddExamplePictureAsync()
     {

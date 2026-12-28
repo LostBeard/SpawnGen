@@ -103,3 +103,17 @@ public sealed class CreateCameraInfo
         return (camera with { Fov = fov, Zoom = zoom, Type = camera_type }).ToValue();
     }
 }
+
+/// <summary>Compose Camera Angle Prompt: an angle as a camera and in the words picture models know (limits measured with ComfyUI bef11fc: Fixtures/mesh3d/angle.py).</summary>
+[Node("CameraAngle", Category = "3d", DisplayName = "Compose Camera Angle Prompt", OutputNames = ["camera_info", "prompt"], OutputTypes = ["LOAD3D_CAMERA", null], Description = "Turns a camera angle into words for a picture model, such as \"front-right quarter view elevated shot medium shot\", and into a camera for Render Mesh.")]
+public sealed class CameraAngle
+{
+    static readonly string[] Around = ["front view", "front-right quarter view", "right side view", "back-right quarter view", "back view", "back-left quarter view", "left side view", "front-left quarter view"];
+
+    public (object Camera, string Prompt) Execute([Input(Min = 0, Max = 360, Tooltip = "Around the subject, in degrees: 0 is its front, 90 its right side, 180 its back.")] long horizontal_angle = 0, [Input(Min = -30, Max = 60, Tooltip = "Below 0 from below, above 0 from above.")] long vertical_angle = 0,
+        [Input(Min = 0, Max = 10, Step = .1, Tooltip = "0 is a wide shot, 10 a close-up.")] double zoom = 5, [Input(Tooltip = "Not used here: ComfyUI shows it in its preview.")] ImageBatch? image = null, [Input(Tooltip = "Not used: kept from ComfyUI's workflows.")] string view = "")
+    {
+        double yaw = horizontal_angle * Math.PI / 180, pitch = vertical_angle * Math.PI / 180; var camera = Camera3D.LookAt(new Vector3((float)(Math.Sin(yaw) * Math.Cos(pitch)), (float)Math.Sin(pitch), (float)(Math.Cos(yaw) * Math.Cos(pitch))) * 6, default) with { Fov = 35, Zoom = 1 + zoom * .0875 };
+        var value = camera.ToValue(); value.Remove("quaternion"); return (value, $"{Around[(horizontal_angle * 2 + 45) / 90 % 8]} {(vertical_angle < -15 ? "low-angle" : vertical_angle < 15 ? "eye-level" : vertical_angle < 45 ? "elevated" : "high-angle")} shot {(zoom < 2 ? "wide shot" : zoom < 6 ? "medium shot" : "close-up")}");
+    }
+}

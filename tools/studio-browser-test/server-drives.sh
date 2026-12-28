@@ -5,7 +5,7 @@
 #   JOBS (default 2) at once; MODELS: models folder of the drives that run Stable Diffusion (default _scratch/server-models, filled on first use, 1.8 GB);
 #   WORK: where the folders and logs go (default a new folder in _scratch). Build the server first: dotnet build src/SpawnGen.Server -c Release
 cd "$(dirname "$0")/../.." || exit 2
-ALL="autogrow choices compare crop curve-histogram custom customcombo examples front history load3d menus models nodeids outputs painter painter-subgraph preview relief remesh retexture roundtrip run saveadv server-history settings-sync settings shared-picture templates theme workflow-templates workflows"
+ALL="autogrow choices compare crop curve-histogram custom customcombo examples front history load3d menus models nodeids outputs painter painter-subgraph preview relief remesh retexture roundtrip run saveadv server-history settings-sync settings shared-picture templates theme view3d workflow-templates workflows"
 export ROOT="$PWD" EXE="$PWD/src/SpawnGen.Server/bin/Release/net10.0/SpawnGen.Server.exe"; [ -f "$EXE" ] || { echo "no server at $EXE"; exit 2; }
 mkdir -p _scratch; export WORK="${WORK:-$(mktemp -d "$PWD/_scratch/server-drives-XXXX")}" MODELS="${MODELS:-$PWD/_scratch/server-models}"; mkdir -p "$MODELS"; echo "folders and logs: $WORK"
 one() {

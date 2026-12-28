@@ -22,6 +22,9 @@ public sealed record WidgetRow(string Name, WidgetSpec Spec, Rect Bounds)
     public bool IsCrop { get; init; }
     /// <summary>Create Layered Image's composition: a button that opens the compositor editor (<see cref="CompositorEditor"/>).</summary>
     public bool IsCompositor { get; init; }
+    /// <summary>A 3D node's viewport (LOAD_3D): a button that opens the viewer to choose the camera.</summary>
+    public bool IsView3D { get; init; }
+    public const string View3DType = "LOAD_3D", View3DLabel = "Choose the view";
 
     /// <summary>A BOUNDING_BOXES widget: the canvas the boxes are drawn on (<see cref="BoxesWidget"/>), with its toolbar and the selected box's panel.</summary>
     public bool IsBoxes { get; init; }
@@ -149,7 +152,7 @@ public static class NodeLayout
         foreach (var spec in widgetInputs)
         {
             bool curve = spec.Type.Name == CurveWidget.TypeName, boxes = spec.Type.Name == BoxesWidget.TypeName,
-                crop = spec.Type.Name == CropWidget.TypeName && spec.Widget!.Kind == WidgetKind.Json, compositor = spec.Type.Name == CompositorEditor.TypeName,
+                crop = spec.Type.Name == CropWidget.TypeName && spec.Widget!.Kind == WidgetKind.Json, compositor = spec.Type.Name == CompositorEditor.TypeName, view3d = spec.Type.Name == WidgetRow.View3DType,
                 painterRow = spec.Widget!.WidgetType == PainterWidget.TypeName;
             var (canvasW, canvasH) = boxes ? BoxesWidget.CanvasSize(node.Widgets) : (1, 1);
             double h = curve ? Math.Clamp((width - 2 * Padding) * 0.8, 120, 320)
@@ -158,7 +161,7 @@ public static class NodeLayout
                 : painterRow ? PainterWidget.Height(width - 2 * Padding, node.PainterBrush.Tool, graph.LinkInto(node.Id, "image") is not null) + 4
                 : spec.Widget!.Multiline ? MultilineWidgetHeight : WidgetRowHeight;
             var bounds = new Rect(node.X + Padding, y, width - 2 * Padding, h - 4);
-            widgets.Add(new WidgetRow(spec.Name, spec.Widget!, bounds) { IsCurve = curve, IsBoxes = boxes, IsCrop = crop, IsCompositor = compositor, IsPainter = painterRow, Label = compositor ? CompositorEditor.OpenLabel : spec.Label ?? (spec.DynamicParent is null ? spec.Name : Label(spec.Name)) });
+            widgets.Add(new WidgetRow(spec.Name, spec.Widget!, bounds) { IsCurve = curve, IsBoxes = boxes, IsCrop = crop, IsCompositor = compositor, IsView3D = view3d, IsPainter = painterRow, Label = compositor ? CompositorEditor.OpenLabel : view3d ? WidgetRow.View3DLabel : spec.Label ?? (spec.DynamicParent is null ? spec.Name : Label(spec.Name)) });
             // The drop target for linking a value into this widget: the left edge of its row.
             inputs.Add(new SlotGeometry(SlotKind.Input, spec.Name, inputs.Count, spec.Type, new Point(node.X, bounds.Center.Y), true, false));
             y += h;

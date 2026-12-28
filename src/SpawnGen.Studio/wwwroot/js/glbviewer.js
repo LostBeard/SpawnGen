@@ -195,29 +195,35 @@
     }
 
     // Opens the viewer over the page. Resolves when it is closed. `url` is anything fetch can read (a data URL, or a same-origin file).
-    window.spawngenView3D = function (url, title) {
+    window.spawngenView3D = (url, title) => open(url, title, null);
+
+    // The same viewer to choose a camera with. `options`: a JSON text with `camera` (a camera_info to start from, or null) and `aspect` (width / height of the picture it is for, shown as a frame).
+    // Resolves to the text of a camera_info ("Use this view"), "null" ("Automatic") or null when it is closed without a choice.
+    window.spawngenChooseView3D = (url, title, options) => { const o = JSON.parse(options); return open(url, title, { camera: o.camera || null, aspect: o.aspect > 0 ? o.aspect : 1 }); };
+
+    function open(url, title, pick) {
         return new Promise(async resolve => {
             const root = document.createElement("div");
             root.className = "glbviewer";
             root.innerHTML = '<div class="gv-bar"><span class="gv-title"></span><span class="gv-hint">drag: orbit · right drag: pan · wheel: zoom · double-click: fit</span>' +
-                '<span class="gv-spacer"></span><button class="gv-download">Download</button><button class="gv-close">Close</button></div>' +
-                '<canvas class="gv-canvas"></canvas><div class="gv-status">Loading...</div>';
+                '<span class="gv-spacer"></span>' + (pick ? '<button class="gv-auto">Automatic</button><button class="gv-use primary">Use this view</button>' : '<button class="gv-download">Download</button>') + '<button class="gv-close">Close</button></div>' +
+                '<canvas class="gv-canvas"></canvas>' + (pick ? '<div class="gv-frame"></div>' : '') + '<div class="gv-status">Loading...</div>';
             root.querySelector(".gv-title").textContent = title || "3D model";
             document.body.appendChild(root);
             const canvas = root.querySelector(".gv-canvas"), status = root.querySelector(".gv-status");
             let raf = 0, disposed = false;
-            const finish = () => {
+            const finish = result => {
                 if (disposed) return;
                 disposed = true;
                 cancelAnimationFrame(raf);
                 document.removeEventListener("keydown", onKey);
                 root.remove();
-                resolve();
+                resolve(typeof result === "string" ? result : null);
             };
             const onKey = e => { if (e.key === "Escape") { e.preventDefault(); finish(); } };
             document.addEventListener("keydown", onKey);
-            root.querySelector(".gv-close").onclick = finish;
-            root.querySelector(".gv-download").onclick = () => {
+            root.querySelector(".gv-close").onclick = () => finish();
+            if (!pick) root.querySelector(".gv-download").onclick = () => {
                 const a = document.createElement("a"); a.href = url; a.download = (title || "model") + ".glb"; document.body.appendChild(a); a.click(); a.remove();
             };
             try {
@@ -236,7 +242,22 @@
                 const centre = [0, 1, 2].map(i => (model.min[i] + model.max[i]) / 2);
                 const radius = Math.max(1e-6, Math.hypot(model.max[0] - model.min[0], model.max[1] - model.min[1], model.max[2] - model.min[2]) / 2);
                 let yaw = 0.6, pitch = 0.25, dist = radius * 2.6, target = centre.slice();
-                const fit = () => { yaw = 0.6; pitch = 0.25; dist = radius * 2.6; target = centre.slice(); };
+                // choosing: the frame is the picture, its height has the camera's field of view (35 degrees as Create Camera Info, unless the saved camera says another)
+                const DEG = Math.PI / 180, saved = pick && pick.camera && pick.camera.position ? pick.camera : null, lens = pick ? 2 * Math.atan(Math.tan((saved && saved.fov > 0 ? saved.fov : 35) * DEG / 2) / (saved && saved.zoom > 0 ? saved.zoom : 1)) : 0.8;
+                const far = pick ? radius / Math.sin(lens / 2) / Math.min(1, pick.aspect) : radius * 2.6; dist = far;
+                const fit = () => { yaw = pick ? 0 : 0.6; pitch = pick ? 0 : 0.25; dist = far; target = centre.slice(); };
+                if (pick) fit();
+                if (saved) {
+                    const p = ["x", "y", "z"].map(k => +saved.position[k] || 0); target = ["x", "y", "z"].map(k => +(saved.target || {})[k] || 0); const d = p.map((v, i) => v - target[i]); dist = Math.max(1e-6, Math.hypot(...d)); yaw = Math.atan2(d[0], d[2]); pitch = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, d[1] / dist)))));
+                }
+                const eyeOf = () => [target[0] + dist * Math.cos(pitch) * Math.sin(yaw), target[1] + dist * Math.sin(pitch), target[2] + dist * Math.cos(pitch) * Math.cos(yaw)];
+                if (pick) {
+                    root.querySelector(".gv-auto").onclick = () => finish("null");
+                    root.querySelector(".gv-use").onclick = () => {
+                        const xyz = v => ({ x: v[0], y: v[1], z: v[2] }), cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cp = Math.cos(-pitch / 2), sp = Math.sin(-pitch / 2);
+                        finish(JSON.stringify({ position: xyz(eyeOf()), target: xyz(target), quaternion: { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp }, fov: saved && saved.fov > 0 ? saved.fov : 35, cameraType: "perspective", zoom: saved && saved.zoom > 0 ? saved.zoom : 1 }));
+                    };
+                }
 
                 let dragging = null;
                 canvas.oncontextmenu = e => e.preventDefault();
@@ -267,9 +288,15 @@
                     gl.clearColor(0.13, 0.13, 0.14, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
                     gl.enable(gl.DEPTH_TEST);
                     gl.useProgram(program);
-                    const eye = [target[0] + dist * Math.cos(pitch) * Math.sin(yaw), target[1] + dist * Math.sin(pitch), target[2] + dist * Math.cos(pitch) * Math.cos(yaw)];
+                    const eye = eyeOf();
+                    // a frame as large as fits, with a margin; the canvas shows more than it on all sides
+                    let angle = 0.8;
+                    if (pick) {
+                        const part = Math.min(0.92, 0.92 * (w / h) / pick.aspect), frame = root.querySelector(".gv-frame"), fh = canvas.clientHeight * part, fw = fh * pick.aspect; angle = 2 * Math.atan(Math.tan(lens / 2) / part);
+                        frame.style.cssText = `width:${fw}px;height:${fh}px;left:${canvas.offsetLeft + (canvas.clientWidth - fw) / 2}px;top:${canvas.offsetTop + (canvas.clientHeight - fh) / 2}px`;
+                    }
                     gl.uniformMatrix4fv(uniforms.view, false, lookAt(eye, target));
-                    gl.uniformMatrix4fv(uniforms.proj, false, perspective(0.8, w / h, radius * 0.02, radius * 60));
+                    gl.uniformMatrix4fv(uniforms.proj, false, perspective(angle, w / h, Math.min(radius * 0.02, dist * 0.02), Math.max(radius * 60, dist * 4)));
                     for (const item of model.items) {
                         gl.uniformMatrix4fv(uniforms.model, false, item.model);
                         gl.uniform4fv(uniforms.base, item.base);

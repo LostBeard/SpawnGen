@@ -1,0 +1,86 @@
+[
+ [
+  45,
+  30,
+  5.0,
+  "front-right quarter view elevated shot medium shot",
+  {
+   "position": {
+    "x": 3.6742346141747677,
+    "y": 2.9999999999999996,
+    "z": 3.6742346141747677
+   },
+   "target": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "zoom": 1.4375,
+   "cameraType": "perspective",
+   "fov": 35.0
+  }
+ ],
+ [
+  200,
+  -20,
+  2.0,
+  "back view low-angle shot medium shot",
+  {
+   "position": {
+    "x": -1.9283628290596175,
+    "y": -2.0521208599540124,
+    "z": -5.298133329356935
+   },
+   "target": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "zoom": 1.175,
+   "cameraType": "perspective",
+   "fov": 35.0
+  }
+ ],
+ [
+  359,
+  60,
+  9.5,
+  "front view high-angle shot close-up",
+  {
+   "position": {
+    "x": -0.052357219311850695,
+    "y": 5.196152422706632,
+    "z": 2.9995430854691745
+   },
+   "target": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "zoom": 1.8312499999999998,
+   "cameraType": "perspective",
+   "fov": 35.0
+  }
+ ],
+ [
+  360,
+  -30,
+  0.0,
+  "front view low-angle shot wide shot",
+  {
+   "position": {
+    "x": -1.2726902864698884e-15,
+    "y": -2.9999999999999996,
+    "z": 5.196152422706632
+   },
+   "target": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "zoom": 1.0,
+   "cameraType": "perspective",
+   "fov": 35.0
+  }
+ ]
+]

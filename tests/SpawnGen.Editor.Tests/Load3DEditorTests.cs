@@ -19,6 +19,7 @@ public class Load3DEditorTests
         var doc = new EditorDocument(new NodeRegistry().AddAssembly(typeof(SaveGLB).Assembly)); var warnings = ComfyWorkflow.Load(json, doc); Assert.That(warnings, Is.Empty);
         var node = doc.Graph.FindNode(1)!; Assert.That((node.Widgets["model_file"], Convert.ToInt64(node.Widgets["width"]), Convert.ToInt64(node.Widgets["height"])), Is.EqualTo(((object)"frog.obj", 640L, 480L)));
         var saved = JsonNode.Parse(ComfyWorkflow.Save(doc, t => t.Length * 7))!["nodes"]!.AsArray().First(n => (int)n!["id"]! == 1)!["widgets_values"]!.AsArray(); Assert.That(((string?)saved[0], (int?)saved[2], (int?)saved[3]), Is.EqualTo(("frog.obj", 640, 480)), "and is saved in the same places");
+        var row = NodeLayout.Compute(node, doc.Registry.GetSchema("Load3DAdvanced")!, doc.Graph).Widgets.Single(w => w.Name == "viewport_state"); Assert.That((row.IsView3D, row.Label), Is.EqualTo((true, "Choose the view")));
         Assert.That(UploadWidget.ComboFor(doc.Registry.GetSchema("Load3DAdvanced")!)?.Name, Is.EqualTo("model_file")); Assert.That(UploadWidget.Accept("file"), Is.EqualTo(string.Join(",", Load3DAdvanced.Extensions)));
     }
 }

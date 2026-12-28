@@ -2004,6 +2004,11 @@
             OpenCompositorFor(node, name);
             return;
         }
+        if (_view.Hits.Geometry(node).Widgets.FirstOrDefault(w => w.Name == name) is { IsView3D: true })
+        {
+            _ = ChooseViewAsync(node, name);
+            return;
+        }
         // The node's own widget list: it includes widgets that are not in the schema (a dynamic combo's chosen inputs, Custom Combo's options).
         var spec = name == ControlAfterGenerate.Name ? ControlAfterGenerate.Spec
             : Registry.GetSchema(node.ClassType) is { } schema ? NodeLayout.OrderedInputs(schema, node.Widgets).FirstOrDefault(i => i.Name == name)?.Widget : null;

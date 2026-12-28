@@ -46,7 +46,25 @@ public class RenderMeshTests
         using var runtime = new MlRuntime(new FolderModelSource(Path.GetTempPath())); var mesh = Read("a.glb"); var camera = Orbit(35, 20, 8); var a = await MeshRender.DrawAsync(new HostRays(), mesh, "texture", 256, 192, [0, 0, 0], camera); var t = System.Diagnostics.Stopwatch.StartNew(); var b = await MeshRender.DrawAsync(new DeviceRays(runtime.Accelerator), mesh, "texture", 256, 192, [0, 0, 0], camera); int other = 0; for (int i = 0; i < a.Image.Data.Length; i++) if (Math.Abs(a.Image.Data[i] - b.Image.Data[i]) > 1e-3) other++; TestContext.Out.WriteLine($"{other} values differ, {t.ElapsedMilliseconds} ms"); Assert.That(other, Is.LessThan(150)); Assert.That(a.Mask.Data.Sum(), Is.GreaterThan(1000));
     }
 
-    [TestCase("RenderMesh")] [TestCase("CreateCameraInfo")]
+    [Test]
+    public void The_angle_in_words_is_ComfyUIs()
+    {
+        var node = new CameraAngle(); foreach (var c in JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "angle.json")))!.AsArray()) { var (camera, prompt) = node.Execute((long)c![0]!, (long)c[1]!, (double)c[2]!); Assert.That(prompt, Is.EqualTo((string?)c[3])); var mine = JsonNode.Parse(JsonSerializer.Serialize(camera))!; Assert.That(mine.AsObject().Select(p => p.Key).Order(), Is.EqualTo(c[4]!.AsObject().Select(p => p.Key).Order())); foreach (var k in "xyz") Assert.That((double)mine["position"]![$"{k}"]!, Is.EqualTo((double)c[4]!["position"]![$"{k}"]!).Within(1e-5)); Assert.That((double)mine["zoom"]!, Is.EqualTo((double)c[4]!["zoom"]!).Within(1e-9)); }
+        string Words(long h, long v, double z) => node.Execute(h, v, z).Prompt; string[] at = [Words(22, 0, 5), Words(23, 0, 5), Words(337, 0, 5), Words(338, 0, 5), Words(0, -16, 5), Words(0, -15, 5), Words(0, 14, 5), Words(0, 15, 5), Words(0, 44, 5), Words(0, 45, 5), Words(0, 0, 1.9), Words(0, 0, 2), Words(0, 0, 5.9), Words(0, 0, 6)];
+        Assert.That(at.Select(s => s.Replace(" shot", "").Replace(" view", "")), Is.EqualTo(new[] { "front eye-level medium", "front-right quarter eye-level medium", "front-left quarter eye-level medium", "front eye-level medium", "front low-angle medium", "front eye-level medium", "front eye-level medium", "front elevated medium", "front elevated medium", "front high-angle medium", "front eye-level wide", "front eye-level medium", "front eye-level medium", "front eye-level close-up" }));
+    }
+
+    [Test]
+    public async Task Preview_and_save_pass_the_view_on()
+    {
+        var store = new MemoryResultStore(); var services = new One(store); var model = new Model3D(File.ReadAllBytes(Path.Combine(Folder, "in", "a.glb"))); var camera = Orbit(35, 20, 4).ToValue(); var other = Orbit(0, 0, 4).ToValue(); var state = new DictValue { ["camera_info"] = camera };
+        var a = await new Preview3DAdvanced().ExecuteAsync(model, services, state, 640, 480); Assert.That((a.Camera, a.Width, a.Height, a.Model), Is.EqualTo((camera, 640L, 480L, model))); Assert.That(((List<object?>)a.Ui["camera_info"]!)[0], Is.SameAs(camera)); Assert.That((a.Info as ArrayValue)!, Is.Empty);
+        Assert.That((await new Preview3DAdvanced().ExecuteAsync(model, services, state, camera_info: other)).Camera, Is.SameAs(other), "a connected camera comes first"); Assert.That((await new Preview3DAdvanced().ExecuteAsync(model, services, JsonLiteral.ToJson(state))).Camera, Is.Not.Null, "the state as its text"); Assert.That((await new Preview3DAdvanced().ExecuteAsync(model, services, "")).Camera, Is.Null);
+        var s = await new Save3DAdvanced().ExecuteAsync(model, services, "adv/x", state); Assert.That(((ResultFile)((List<object>)s.Ui["3d"]!)[0]).Filename, Is.EqualTo("x_00001.glb"));
+    }
+    sealed class One(object one) : IServiceProvider { public object? GetService(Type type) => type.IsInstanceOfType(one) ? one : null; }
+
+    [TestCase("RenderMesh")] [TestCase("CreateCameraInfo")] [TestCase("CameraAngle")]
     public void The_node_has_ComfyUIs_inputs(string name)
     {
         var mine = new NodeRegistry().AddAssembly(typeof(SaveGLB).Assembly).AddAssembly(typeof(RenderMesh).Assembly).GetSchema(name)!; var theirs = JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "object_info_camera.json")))![name]!; Assert.That((mine.DisplayName, mine.Category), Is.EqualTo(((string?)theirs["display_name"], (string?)theirs["category"]))); Assert.That(mine.Outputs.Select(o => o.Name), Is.EqualTo(theirs["output_name"]!.AsArray().Select(o => (string?)o)));

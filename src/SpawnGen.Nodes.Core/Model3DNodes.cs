@@ -46,7 +46,7 @@ public sealed class Preview3DModel
 /// <summary>
 /// Load 3D (Advanced): a 3D file of the input folder, as it is. Measured with ComfyUI (bef11fc, 2026-12-27): the file's bytes and extension unchanged; model_3d_info and camera_info are those of the
 /// viewport's saved state, [] and None without one; width and height are passed on; "none" gives no model; a missing file is refused by its name. ComfyUI lists the files of input/3d only. Here all of the input
-/// folder's are listed, because SpawnGen stores an upload there and ComfyUI's own templates name files there. The viewport itself (moving the camera in the node) is not there yet: its saved state is kept and used.
+/// folder's are listed, because SpawnGen stores an upload there and ComfyUI's own templates name files there. The Studio's "Choose the view" button writes the viewport's state.
 /// </summary>
 [Node("Load3DAdvanced", Category = "3d", DisplayName = "Load 3D (Advanced)", OutputNames = ["model_3d", "model_3d_info", "camera_info", "width", "height"],
     OutputTypes = [null, "LOAD3D_MODEL_INFO", "LOAD3D_CAMERA", null, null], Description = "Loads a 3D file: GLB, GLTF, OBJ, STL and others. To change the model, connect it to Get 3D Components.")]
@@ -64,16 +64,44 @@ public sealed class Load3DAdvanced
     }
 
     public async Task<(Model3D? Model, object? Info, object? Camera, long Width, long Height)> ExecuteAsync(
-        [Input(OptionsProvider = nameof(ModelNames), Upload = "file")] string model_file, [Input(Type = "LOAD_3D", Json = "{}", Hidden = true)] object? viewport_state = null,
+        [Input(OptionsProvider = nameof(ModelNames), Upload = "file")] string model_file, [Input(Type = "LOAD_3D", Json = "{}")] object? viewport_state = null,
         [Input(Min = 1, Max = 4096, Tooltip = "Render width of the viewport in pixels.")] long width = 1024, [Input(Min = 1, Max = 4096, Tooltip = "Render height of the viewport in pixels.")] long height = 1024)
     {
-        var state = viewport_state as DictValue; object? Saved(string name) => state is not null && state.TryGetValue(name, out var v) ? v : null;
         Model3D? model = null;
         if (model_file is not ("none" or ""))
         {
             var (name, _) = InputFiles.Annotated(model_file); if (!IsModel(name) || !InputFiles.Store.Exists(name)) throw new FileNotFoundException($"Invalid 3D model file: {model_file}");
             model = new Model3D(await InputFiles.Store.ReadAsync(name), Path.GetExtension(name).TrimStart('.').ToLowerInvariant());
         }
-        return (model, Saved("model_3d_info") ?? new ArrayValue(), Saved("camera_info"), width, height);
+        return (model, View3D.Saved(viewport_state, "model_3d_info") ?? new ArrayValue(), View3D.Saved(viewport_state, "camera_info"), width, height);
     }
+}
+
+/// <summary>What the 3D nodes with a viewport share.</summary>
+public static class View3D
+{
+    /// <summary>A part of a viewport's saved state (a value, or its text), null without it.</summary>
+    public static object? Saved(object? state, string name) { if (state is string text) state = JsonLiteral.TryParse(text, out var parsed) ? parsed : null; return state is DictValue d && d.TryGetValue(name, out var v) ? v : null; }
+
+    internal static async Task<(UiOutput Ui, Model3D Model, object Info, object? Camera, long Width, long Height)> ShowAsync(Model3D model, object? state, object? info, object? camera, long width, long height, Func<Task<ResultFile>> save)
+    {
+        // a connected camera or placement comes before the one chosen in the node (measured)
+        camera ??= Saved(state, "camera_info"); info ??= Saved(state, "model_3d_info") ?? new ArrayValue(); var ui = new UiOutput("3d", new List<object> { await save() }); ui["camera_info"] = new List<object?> { camera }; ui["model_3d_info"] = info is IEnumerable<object?> list ? list.ToList() : new List<object?> { info }; return (ui, model, info, camera, width, height);
+    }
+}
+
+/// <summary>Preview 3D (Advanced): shows a model and passes it on with the view chosen in the node. Measured with ComfyUI (bef11fc, 2026-12-28; Fixtures/mesh3d/adv.py).</summary>
+[Node("Preview3DAdvanced", Category = "3d", DisplayName = "Preview 3D (Advanced)", IsOutput = true, OutputNames = ["model_3d", "model_3d_info", "camera_info", "width", "height"], OutputTypes = [null, "LOAD3D_MODEL_INFO", "LOAD3D_CAMERA", null, null], Description = "Shows a 3D model. Choose the view in the node and connect camera_info to Render Mesh to get a picture from there.")]
+public sealed class Preview3DAdvanced
+{
+    public Task<(UiOutput Ui, Model3D Model, object Info, object? Camera, long Width, long Height)> ExecuteAsync([Input(Type = "FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_FBX,FILE_3D_OBJ,FILE_3D_STL,FILE_3D_USDZ,FILE_3D")] Model3D model_3d, IServiceProvider services, [Input(Type = "LOAD_3D", Json = "{}")] object? viewport_state = null, [Input(Min = 1, Max = 4096, Tooltip = "Width of the picture the view is for.")] long width = 1024, [Input(Min = 1, Max = 4096, Tooltip = "Height of the picture the view is for.")] long height = 1024,
+        [Input(Type = "LOAD3D_MODEL_INFO")] object? model_3d_info = null, [Input(Type = "LOAD3D_CAMERA", Tooltip = "Comes before the view chosen in the node.")] object? camera_info = null) => View3D.ShowAsync(model_3d, viewport_state, model_3d_info, camera_info, width, height, () => Results.For(services).SaveAsync("temp", "preview3d_advanced", model_3d.Bytes, model_3d.Extension));
+}
+
+/// <summary>Save 3D (Advanced): as <see cref="Preview3DAdvanced"/>, and keeps the file (prefix_00001.glb, without the "_" of Save 3D Model).</summary>
+[Node("Save3DAdvanced", Category = "3d", DisplayName = "Save 3D (Advanced)", IsOutput = true, OutputNames = ["model_3d", "model_3d_info", "camera_info", "width", "height"], OutputTypes = [null, "LOAD3D_MODEL_INFO", "LOAD3D_CAMERA", null, null], Description = "Saves a 3D model and passes it on with the view chosen in the node.")]
+public sealed class Save3DAdvanced
+{
+    public Task<(UiOutput Ui, Model3D Model, object Info, object? Camera, long Width, long Height)> ExecuteAsync([Input(Type = "FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_FBX,FILE_3D_OBJ,FILE_3D_STL,FILE_3D_USDZ,FILE_3D")] Model3D model_3d, IServiceProvider services, string filename_prefix = "3d/ComfyUI", [Input(Type = "LOAD_3D", Json = "{}")] object? viewport_state = null, [Input(Min = 1, Max = 4096, Tooltip = "Width of the picture the view is for.")] long width = 1024, [Input(Min = 1, Max = 4096, Tooltip = "Height of the picture the view is for.")] long height = 1024,
+        [Input(Type = "LOAD3D_MODEL_INFO")] object? model_3d_info = null, [Input(Type = "LOAD3D_CAMERA", Tooltip = "Comes before the view chosen in the node.")] object? camera_info = null) => View3D.ShowAsync(model_3d, viewport_state, model_3d_info, camera_info, width, height, () => Results.For(services).SaveAsync("output", filename_prefix, model_3d.Bytes, model_3d.Extension, trailingUnderscore: false));
 }

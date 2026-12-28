@@ -148,7 +148,8 @@ public sealed class FaceFinder
         _start = new int[count.Length]; Array.Copy(count, 0, _start, 1, count.Length - 1);      // after the second pass count[i] is where i ends
     }
     /// <summary>The grid for a kernel: its corner, the cells' size and number, where each cell's faces begin, the faces, and of each face a corner and the two edges from it.</summary>
-    public (Vector3 Low, float Cell, int X, int Y, int Z, int[] Start, int[] List, float[] Corners) Data() { var corners = new float[_normal.Length * 9]; for (int f = 0; f < _normal.Length; f++) { var (a, b, c) = Corners(f); a.CopyTo(corners, f * 9); (b - a).CopyTo(corners, f * 9 + 3); (c - a).CopyTo(corners, f * 9 + 6); } return (_low, _cell, _x, _y, _z, _start, _list, corners); }
+    public sealed record GridData(Vector3 Low, float Cell, int X, int Y, int Z, int[] Start, int[] List, float[] Corners);
+    public GridData Data() { var corners = new float[_normal.Length * 9]; for (int f = 0; f < _normal.Length; f++) { var (a, b, c) = Corners(f); a.CopyTo(corners, f * 9); (b - a).CopyTo(corners, f * 9 + 3); (c - a).CopyTo(corners, f * 9 + 6); } return new(_low, _cell, _x, _y, _z, _start, _list, corners); }
     (Vector3, Vector3, Vector3) Corners(int f) => (MeshFiles.At(_mesh.Vertices, _mesh.Faces[f * 3]), MeshFiles.At(_mesh.Vertices, _mesh.Faces[f * 3 + 1]), MeshFiles.At(_mesh.Vertices, _mesh.Faces[f * 3 + 2]));
     (int, int, int) Cell(Vector3 p) => (Math.Clamp((int)((p.X - _low.X) / _cell), 0, _x - 1), Math.Clamp((int)((p.Y - _low.Y) / _cell), 0, _y - 1), Math.Clamp((int)((p.Z - _low.Z) / _cell), 0, _z - 1));
 

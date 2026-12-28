@@ -12,24 +12,28 @@ public sealed class DeviceRays(Accelerator accelerator) : IMeshRays
 {
     const int Places = 65536, RaysAtOnce = 8;
 
+    // In the browser both kernels start with boxed arguments and no launcher delegate exists at all. Creating one (ILGPU's stream loaders make a closure per combination of parameter types) killed the page in the AOT build, and only there: mono looks
+    // the closure up among its compiled generic instances and dies on another entry in the same slot (mono_marshal_get_delegate_invoke, loader.c:1826, 2026-12-28). Which combinations it hits changes with every build, so only an AOT build can show it.
+    static void Start(Accelerator accelerator, Kernel boxed, int count, params object[] args) => boxed.LaunchBoxed(accelerator.DefaultStream, new Index1D(count), args);
+
     sealed class Grid : IDisposable
     {
         public readonly MemoryBuffer1D<float, Stride1D.Dense> Info, Corners; public readonly MemoryBuffer1D<int, Stride1D.Dense> Start, List;
-        public Grid(Accelerator a, FaceFinder f, float near, float far, bool front) { var (low, cell, x, y, z, start, list, corners) = f.Data(); Info = a.Allocate1D(new[] { low.X, low.Y, low.Z, cell, x, y, z, near, far, front ? 1f : 0 }); Start = a.Allocate1D(start); List = a.Allocate1D(list.Length > 0 ? list : [0]); Corners = a.Allocate1D(corners); }
+        public Grid(Accelerator a, FaceFinder f, float near, float far, bool front) { var d = f.Data(); Info = a.Allocate1D(new[] { d.Low.X, d.Low.Y, d.Low.Z, d.Cell, d.X, d.Y, d.Z, near, far, front ? 1f : 0 }); Start = a.Allocate1D(d.Start); List = a.Allocate1D(d.List.Length > 0 ? d.List : [0]); Corners = a.Allocate1D(d.Corners); }
         public void Dispose() { Info.Dispose(); Start.Dispose(); List.Dispose(); Corners.Dispose(); }
     }
 
     public async Task<float[]> FacingAsync(FaceFinder finder, float[] places, float band, bool front, CancellationToken ct)
     {
-        int n = places.Length / IMeshRays.Stride; if (n == 0) return []; using var grid = new Grid(accelerator, finder, 0, band, front); using var at = accelerator.Allocate1D(places); using var hits = accelerator.Allocate1D<float>(n * 4L); var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, FV, IV, IV, FV, FV, FV, int>(FacingKernel);
-        for (int first = 0; first < n; first += Places) { kernel(Math.Min(Places, n - first), grid.Info.View, grid.Start.View, grid.List.View, grid.Corners.View, at.View, hits.View, first); await accelerator.SynchronizeAsync(); ct.ThrowIfCancellationRequested(); }
+        int n = places.Length / IMeshRays.Stride; if (n == 0) return []; using var grid = new Grid(accelerator, finder, 0, band, front); using var at = accelerator.Allocate1D(places); using var hits = accelerator.Allocate1D<float>(n * 4L); Action<Index1D, FV, IV, IV, FV, FV, FV, int> code = FacingKernel; var boxed = accelerator.LoadBoxedLaunchAutoGroupedKernel(code.Method, out _); var kernel = boxed is null ? accelerator.LoadAutoGroupedStreamKernel(code) : null;
+        for (int first = 0; first < n; first += Places) { int count = Math.Min(Places, n - first); if (boxed is not null) Start(accelerator, boxed, count, grid.Info.View, grid.Start.View, grid.List.View, grid.Corners.View, at.View, hits.View, first); else kernel!(count, grid.Info.View, grid.Start.View, grid.List.View, grid.Corners.View, at.View, hits.View, first); await accelerator.SynchronizeAsync(); ct.ThrowIfCancellationRequested(); }
         return await hits.CopyToHostAsync();
     }
 
     public async Task<int[]> BlockedAsync(FaceFinder finder, float[] places, float[] rays, float near, float far, CancellationToken ct)
     {
-        int n = places.Length / IMeshRays.Stride, m = rays.Length / 3; if (n == 0) return []; using var grid = new Grid(accelerator, finder, near, far, false); using var at = accelerator.Allocate1D(places); using var way = accelerator.Allocate1D(rays); using var blocked = accelerator.Allocate1D<int>(n); blocked.MemSetToZero(); var kernel = accelerator.LoadAutoGroupedStreamKernel<Index1D, FV, IV, IV, FV, FV, FV, IV, int, int, int>(BlockedKernel);
-        for (int first = 0; first < n; first += Places) for (int ray = 0; ray < m; ray += RaysAtOnce) { kernel(Math.Min(Places, n - first), grid.Info.View, grid.Start.View, grid.List.View, grid.Corners.View, at.View, way.View, blocked.View, first, ray, Math.Min(m, ray + RaysAtOnce)); await accelerator.SynchronizeAsync(); ct.ThrowIfCancellationRequested(); }
+        int n = places.Length / IMeshRays.Stride, m = rays.Length / 3; if (n == 0) return []; using var grid = new Grid(accelerator, finder, near, far, false); using var at = accelerator.Allocate1D(places); using var way = accelerator.Allocate1D(rays); using var blocked = accelerator.Allocate1D<int>(n); blocked.MemSetToZero(); Action<Index1D, FV, IV, IV, FV, FV, FV, IV, int, int, int> code = BlockedKernel; var boxed = accelerator.LoadBoxedLaunchAutoGroupedKernel(code.Method, out _); var kernel = boxed is null ? accelerator.LoadAutoGroupedStreamKernel(code) : null;
+        for (int first = 0; first < n; first += Places) for (int ray = 0; ray < m; ray += RaysAtOnce) { int count = Math.Min(Places, n - first), end = Math.Min(m, ray + RaysAtOnce); if (boxed is not null) Start(accelerator, boxed, count, grid.Info.View, grid.Start.View, grid.List.View, grid.Corners.View, at.View, way.View, blocked.View, first, ray, end); else kernel!(count, grid.Info.View, grid.Start.View, grid.List.View, grid.Corners.View, at.View, way.View, blocked.View, first, ray, end); await accelerator.SynchronizeAsync(); ct.ThrowIfCancellationRequested(); }
         return await blocked.CopyToHostAsync();
     }
 

@@ -5,7 +5,7 @@ const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'] }), page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   const problems = [], results = []; page.on('console', m => { if (m.type() === 'error') problems.push(m.text().slice(0, 300)); }); page.on('pageerror', e => problems.push('PAGEERROR ' + e.message.slice(0, 300)));
-  const check = (name, ok, detail) => { results.push(!!ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + String(detail).slice(0, 300) + ']' : '')); }, toast = async () => (await page.locator('.toast').count()) ? (await page.textContent('.toast')).trim() : '';
+  const check = (name, ok, detail) => { results.push(!!ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + String(detail).slice(0, 300) + ']' : '')); }, toast = async () => page.evaluate(() => (document.querySelector('.toast')?.textContent || '').trim());
   const cube = path.join(OUT, 'load3d-cube.glb'), obj = path.join(OUT, 'load3d-square.obj'); fs.writeFileSync(cube, cubeGlb()); fs.writeFileSync(obj, 'v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n');
   await page.goto(URL); await page.waitForSelector('canvas'); await page.waitForTimeout(3500);
   await page.setInputFiles('.toolbar label:has-text("Open") input[type=file]', path.join(__dirname, 'load3d.json')); await page.waitForTimeout(1500);

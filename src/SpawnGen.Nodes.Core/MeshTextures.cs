@@ -86,7 +86,7 @@ public static class MeshTextures
     /// <paramref name="from"/> that faces the same way, and takes what that one shows: picture x colour at the points x the material's factors, without the factors <paramref name="to"/> has itself.
     /// By glTF 2.0 (3.9.2) points' colours and factors are linear and the colour picture is sRGB.
     /// </summary>
-    public static (ImageBatch Base, ImageBatch Metallic, ImageBatch Roughness, ImageBatch Occlusion) Bake(Mesh3D to, Mesh3D from, int size, CancellationToken ct = default)
+    public static async Task<(ImageBatch Base, ImageBatch Metallic, ImageBatch Roughness, ImageBatch Occlusion)> BakeAsync(Mesh3D to, Mesh3D from, int size, CancellationToken ct = default)
     {
         if (from.BaseColor is null && from.Colors is null) throw new ArgumentException("Bake Texture from Mesh: the source has neither a picture nor colors at its points."); if (from.BaseColor is not null && from.Uvs is null) throw new ArgumentException("Bake Texture from Mesh: the source has a picture but no UVs.");
         var (face, shares) = Lay(to, size); var finder = new FaceFinder(from); var picture = from.BaseColor is { } b ? ToImage(b) : null; var rough = from.MetallicRoughness is { } m && from.Uvs is not null ? ToImage(m) : null; ImageBatch Empty(float v) { var i = new ImageBatch(1, size, size, 3); if (v != 0) Array.Fill(i.Data, v); return i; } ImageBatch color = Empty(0), metal = Empty(0), roughness = Empty(0), occlusion = Empty(1); int cs = from.ColorSize;
@@ -102,7 +102,7 @@ public static class MeshTextures
                 for (int k = 0; k < 3; k++) color.Data[i * 3 + k] = value[k];
             }
         }
-        if (OperatingSystem.IsBrowser()) for (int y = 0; y < size; y++) { ct.ThrowIfCancellationRequested(); Row(y); } else Parallel.For(0, size, new ParallelOptions { CancellationToken = ct }, Row);
+        await Breathing.RowsAsync(size, ct, Row);
         Spread([color, metal, roughness, occlusion], face); return (color, metal, roughness, occlusion);
     }
 
@@ -147,6 +147,8 @@ public sealed class FaceFinder
         }
         _start = new int[count.Length]; Array.Copy(count, 0, _start, 1, count.Length - 1);      // after the second pass count[i] is where i ends
     }
+    /// <summary>The grid for a kernel: its corner, the cells' size and number, where each cell's faces begin, the faces, and of each face a corner and the two edges from it.</summary>
+    public (Vector3 Low, float Cell, int X, int Y, int Z, int[] Start, int[] List, float[] Corners) Data() { var corners = new float[_normal.Length * 9]; for (int f = 0; f < _normal.Length; f++) { var (a, b, c) = Corners(f); a.CopyTo(corners, f * 9); (b - a).CopyTo(corners, f * 9 + 3); (c - a).CopyTo(corners, f * 9 + 6); } return (_low, _cell, _x, _y, _z, _start, _list, corners); }
     (Vector3, Vector3, Vector3) Corners(int f) => (MeshFiles.At(_mesh.Vertices, _mesh.Faces[f * 3]), MeshFiles.At(_mesh.Vertices, _mesh.Faces[f * 3 + 1]), MeshFiles.At(_mesh.Vertices, _mesh.Faces[f * 3 + 2]));
     (int, int, int) Cell(Vector3 p) => (Math.Clamp((int)((p.X - _low.X) / _cell), 0, _x - 1), Math.Clamp((int)((p.Y - _low.Y) / _cell), 0, _y - 1), Math.Clamp((int)((p.Z - _low.Z) / _cell), 0, _z - 1));
 
@@ -222,6 +224,6 @@ public sealed class RenderUVAtlas { public ImageBatch Execute(Mesh3D mesh, [Inpu
     "Draws the picture of one mesh for another of the same shape, so that a remeshed or decimated model looks like the original again. The new mesh needs UVs (Unwrap Mesh UVs); connect the images to Apply Texture to Mesh.")]
 public sealed class BakeTextureFromMesh
 {
-    public (ImageBatch, ImageBatch, ImageBatch, ImageBatch) Execute([Input(Tooltip = "The new mesh, with UVs, that gets the picture.")] Mesh3D mesh, [Input(Tooltip = "The original with its picture, or with colors at its points. It has to lie at the same place.")] Mesh3D source, NodeContext context, [Input(Min = 64, Max = 8192, Step = 64)] long texture_size = 1024)
-    { var b = MeshTextures.Bake(mesh, source, (int)texture_size, context.CancellationToken); return (b.Base, b.Metallic, b.Roughness, b.Occlusion); }
+    public async Task<(ImageBatch, ImageBatch, ImageBatch, ImageBatch)> ExecuteAsync([Input(Tooltip = "The new mesh, with UVs, that gets the picture.")] Mesh3D mesh, [Input(Tooltip = "The original with its picture, or with colors at its points. It has to lie at the same place.")] Mesh3D source, NodeContext context, [Input(Min = 64, Max = 8192, Step = 64)] long texture_size = 1024)
+    { var b = await MeshTextures.BakeAsync(mesh, source, (int)texture_size, context.CancellationToken); return (b.Base, b.Metallic, b.Roughness, b.Occlusion); }
 }

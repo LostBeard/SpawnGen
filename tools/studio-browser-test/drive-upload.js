@@ -28,7 +28,7 @@ fs.copyFileSync(APPLE, PEAR);
   page.on('pageerror', e => problems.push('PAGEERROR ' + e.message));
   const results = [];
   const check = (name, ok, detail) => { results.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + detail + ']' : '')); };
-  const toast = async () => (await page.locator('.toast').count()) ? await page.textContent('.toast') : '';
+  const toast = async () => page.evaluate(() => (document.querySelector('.toast')?.textContent || '').trim());
   const openDepth = async () => {
     await page.click('button:has-text("Examples")');
     await page.waitForSelector('.menu');

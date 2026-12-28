@@ -40,7 +40,7 @@ function withLateText(png, keyword, text) {
   await page.waitForSelector('canvas');
   await page.waitForTimeout(3500);
   const tabNames = async () => (await page.locator('.tabs .tab span').allTextContents()).map(s => s.trim());
-  const toast = async () => (await page.locator('.toast').count()) ? (await page.textContent('.toast')).trim() : '';
+  const toast = async () => page.evaluate(() => (document.querySelector('.toast')?.textContent || '').trim());
   const drop = async (name, bytes, type) => {
     const transfer = await page.evaluateHandle(({ name, b64, type }) => {
       const bin = atob(b64); const data = new Uint8Array(bin.length);

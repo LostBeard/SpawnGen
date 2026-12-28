@@ -69,7 +69,7 @@ const FILES = (process.env.FILES || 'png_rgb8.png,png_rgba8.png,png_palette8_trn
         for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000));
         return btoa(s);
       })), blobsBefore);
-      toast = (await page.locator('.toast').count()) ? (await page.textContent('.toast')).trim() : '';
+      toast = page.evaluate(() => (document.querySelector('.toast')?.textContent || '').trim());
       if (pngs.length === 1) fs.writeFileSync(path.join(OUT, `${file}.${what}.png`), Buffer.from(pngs[0], 'base64'));
       done = done && ran && pngs.length === 1; made += pngs.length;
     }

@@ -1,0 +1,92 @@
+{
+ "type": "MESH",
+ "info": "Vertices:   64\nFaces:      48\nAttributes: uvs, vertex_colors",
+ "values": {
+  "emissive": {
+   "text": "None"
+  },
+  "face_counts": {
+   "text": "None"
+  },
+  "faces": {
+   "dtype": "torch.int64",
+   "shape": [
+    1,
+    48,
+    3
+   ],
+   "file": "read_c_glb.faces.bin"
+  },
+  "material": {
+   "dict": [
+    "base_color_factor",
+    "metallic_factor",
+    "roughness_factor",
+    "double_sided"
+   ]
+  },
+  "material.base_color_factor": {
+   "text": "[0.2, 0.4, 0.6, 1.0]"
+  },
+  "material.metallic_factor": {
+   "text": "1.0"
+  },
+  "material.roughness_factor": {
+   "text": "1.0"
+  },
+  "material.double_sided": {
+   "text": "False"
+  },
+  "metallic_roughness": {
+   "text": "None"
+  },
+  "normal_map": {
+   "text": "None"
+  },
+  "normals": {
+   "text": "None"
+  },
+  "occlusion_in_mr": {
+   "text": "False"
+  },
+  "tangents": {
+   "text": "None"
+  },
+  "texture": {
+   "text": "None"
+  },
+  "unlit": {
+   "text": "False"
+  },
+  "uvs": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    64,
+    2
+   ],
+   "file": "read_c_glb.uvs.bin"
+  },
+  "vertex_colors": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    64,
+    3
+   ],
+   "file": "read_c_glb.vertex_colors.bin"
+  },
+  "vertex_counts": {
+   "text": "None"
+  },
+  "vertices": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    64,
+    3
+   ],
+   "file": "read_c_glb.vertices.bin"
+  }
+ }
+}

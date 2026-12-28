@@ -1,0 +1,76 @@
+{
+ "type": "MESH",
+ "info": "Vertices:   48\nFaces:      24\nAttributes: uvs, texture 8\u00d78",
+ "values": {
+  "emissive": {
+   "text": "None"
+  },
+  "face_counts": {
+   "text": "None"
+  },
+  "faces": {
+   "dtype": "torch.int64",
+   "shape": [
+    1,
+    24,
+    3
+   ],
+   "file": "merge_aa.faces.bin"
+  },
+  "material": {
+   "text": "None"
+  },
+  "metallic_roughness": {
+   "text": "None"
+  },
+  "normal_map": {
+   "text": "None"
+  },
+  "normals": {
+   "text": "None"
+  },
+  "occlusion_in_mr": {
+   "text": "False"
+  },
+  "tangents": {
+   "text": "None"
+  },
+  "texture": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    8,
+    8,
+    3
+   ],
+   "file": "merge_aa.texture.bin"
+  },
+  "unlit": {
+   "text": "False"
+  },
+  "uvs": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    48,
+    2
+   ],
+   "file": "merge_aa.uvs.bin"
+  },
+  "vertex_colors": {
+   "text": "None"
+  },
+  "vertex_counts": {
+   "text": "None"
+  },
+  "vertices": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    48,
+    3
+   ],
+   "file": "merge_aa.vertices.bin"
+  }
+ }
+}

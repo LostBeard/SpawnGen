@@ -1,0 +1,77 @@
+{
+ "type": "MESH",
+ "info": "Vertices:   26\nFaces:      24\nAttributes: vertex_colors",
+ "values": {
+  "emissive": {
+   "text": "None"
+  },
+  "face_counts": {
+   "dtype": "torch.int64",
+   "shape": [
+    1
+   ],
+   "file": "weld_e.face_counts.bin"
+  },
+  "faces": {
+   "dtype": "torch.int64",
+   "shape": [
+    1,
+    24,
+    3
+   ],
+   "file": "weld_e.faces.bin"
+  },
+  "material": {
+   "text": "None"
+  },
+  "metallic_roughness": {
+   "text": "None"
+  },
+  "normal_map": {
+   "text": "None"
+  },
+  "normals": {
+   "text": "None"
+  },
+  "occlusion_in_mr": {
+   "text": "False"
+  },
+  "tangents": {
+   "text": "None"
+  },
+  "texture": {
+   "text": "None"
+  },
+  "unlit": {
+   "text": "False"
+  },
+  "uvs": {
+   "text": "None"
+  },
+  "vertex_colors": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    26,
+    3
+   ],
+   "file": "weld_e.vertex_colors.bin"
+  },
+  "vertex_counts": {
+   "dtype": "torch.int64",
+   "shape": [
+    1
+   ],
+   "file": "weld_e.vertex_counts.bin"
+  },
+  "vertices": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    26,
+    3
+   ],
+   "file": "weld_e.vertices.bin"
+  }
+ }
+}

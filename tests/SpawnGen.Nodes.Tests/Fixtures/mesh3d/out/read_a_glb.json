@@ -1,0 +1,124 @@
+{
+ "type": "MESH",
+ "info": "Vertices:   24\nFaces:      12\nAttributes: uvs, normals, texture 8\u00d78, metallic_roughness 4\u00d74, normal_map 4\u00d74",
+ "values": {
+  "emissive": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    4,
+    4,
+    3
+   ],
+   "file": "read_a_glb.emissive.bin"
+  },
+  "face_counts": {
+   "text": "None"
+  },
+  "faces": {
+   "dtype": "torch.int64",
+   "shape": [
+    1,
+    12,
+    3
+   ],
+   "file": "read_a_glb.faces.bin"
+  },
+  "material": {
+   "dict": [
+    "base_color_factor",
+    "metallic_factor",
+    "roughness_factor",
+    "double_sided",
+    "emissive_factor"
+   ]
+  },
+  "material.base_color_factor": {
+   "text": "[0.5, 0.75, 1.0, 1.0]"
+  },
+  "material.metallic_factor": {
+   "text": "0.3"
+  },
+  "material.roughness_factor": {
+   "text": "0.6"
+  },
+  "material.double_sided": {
+   "text": "True"
+  },
+  "material.emissive_factor": {
+   "text": "[1.0, 0.5, 0.25]"
+  },
+  "metallic_roughness": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    4,
+    4,
+    3
+   ],
+   "file": "read_a_glb.metallic_roughness.bin"
+  },
+  "normal_map": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    4,
+    4,
+    3
+   ],
+   "file": "read_a_glb.normal_map.bin"
+  },
+  "normals": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    24,
+    3
+   ],
+   "file": "read_a_glb.normals.bin"
+  },
+  "occlusion_in_mr": {
+   "text": "False"
+  },
+  "tangents": {
+   "text": "None"
+  },
+  "texture": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    8,
+    8,
+    3
+   ],
+   "file": "read_a_glb.texture.bin"
+  },
+  "unlit": {
+   "text": "False"
+  },
+  "uvs": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    24,
+    2
+   ],
+   "file": "read_a_glb.uvs.bin"
+  },
+  "vertex_colors": {
+   "text": "None"
+  },
+  "vertex_counts": {
+   "text": "None"
+  },
+  "vertices": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    24,
+    3
+   ],
+   "file": "read_a_glb.vertices.bin"
+  }
+ }
+}

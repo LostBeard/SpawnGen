@@ -1,0 +1,69 @@
+{
+ "type": "MESH",
+ "info": "Vertices:   21\nFaces:      18\nAttributes: normals",
+ "values": {
+  "emissive": {
+   "text": "None"
+  },
+  "face_counts": {
+   "text": "None"
+  },
+  "faces": {
+   "dtype": "torch.int64",
+   "shape": [
+    1,
+    18,
+    3
+   ],
+   "file": "i180.faces.bin"
+  },
+  "material": {
+   "text": "None"
+  },
+  "metallic_roughness": {
+   "text": "None"
+  },
+  "normal_map": {
+   "text": "None"
+  },
+  "normals": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    21,
+    3
+   ],
+   "file": "i180.normals.bin"
+  },
+  "occlusion_in_mr": {
+   "text": "False"
+  },
+  "tangents": {
+   "text": "None"
+  },
+  "texture": {
+   "text": "None"
+  },
+  "unlit": {
+   "text": "False"
+  },
+  "uvs": {
+   "text": "None"
+  },
+  "vertex_colors": {
+   "text": "None"
+  },
+  "vertex_counts": {
+   "text": "None"
+  },
+  "vertices": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    21,
+    3
+   ],
+   "file": "i180.vertices.bin"
+  }
+ }
+}

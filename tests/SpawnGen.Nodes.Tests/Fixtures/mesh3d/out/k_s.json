@@ -1,0 +1,75 @@
+{
+ "type": "MESH",
+ "info": "Vertices:   180\nFaces:      60\nAttributes: vertex_colors, normals",
+ "values": {
+  "emissive": {
+   "text": "None"
+  },
+  "face_counts": {
+   "text": "None"
+  },
+  "faces": {
+   "dtype": "torch.int64",
+   "shape": [
+    1,
+    60,
+    3
+   ],
+   "file": "k_s.faces.bin"
+  },
+  "material": {
+   "text": "None"
+  },
+  "metallic_roughness": {
+   "text": "None"
+  },
+  "normal_map": {
+   "text": "None"
+  },
+  "normals": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    180,
+    3
+   ],
+   "file": "k_s.normals.bin"
+  },
+  "occlusion_in_mr": {
+   "text": "False"
+  },
+  "tangents": {
+   "text": "None"
+  },
+  "texture": {
+   "text": "None"
+  },
+  "unlit": {
+   "text": "False"
+  },
+  "uvs": {
+   "text": "None"
+  },
+  "vertex_colors": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    180,
+    3
+   ],
+   "file": "k_s.vertex_colors.bin"
+  },
+  "vertex_counts": {
+   "text": "None"
+  },
+  "vertices": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    180,
+    3
+   ],
+   "file": "k_s.vertices.bin"
+  }
+ }
+}

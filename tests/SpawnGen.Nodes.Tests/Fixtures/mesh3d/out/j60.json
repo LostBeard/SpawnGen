@@ -1,0 +1,83 @@
+{
+ "type": "MESH",
+ "info": "Vertices:   53\nFaces:      25\nAttributes: uvs, normals",
+ "values": {
+  "emissive": {
+   "text": "None"
+  },
+  "face_counts": {
+   "dtype": "torch.int64",
+   "shape": [
+    1
+   ],
+   "file": "j60.face_counts.bin"
+  },
+  "faces": {
+   "dtype": "torch.int64",
+   "shape": [
+    1,
+    25,
+    3
+   ],
+   "file": "j60.faces.bin"
+  },
+  "material": {
+   "text": "None"
+  },
+  "metallic_roughness": {
+   "text": "None"
+  },
+  "normal_map": {
+   "text": "None"
+  },
+  "normals": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    53,
+    3
+   ],
+   "file": "j60.normals.bin"
+  },
+  "occlusion_in_mr": {
+   "text": "False"
+  },
+  "tangents": {
+   "text": "None"
+  },
+  "texture": {
+   "text": "None"
+  },
+  "unlit": {
+   "text": "False"
+  },
+  "uvs": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    53,
+    2
+   ],
+   "file": "j60.uvs.bin"
+  },
+  "vertex_colors": {
+   "text": "None"
+  },
+  "vertex_counts": {
+   "dtype": "torch.int64",
+   "shape": [
+    1
+   ],
+   "file": "j60.vertex_counts.bin"
+  },
+  "vertices": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    53,
+    3
+   ],
+   "file": "j60.vertices.bin"
+  }
+ }
+}

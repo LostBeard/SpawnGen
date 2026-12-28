@@ -1,0 +1,120 @@
+{
+ "type": "MESH",
+ "info": "Vertices:   8\nFaces:      12\nAttributes: texture 8\u00d78, metallic_roughness 4\u00d74, normal_map 4\u00d74",
+ "values": {
+  "emissive": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    4,
+    4,
+    3
+   ],
+   "file": "weld_a.emissive.bin"
+  },
+  "face_counts": {
+   "dtype": "torch.int64",
+   "shape": [
+    1
+   ],
+   "file": "weld_a.face_counts.bin"
+  },
+  "faces": {
+   "dtype": "torch.int64",
+   "shape": [
+    1,
+    12,
+    3
+   ],
+   "file": "weld_a.faces.bin"
+  },
+  "material": {
+   "dict": [
+    "base_color_factor",
+    "metallic_factor",
+    "roughness_factor",
+    "double_sided",
+    "emissive_factor"
+   ]
+  },
+  "material.base_color_factor": {
+   "text": "[0.5, 0.75, 1.0, 1.0]"
+  },
+  "material.metallic_factor": {
+   "text": "0.3"
+  },
+  "material.roughness_factor": {
+   "text": "0.6"
+  },
+  "material.double_sided": {
+   "text": "True"
+  },
+  "material.emissive_factor": {
+   "text": "[1.0, 0.5, 0.25]"
+  },
+  "metallic_roughness": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    4,
+    4,
+    3
+   ],
+   "file": "weld_a.metallic_roughness.bin"
+  },
+  "normal_map": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    4,
+    4,
+    3
+   ],
+   "file": "weld_a.normal_map.bin"
+  },
+  "normals": {
+   "text": "None"
+  },
+  "occlusion_in_mr": {
+   "text": "False"
+  },
+  "tangents": {
+   "text": "None"
+  },
+  "texture": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    8,
+    8,
+    3
+   ],
+   "file": "weld_a.texture.bin"
+  },
+  "unlit": {
+   "text": "False"
+  },
+  "uvs": {
+   "text": "None"
+  },
+  "vertex_colors": {
+   "text": "None"
+  },
+  "vertex_counts": {
+   "dtype": "torch.int64",
+   "shape": [
+    1
+   ],
+   "file": "weld_a.vertex_counts.bin"
+  },
+  "vertices": {
+   "dtype": "torch.float32",
+   "shape": [
+    1,
+    8,
+    3
+   ],
+   "file": "weld_a.vertices.bin"
+  }
+ }
+}

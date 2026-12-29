@@ -76,7 +76,7 @@ async function confirmOnOwner(page, code, label) {
     pageB.on('console', m => { logB.push(m.type() + ': ' + m.text().slice(0, 300)); });
     pageB.on('pageerror', e => { logB.push('pageerror: ' + e.message.slice(0, 300)); });
     await pageA.goto(`http://127.0.0.1:${OWNER_PORT}/`);
-    await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/`);
+    await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/${process.env.ENGINE_WORKER === '1' ? '?engine=worker' : ''}`);
     await pageA.waitForSelector('canvas', { timeout: 120000 });
     await pageB.waitForSelector('canvas', { timeout: 120000 });
     await pageA.getByRole('button', { name: 'Hive', exact: true }).click();
@@ -118,7 +118,7 @@ async function confirmOnOwner(page, code, label) {
 
     // 2. a second tab takes over: the same device; the first tab stops
     const pageC = await context.newPage();
-    await pageC.goto(`http://127.0.0.1:${PLAIN_PORT}/`);
+    await pageC.goto(`http://127.0.0.1:${PLAIN_PORT}/${process.env.ENGINE_WORKER === '1' ? '?engine=worker' : ''}`);
     await openPanel(pageC);
     await pageC.waitForSelector('button.hive-take', { timeout: 30000 });
     check('a second tab is not the hive tab', (await pageC.getAttribute('.hive-role', 'data-leader')) === 'false');

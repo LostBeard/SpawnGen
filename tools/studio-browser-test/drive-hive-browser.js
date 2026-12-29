@@ -72,7 +72,7 @@ async function confirmOnOwner(page, code, label) {
     pageB.on('console', m => { logB.push(m.type() + ': ' + m.text().slice(0, 300)); });
     pageB.on('pageerror', e => { logB.push('pageerror: ' + e.message.slice(0, 300)); });
     await pageA.goto(`http://127.0.0.1:${OWNER_PORT}/`);
-    await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/`);
+    await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/${process.env.ENGINE_WORKER === '1' ? '?engine=worker' : ''}`);
     await pageA.waitForSelector('canvas', { timeout: 120000 });
     await pageB.waitForSelector('canvas', { timeout: 120000 });
     await pageA.getByRole('button', { name: 'Hive', exact: true }).click();
@@ -108,6 +108,11 @@ async function confirmOnOwner(page, code, label) {
     const sent = spawnSync(DOTNET, [SERVER_DLL, 'hive', 'probe', '--folder', probe, '--backend', backend, '--seconds', '90'], { env, encoding: 'utf8', timeout: 300000 });
     const said = (sent.stdout + sent.stderr).trim().split('\n').filter(l => l.startsWith('probe:')).pop() || (sent.stdout + sent.stderr).trim().slice(-300);
     const browserId = await pageB.getAttribute('.hive-browser-member', 'data-device');
+    if (process.env.ENGINE_WORKER === '1') {
+      const there = () => logB.some(l => l.includes('the slice runs in DedicatedWorkerGlobalScope'));
+      for (let i = 0; i < 50 && !there(); i++) await new Promise(r => setTimeout(r, 100));   // spawnSync held the console's messages back
+      check('the slice ran in the worker, not in the page', there());
+    }
     check('the browser served the slice; bytes match', sent.status === 0 && said.includes('bytes match') && browserId && said.toLowerCase().includes(browserId.slice(0, 16)),
       `${said}; browser ${browserId?.slice(0, 16)}`);
     fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });

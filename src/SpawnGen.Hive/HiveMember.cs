@@ -239,10 +239,27 @@ public sealed class HiveSliceMember : IAsyncDisposable
             trust => File.WriteAllBytesAsync(Path.Combine(identity.Folder, "trust.bin"), trust));
 
     /// <param name="keepRegistry">Where a newer registry this member adopts (from pairing or from other members) is kept for its next start, or null.</param>
-    public static async Task<HiveSliceMember> StartAsync(IPortableCrypto crypto, HiveMembership membership, SlicePeer? peer, SpawnGenSkillHost? host,
+    public static Task<HiveSliceMember> StartAsync(IPortableCrypto crypto, HiveMembership membership, SlicePeer? peer, SpawnGenSkillHost? host,
         HiveNodeOptions? nodeOptions = null, Func<byte[], Task>? keepRegistry = null, Func<byte[], Task>? keepTrustState = null)
     {
         var self = new HiveSliceMember();
+        return self.OpenAsync(crypto, membership, session =>
+        {
+            peer?.Attach(session);
+            self._clients[session] = new SliceClient(session);
+            _ = session.Closed.ContinueWith(_ => self._clients.TryRemove(session, out var _), TaskScheduler.Default);
+        }, host, nodeOptions, keepRegistry, keepTrustState);
+    }
+
+    /// <summary>The same for slices that are handled somewhere else: <paramref name="attach"/> gets every session before it starts. <see cref="ClientFor"/> knows none then.</summary>
+    public static Task<HiveSliceMember> StartAsync(IPortableCrypto crypto, HiveMembership membership, Action<SwarmSession> attach, IHiveSkillHost? host,
+        HiveNodeOptions? nodeOptions = null, Func<byte[], Task>? keepRegistry = null, Func<byte[], Task>? keepTrustState = null) =>
+        new HiveSliceMember().OpenAsync(crypto, membership, attach, host, nodeOptions, keepRegistry, keepTrustState);
+
+    async Task<HiveSliceMember> OpenAsync(IPortableCrypto crypto, HiveMembership membership, Action<SwarmSession> attach, IHiveSkillHost? host,
+        HiveNodeOptions? nodeOptions, Func<byte[], Task>? keepRegistry, Func<byte[], Task>? keepTrustState)
+    {
+        var self = this;
         var options = new HiveMemberOptions
         {
             KeepRegistry = keepRegistry,
@@ -255,9 +272,7 @@ public sealed class HiveSliceMember : IAsyncDisposable
             // after Swarm and Hive attach, before session.Start(): SpawnGen's slice handlers on every session
             OnSession = session =>
             {
-                peer?.Attach(session);
-                self._clients[session] = new SliceClient(session);
-                _ = session.Closed.ContinueWith(_ => self._clients.TryRemove(session, out var _), TaskScheduler.Default);
+                attach(session);
                 _ = LogRouteAsync(session);
             },
         };

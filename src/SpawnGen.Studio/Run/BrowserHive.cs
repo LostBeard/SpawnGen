@@ -27,14 +27,16 @@ public sealed class BrowserHive : IAsyncDisposable
 
     readonly SpawnJSRuntime _js;
     readonly BrowserEngine _engine;
+    readonly IHiveEngine _slices;
     readonly HiveTabLeadership _leadership;
     readonly SemaphoreSlim _gate = new(1, 1);
     HiveSliceMember? _member;
     byte[]? _devicePub, _ownerPub;
 
-    public BrowserHive(SpawnJSRuntime js, BrowserEngine engine, HiveTabLeadership leadership)
+    public BrowserHive(SpawnJSRuntime js, BrowserEngine engine, WorkerEngine worker, WorkerHiveEngine inWorker, HiveTabLeadership leadership)
     {
         _js = js; _engine = engine; _leadership = leadership;
+        _slices = worker.Wanted ? inWorker : new PageHiveEngine(engine);
         // diagnostics: ?hiverelay=1 connects through the relay only (pairing and sessions), to prove the TURN path
         try { HiveDefaults.RelayOnly = (_js.Get<string>("location.search") ?? "").Contains("hiverelay=1"); } catch (Exception) { }
         leadership.Changed += () => { if (leadership.IsLeader) _ = ResumeAsync(); };
@@ -281,24 +283,15 @@ public sealed class BrowserHive : IAsyncDisposable
         try
         {
             if (_member is not null || !_leadership.IsLeader) return;
-            var runtime = await _engine.GetAsync();
-            Backend = SliceBackend.Of(runtime.Accelerator);
-            // a browser cannot tell its GPU memory (SpawnDev.ILGPU's MemorySize on WebGPU is the 2 GB buffer limit): the user's setting, else 4 GB
-            long budget = runtime.ModelMemoryBytes ?? runtime.DeviceMemoryBytes ?? 4L << 30;
-            var peer = new SlicePeer((graph, options, observer, ct) => _engine.Queue.RunAsync(graph, options, observer, ct), Backend, runtime) { QueueAhead = () => _engine.Queue.Remaining };
-            var host = new SpawnGenSkillHost(peer, budget, _engine.CachedContentIdsAsync, runtime);
+            (Backend, var host) = await _slices.OpenAsync();
             Console.WriteLine($"[hive] joining the hive as {Backend}");
             // a newer registry (the owner paired another device) is kept for the next start
             _devicePub = membership.DeviceKey.PublicKey;
             _ownerPub = (await SwarmKey.LoadAsync(crypto, OwnerKeyName))?.PublicKey;
-            _member = await HiveSliceMember.StartAsync(crypto, membership, peer, host,
+            _member = await HiveSliceMember.StartAsync(crypto, membership, _slices.Attach, host,
                 keepRegistry: registry => { if (Stored() is { } k) Keep(k.Root, k.Hive, registry, k.Tracker, k.Trust); return Task.CompletedTask; },
                 keepTrustState: trust => { if (Stored() is { } k) Keep(k.Root, k.Hive, k.Registry, k.Tracker, trust); return Task.CompletedTask; });
-            // this page's own prompts: a sampler another member finishes sooner goes there (the offload policy)
-            _engine.Queue.PlanRemote = HiveOffload.For(_member, peer, _engine.Registry, _engine, runtime).PlanForQueueAsync;
-            // what this browser serves for others shows in its own Hive panel (and the console)
-            var served = _member;
-            peer.Serving += s => _engine.Queue.Announce(SpawnGen.Runtime.PromptQueue.ServedEvent, ServedEvents.Data(s, served.LabelOf));
+            await _slices.JoinedAsync(_member);
             // the panel's "connected to N device(s)" follows the sessions as they open and close
             _member.SessionsChanged += () => Changed?.Invoke();
             _member.HandshakeFailed += r => { if (r.Failure == SpawnDev.Swarm.Handshake.HandshakeFailure.LocalVersionTooOld) Changed?.Invoke(); };
@@ -321,7 +314,7 @@ public sealed class BrowserHive : IAsyncDisposable
         try
         {
             if (_member is null) return;
-            _engine.Queue.PlanRemote = null;
+            await _slices.LeftAsync();
             await _member.DisposeAsync();
             _member = null;
             Console.WriteLine("[hive] stopped in this tab");

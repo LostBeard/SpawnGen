@@ -46,7 +46,7 @@ async function until(fn, ms, what) {
       `--SpawnGen:OutputPath=${path.join(dir, 'output')}`, `--SpawnGen:InputPath=${path.join(dir, 'input')}`,
       `--SpawnGen:TempPath=${path.join(dir, 'temp')}`, `--SpawnGen:UserPath=${path.join(dir, 'user')}`]);
     await until(() => b.out.includes('Now listening'), 120000, 'the server');
-    const url = `http://127.0.0.1:${PLAIN_PORT}/?hivetracker=${encodeURIComponent(TRACKER_URL)}`;
+    const url = `http://127.0.0.1:${PLAIN_PORT}/?hivetracker=${encodeURIComponent(TRACKER_URL)}${process.env.ENGINE_WORKER === '1' ? '&engine=worker' : ''}`;
 
     const openBrowser = async (name) => {
       const context = await chromium.launchPersistentContext(path.join(ROOT, 'profile-' + name), {
@@ -151,6 +151,11 @@ async function until(fn, ms, what) {
     const sent = spawnSync(DOTNET, [SERVER_DLL, 'hive', 'probe', '--folder', desk, '--backend', backend, '--seconds', '90'], { env, encoding: 'utf8', timeout: 300000 });
     const said = (sent.stdout + sent.stderr).trim().split('\n').filter(l => l.startsWith('probe:')).pop() || (sent.stdout + sent.stderr).trim().slice(-300);
     const servedBy = (said.match(/served by ([0-9a-f]{64})/) || [])[1];
+    if (process.env.ENGINE_WORKER === '1') {
+      const there = () => log.some(l => l.includes('the slice runs in DedicatedWorkerGlobalScope'));
+      for (let i = 0; i < 50 && !there(); i++) await new Promise(r => setTimeout(r, 100));   // spawnSync held the console's messages back
+      check('the slice ran in the worker, not in the page', there());
+    }
     check('the desktop (offline during the takeover) catches up; a browser serves its slice; bytes match',
       sent.status === 0 && said.includes('bytes match') && [bJoin.id, cJoin.id].includes(servedBy), said.slice(0, 140));
     check('the desktop keeps its trust state for its next start', fs.existsSync(path.join(desk, 'trust.bin')));

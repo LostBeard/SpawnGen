@@ -27,12 +27,32 @@ public interface IEngineWorker
     /// <summary>"inputs", "folders" or "outputs" as a JSON array of names.</summary>
     Task<string> ListAsync(string what);
     Task<string> UrlAsync(string filename, string subfolder, string type);
+
+    // the hive, whose connections and node are in the page (HiveEngine.cs)
+    /// <summary>Gets the engine ready to serve slices; returns its backend.</summary>
+    Task<string> HiveOpenAsync();
+    /// <summary>A question for this device's skill host (<see cref="SpawnGen.Hive.SkillHostRelay"/>).</summary>
+    Task<string> HiveAskAsync(string message);
+    Task HiveSessionAsync(string id, string peerId, string? label);
+    Task HiveMessageAsync(string id, int type, [WorkerTransfer(true)] ArrayBuffer payload);
+    Task HiveEndAsync(string id, string reason);
+    Task HiveJoinedAsync();
+    Task HiveLeftAsync();
 }
 
 /// <summary><see cref="IEngineWorker"/> over the same <see cref="BrowserEngine"/> the page uses when there is no worker.</summary>
 public sealed class EngineWorkerHost(BrowserEngine engine, WebWorkerService workers, SpawnDev.SpawnJS.SpawnJSRuntime js) : IEngineWorker
 {
     bool _open;
+    readonly WorkerHive _hive = new(engine, workers, js);
+
+    public Task<string> HiveOpenAsync() => _hive.OpenAsync();
+    public Task<string> HiveAskAsync(string message) => _hive.AskAsync(message);
+    public Task HiveSessionAsync(string id, string peerId, string? label) => _hive.SessionAsync(id, peerId, label);
+    public Task HiveMessageAsync(string id, int type, ArrayBuffer payload) => _hive.MessageAsync(id, type, payload);
+    public Task HiveEndAsync(string id, string reason) { _hive.End(id, reason); return Task.CompletedTask; }
+    public Task HiveJoinedAsync() => _hive.JoinedAsync();
+    public Task HiveLeftAsync() { _hive.Left(); return Task.CompletedTask; }
 
     public Task<string> OpenAsync(string settings)
     {
@@ -89,7 +109,7 @@ public sealed class EngineWorkerHost(BrowserEngine engine, WebWorkerService work
 /// <summary>What the page and the engine's worker say to each other, as JSON (by hand: nothing here depends on reflection, which AOT trims).</summary>
 public static class WorkerWire
 {
-    public const string EventName = "spawngen-engine", ModelSizesEvent = "spawngen-model-sizes";
+    public const string EventName = "spawngen-engine", ModelSizesEvent = "spawngen-model-sizes", HiveChangedEvent = "spawngen-hive-changed";
     /// <summary>The property a file of an event carries its blob URL in, between the worker and the page only.</summary>
     public const string UrlKey = "spawngen_url";
 

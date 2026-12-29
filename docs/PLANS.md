@@ -324,10 +324,11 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    All 19 examples pass in the worker (non-AOT, 1,357 s), all 20 result files the same bytes as in the page.
    Full AOT with the switch (12-28, ML 5.8.88-local.3): drive-appmode in a private window passes (Tuvok's fix), 15 of 17 page drives, 5 of 6 3D drives, 5 examples; the three failures (page waited for the worker
    at its start, the 3D viewer for a file's address) are fixed in 7505810. Again under AOT (12-29, ML 5.8.88-local.5): 17 of 17 page drives, 6 of 6 3D drives, 4 examples.
-   HIVE, the way (2026-12-28): the page keeps the member (WebRTC, heartbeats, membership, routing), so a busy engine never makes the device look offline. The worker has SlicePeer, SpawnGenSkillHost and
-   HiveOffload. Between them (1) DONE: ISliceSession (SpawnGen.Hive/SliceSession.cs), the four things slices need of a session; (2) a session in the worker whose messages the page hands on as JS bytes
-   (SwarmSession.RegisterInJS / SendAsync(Uint8Array), so they never enter the page's .NET heap); (3) the skill host's state and its load / unload asked over the worker's interface; (4) DONE: ISliceRouter / ISliceRoute (SliceRouting.cs), the three things slices need of the hive's router; in the worker HiveOffload asks the page
-   for a route (HiveNode) instead of holding the node; (5) Queue.PlanRemote and the "served" events set up in the worker; (6) the two-tab, live-session and BrowserStack hive drives with the switch.
+   HIVE, DONE 2026-12-29 (HiveEngine.cs): the page keeps the member (WebRTC, heartbeats, membership, routing), so a busy engine never makes the device look offline; the worker has SlicePeer,
+   SpawnGenSkillHost and HiveOffload. Between them: sessions whose messages the page hands on as JS bytes (RelayedSliceSession), the router asked over messages (RelayedSliceRouter / SliceRouterHost), the
+   skill host too (RelayedSkillHost / SkillHostRelay: a busy engine is asked once, the node gets the last state meanwhile). Hive tests run direct and relayed (50 of 50, with Anima's real weights 10 of 10);
+   all nine hive drives pass with ENGINE_WORKER=1 (`hive-drives.sh`) and the slice provably runs in the worker. OPEN before it can become the default: the hive drives on the full AOT build, two devices on
+   the live site, BrowserStack (Macs, iPhone), and what a second .NET runtime costs in memory on a phone.
    The plan before that: **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
    WebWorker or SharedWebWorker, cross-thread calls, transferable objects). IEngineClient is the seam: the page keeps the canvas, the
    editor and the results view; the worker holds BrowserEngine and everything under it. The hive member must NOT share the engine's

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The page drives of the hive that need nothing but this PC, one after the other (they use fixed ports): a tracker of their own, SpawnGen servers, browsers.
 #   bash tools/studio-browser-test/hive-drives.sh [name ...]      default: all of them; after a new version of Swarm, Hive or RTC, server-drives.sh has none of these
+# ENGINE_WORKER=1: the browsers' engine runs in a worker (?engine=worker), their hive membership stays in the page.
 # Build first: dotnet build src/SpawnGen.Server -c Release. WORK: where the logs go (default a new folder in _scratch).
 cd "$(dirname "$0")/../.." || exit 2
 ALL="browser-owner coowner browser persist owner join-wait scan leader"; [ -d "${MODELS_ROOT:-_scratch/comfyui-ref/models}" ] && ALL="$ALL offload"      # it needs the SD-Turbo weights

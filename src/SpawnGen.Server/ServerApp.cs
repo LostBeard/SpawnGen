@@ -115,7 +115,7 @@ public static class ServerApp
 
         // The Studio (Blazor WebAssembly) is served from the same origin so it needs no CORS and no configuration.
         app.UseBlazorFrameworkFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = StaticTypes });
         app.MapFallbackToFile("index.html");
         return app;
     }
@@ -545,6 +545,9 @@ public static class ServerApp
         var full = Path.GetFullPath(Path.Combine(rootFull, subfolder ?? "", filename));
         return full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? full : null;
     }
+
+    /// <summary>ASP.NET answers 404 for a file whose type it does not know: the types of the Studio's own files that its list lacks.</summary>
+    public static readonly Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider StaticTypes = new() { Mappings = { [".glb"] = "model/gltf-binary", [".gltf"] = "model/gltf+json" } };
 
     static string ContentType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {

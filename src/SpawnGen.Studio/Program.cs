@@ -25,6 +25,8 @@ builder.Services.AddSingleton<SpawnGen.Studio.Run.WorkerEngine>();
 builder.Services.AddSingleton<SpawnGen.Studio.Run.IEngineWorker, SpawnGen.Studio.Run.EngineWorkerHost>();
 // the tab that holds this browser's hive membership (SpawnDev.Hive; one per origin, by the Web Lock "spawngen-hive")
 builder.Services.AddSingleton(sp => new SpawnDev.Hive.Membership.HiveTabLeadership("spawngen-hive", sp.GetRequiredService<SpawnJSRuntime>()));
+builder.Services.AddSingleton<SpawnGen.Studio.Run.WorkerHiveEngine>();
+builder.Services.AddSingleton<SpawnGen.Studio.Run.IHivePage>(sp => sp.GetRequiredService<SpawnGen.Studio.Run.WorkerHiveEngine>());
 builder.Services.AddSingleton<SpawnGen.Studio.Run.BrowserHive>();
 
 // which build this is, in the console and on window.spawngenBuild (issue reports, live checks: TJ 2026-12-12)

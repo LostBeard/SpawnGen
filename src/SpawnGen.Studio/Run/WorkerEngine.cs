@@ -24,7 +24,7 @@ public sealed class WorkerEngine(SpawnJSRuntime js, WebWorkerService workers) : 
     /// <summary>A file's URL arrived that the page asked for while drawing (<see cref="ViewUrl"/> cannot wait).</summary>
     public event Action? UrlsChanged;
 
-    /// <summary>Whether this page asks for the engine in a worker (?engine=worker; the default stays the page until the hive works with it).</summary>
+    /// <summary>Whether this page asks for the engine in a worker (?engine=worker; the default stays the page until every drive passes with it).</summary>
     public bool Wanted
     {
         get { try { return js.IsWindow && js.Get<string>("location.search")?.Contains("engine=worker") == true && workers.WebWorkerSupported; }
@@ -55,8 +55,14 @@ public sealed class WorkerEngine(SpawnJSRuntime js, WebWorkerService workers) : 
     /// <summary>Starts the worker ahead of the first run.</summary>
     public Task StartAsync() => EngineAsync();
 
+    /// <summary>The worker's service, started when it is not yet (the hive's part of it: HiveEngine.cs).</summary>
+    internal Task<IEngineWorker> ServiceAsync() => EngineAsync();
+    /// <summary>The engine's hive state changed (its queue, its models).</summary>
+    internal Action? HiveChanged { get; set; }
+
     void OnMessage(ServiceCallDispatcher sender, string name, Array data)
     {
+        if (name == WorkerWire.HiveChangedEvent) { HiveChanged?.Invoke(); return; }
         if (name == WorkerWire.ModelSizesEvent) { PageStorage.SaveModelSizes(js, data.Shift<string>()); return; }
         if (name != WorkerWire.EventName || JsonNode.Parse(data.Shift<string>()) is not JsonObject e) return;
         WorkerWire.TakeUrls(e, (file, subfolder, type, url) => _urls[(type, subfolder, file)] = url);

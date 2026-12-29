@@ -442,7 +442,7 @@ public class HivePlacementTests(bool relayed)
             var ksPlace = plan.Placements.Single(p => p.NodeId == "ks");
             Assert.That((ksPlace.Device, ksPlace.Here), Is.EqualTo(("gpu", false)), "the sampler is labelled with the device it goes to: " + ksPlace.Reason);
             Assert.That(plan.Note, Is.Null);
-            var placed = await myExecutor.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs, Remote = remote });
+            var placed = await myExecutor.ExecuteAsync(Anima(), new ExecutionOptions { OutputNodeIds = outs, Remote = remote, RemoteComputeHere = plan.ComputeHere });   // as PromptQueue does
             var served = offload.Last["ks"].Served.Last();
             int differ = Differ(plain, await Picture(placed));
             TestContext.Out.WriteLine($"served by {(served == gpu.PeerId ? "gpu" : served == bare.PeerId ? "bare" : served)}; picture values differing {differ} of {plain.Length}; executed here {string.Join(", ", placed.Executed)}");

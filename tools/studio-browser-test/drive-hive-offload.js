@@ -87,7 +87,7 @@ async function confirmOnOwner(page, code, label) {
     pageB.on('pageerror', e => { logB.push('pageerror: ' + e.message.slice(0, 300)); });
     await pageA.goto(`http://127.0.0.1:${OWNER_PORT}/`);
     // RELAY_ONLY=1: the browser (?hiverelay=1) and the desktop (SPAWNGEN_HIVE_RELAY_ONLY) connect through the tracker's TURN relay only
-    await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/${process.env.RELAY_ONLY === '1' ? '?hiverelay=1' : ''}`);
+    await pageB.goto(`http://127.0.0.1:${PLAIN_PORT}/?${process.env.RELAY_ONLY === '1' ? 'hiverelay=1' : ''}${process.env.ENGINE_WORKER === '1' ? '&engine=worker' : ''}`);
     await pageA.waitForSelector('canvas', { timeout: 120000 });
     await pageB.waitForSelector('canvas', { timeout: 120000 });
     await pageA.getByRole('button', { name: 'Hive', exact: true }).click();

@@ -326,7 +326,7 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    at its start, the 3D viewer for a file's address) are fixed in 7505810, to be run once more under AOT.
    HIVE, the way (2026-12-28): the page keeps the member (WebRTC, heartbeats, membership, routing), so a busy engine never makes the device look offline. The worker has SlicePeer, SpawnGenSkillHost and
    HiveOffload. Between them (1) DONE: ISliceSession (SpawnGen.Hive/SliceSession.cs), the four things slices need of a session; (2) a session in the worker whose messages the page hands on as JS bytes
-   (SwarmSession.RegisterInJS / SendAsync(Uint8Array), so they never enter the page's .NET heap); (3) the skill host's state and its load / unload asked over the worker's interface; (4) HiveOffload asks the page
+   (SwarmSession.RegisterInJS / SendAsync(Uint8Array), so they never enter the page's .NET heap); (3) the skill host's state and its load / unload asked over the worker's interface; (4) DONE: ISliceRouter / ISliceRoute (SliceRouting.cs), the three things slices need of the hive's router; in the worker HiveOffload asks the page
    for a route (HiveNode) instead of holding the node; (5) Queue.PlanRemote and the "served" events set up in the worker; (6) the two-tab, live-session and BrowserStack hive drives with the switch.
    The plan before that: **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
    WebWorker or SharedWebWorker, cross-thread calls, transferable objects). IEngineClient is the seam: the page keeps the canvas, the

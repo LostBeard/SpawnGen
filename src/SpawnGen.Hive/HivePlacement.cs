@@ -153,14 +153,16 @@ public static class SliceSkills
 /// <summary>A remote runner that knows the name of the device it sends to (for the UI's placement labels).</summary>
 public interface INamedRunner { string DeviceName { get; } }
 
-public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expectedSeconds, Func<SwarmSession, SliceClient?> clientFor, PromptExecutor local,
-    int attempts = 6) : IRemoteSliceRunner
+public sealed class HiveSliceRunner(ISliceRouter router, HiveSkill skill, double expectedSeconds, PromptExecutor local, int attempts = 6) : IRemoteSliceRunner
 {
+    public HiveSliceRunner(HiveNode node, HiveSkill skill, double expectedSeconds, Func<SwarmSession, SliceClient?> clientFor, PromptExecutor local, int attempts = 6)
+        : this(new HiveNodeRouter(node, clientFor), skill, expectedSeconds, local, attempts) { }
+
     /// <summary>Where each request ended up (a peer id, or "local"), for tests and logs.</summary>
     public ConcurrentQueue<string> Served { get; } = new();
 
     /// <summary>A route already picked for the first request (<see cref="HiveOffload"/> picks before the prompt starts); this runner owns it.</summary>
-    public HiveRoute? Picked { get; set; }
+    public ISliceRoute? Picked { get; set; }
 
     /// <summary>The picked device's name for the UI (its registry label), set by the planner.</summary>
     public string? DeviceName { get; set; }
@@ -201,26 +203,26 @@ public sealed class HiveSliceRunner(HiveNode node, HiveSkill skill, double expec
         {
             cancellationToken.ThrowIfCancellationRequested();
             using var route = attempt == 0 && picked is not null ? picked
-                : await node.PickAsync(skill, expectedSeconds, requestId, TransferBytes(slice, provided), exclude, cancellationToken).ConfigureAwait(false);
-            if (route.Session is null)
+                : await router.PickAsync(skill, expectedSeconds, requestId, TransferBytes(slice, provided), exclude, cancellationToken).ConfigureAwait(false);
+            if (route.Here)
             {
                 var r = await local.ExecuteAsync(slice, new ExecutionOptions { OutputNodeIds = outputNodeIds, ProvidedOutputs = provided },
                     observer, cancellationToken).ConfigureAwait(false);
                 Served.Enqueue("local");
                 return r.Outputs;
             }
-            if (clientFor(route.Session) is not { } client) { exclude.Add(route.PeerId); continue; }
+            if (route.Client is not { } client) { exclude.Add(route.PeerId); continue; }
             try
             {
                 var outputs = await client.RunAsync(slice, skill.RequiredBackend ?? "", outputNodeIds, provided, skill.Key, cancellationToken, observer).ConfigureAwait(false);
                 // the measured link goes to the router, which scores the next pick with it
-                node.ReportTransfer(route.PeerId, client.LastRequestBytes + client.LastResultBytes, client.LastWireTime);
+                router.ReportTransfer(route.PeerId, client.LastRequestBytes + client.LastResultBytes, client.LastWireTime);
                 Interlocked.Exchange(ref _lastResultBytes, client.LastResultBytes);
                 Served.Enqueue(route.PeerId);
                 return outputs;
             }
             catch (RemoteSliceException e) when (e.Code == "closed") { last = e; exclude.Add(route.PeerId); }
-            catch (RemoteSliceException e) when (e.Code is SliceWire.Codes.Backend or SliceWire.Codes.Unsupported) { last = e; node.ReportStale(route.PeerId, skill.Key); }
+            catch (RemoteSliceException e) when (e.Code is SliceWire.Codes.Backend or SliceWire.Codes.Unsupported) { last = e; router.ReportStale(route.PeerId, skill.Key); }
         }
         throw new RemoteSliceException(SliceWire.Codes.Failed, $"No peer ran the slice after {attempts} attempts" + (last is null ? "." : $": {last.Message}"));
     }
@@ -252,19 +254,26 @@ public static class ServedEvents
 /// <param name="backend">Null: any backend (interactive, rule 10); a backend string: byte-identical, only peers on it.</param>
 /// <param name="local">An executor of this device for a failover that lands here.</param>
 /// <param name="expectedSeconds">This device's measured seconds for a skill key, or null (then <paramref name="defaultSeconds"/>).</param>
-public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.SwarmSession, SliceClient?> clientFor, NodeRegistry registry,
-    SpawnDev.ILGPU.ML.Hub.IModelSource source, PromptExecutor local, string? backend, Func<string, double?>? expectedSeconds = null,
-    double defaultSeconds = 10)
+public sealed class HiveOffload(ISliceRouter router, NodeRegistry registry, SpawnDev.ILGPU.ML.Hub.IModelSource source, PromptExecutor local, string? backend,
+    Func<string, double?>? expectedSeconds = null, double defaultSeconds = 10)
 {
+    public HiveOffload(HiveNode node, Func<SwarmSession, SliceClient?> clientFor, NodeRegistry registry, SpawnDev.ILGPU.ML.Hub.IModelSource source, PromptExecutor local,
+        string? backend, Func<string, double?>? expectedSeconds = null, double defaultSeconds = 10)
+        : this(new HiveNodeRouter(node, clientFor), registry, source, local, backend, expectedSeconds, defaultSeconds) { }
+
     /// <summary>
     /// A member's planner for its own queued prompts: any backend (interactive), its failover executor on <paramref name="services"/>, the
     /// expected seconds of a skill from this device's own measured runs.
     /// </summary>
     public static HiveOffload For(HiveSliceMember member, SlicePeer peer, NodeRegistry registry, IServiceProvider services, SpawnGen.Nodes.ML.MlRuntime runtime) =>
-        new(member.Node, member.ClientFor, registry, runtime.ModelSource,
+        For(new HiveNodeRouter(member.Node, member.ClientFor), member.LabelOf, peer, registry, services, runtime);
+
+    /// <summary>The same with a router that is somewhere else (<see cref="ISliceRouter"/>).</summary>
+    public static HiveOffload For(ISliceRouter router, Func<string, string?> labelOf, SlicePeer peer, NodeRegistry registry, IServiceProvider services, SpawnGen.Nodes.ML.MlRuntime runtime) =>
+        new(router, registry, runtime.ModelSource,
             new PromptExecutor(registry, services) { ReacquireModels = () => runtime.KeepsModelsByBudget }, backend: null,
             key => peer.MeasuredSeconds.TryGetValue(key, out var s) ? s : null)
-        { DeviceLabel = member.LabelOf, SelfSpeedFactor = () => DeviceSpeed.Known(runtime.Accelerator) ?? 1.0 };
+        { DeviceLabel = labelOf, SelfSpeedFactor = () => DeviceSpeed.Known(runtime.Accelerator) ?? 1.0 };
 
     /// <summary>
     /// This device's speed factor (<see cref="DeviceSpeed"/>): the hive takes expected seconds in REFERENCE-device seconds (Seven, 2026-12-07), so
@@ -288,7 +297,7 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
     /// Why the router picked what it picked, from its own estimates (SpawnDev.Hive 0.3.6 HiveRoute.Candidates: seconds per request, the queue
     /// ahead, transfer): "about 8 s there (2 s of it moving data) vs about 30 s here".
     /// </summary>
-    string Why(HiveRoute route, bool here)
+    string Why(ISliceRoute route, bool here)
     {
         static string S(double s) => s < 10 ? $"{s:0.#} s" : $"{s:0} s";
         static string Detail(HiveRouteEstimate e)
@@ -471,10 +480,10 @@ public sealed class HiveOffload(HiveNode node, Func<SpawnDev.Swarm.Transport.Swa
             double? measured = expectedSeconds?.Invoke(skill.Key);
             // this device's seconds to reference-device seconds (what every device's planner and router work in); the default is one already
             double seconds = measured is { } own ? own * (SelfSpeedFactor?.Invoke() ?? 1.0) : defaultSeconds;
-            var runner = new HiveSliceRunner(node, skill, seconds, clientFor, local);
+            var runner = new HiveSliceRunner(router, skill, seconds, local);
             var requestId = Guid.NewGuid();
-            var route = await node.PickAsync(skill, seconds, requestId, runner.TransferBytes(slice, null), [], cancellationToken).ConfigureAwait(false);
-            if (route.Session is null)
+            var route = await router.PickAsync(skill, seconds, requestId, runner.TransferBytes(slice, null), [], cancellationToken).ConfigureAwait(false);
+            if (route.Here)
             {
                 reasons?.Add(id, ("this device", true, "kept here: " + Why(route, here: true)));
                 route.Dispose();

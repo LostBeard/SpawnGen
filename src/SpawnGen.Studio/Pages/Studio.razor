@@ -2655,7 +2655,7 @@
         if (_visuals.ProgressMax > 0) return _visuals.Fraction;
         // A loader's own stage text ("Loading sd_turbo: unet:parse 40%").
         if (_statusText is { } text && System.Text.RegularExpressions.Regex.Match(text, @"(\d{1,3})%$") is { Success: true } m) return Math.Min(int.Parse(m.Groups[1].Value), 100) / 100.0;
-        return null;
+        return _visuals.RemoteFraction;
     }
 
     async Task RemoveModelAsync(SpawnGen.Runtime.CachedModelFile file)
@@ -3338,15 +3338,15 @@
         public bool Exists(string path) => throw new InvalidOperationException("Files are read by the engine that runs the graph.");
     }
 
+    string NodeTitle(int id) => _doc.Graph.FindNode(id) is { } n ? n.Title ?? Registry.GetSchema(n.ClassType)?.DisplayName ?? n.ClassType : $"node {id}";
+
     string RunStatus()
     {
         if (!_running && _queueRemaining == 0) return "";
-        var where = _executingTitle is null ? (_running ? "Running" : "Queued") : $"Running {_executingTitle}";
         // A download is the slow part when it happens, so it wins over the loader's own stage text.
-        if (_downloadText is not null) where += $": {_downloadText}";
-        else if (_visuals.ProgressMax > 0) where += $" {_visuals.ProgressValue:0}/{_visuals.ProgressMax:0}";
-        else if (_statusText is not null) where += $": {_statusText}";
-        return where + " · ";
+        var detail = _downloadText is not null ? $": {_downloadText}" : _visuals.ProgressMax > 0 ? $" {_visuals.ProgressValue:0}/{_visuals.ProgressMax:0}" : _statusText is not null ? $": {_statusText}" : "";
+        if (!_running) return $"Queued{detail} · ";
+        return (_visuals.Work(_executingTitle, detail, NodeTitle) is { } work ? $"Running {work}{(_executingTitle is null ? detail : "")}" : $"Running{detail}") + " · ";
     }
 
     bool _queueNoteShown;
@@ -3484,8 +3484,7 @@
                 _visuals.ExecutingNode = node;
                 _visuals.ProgressValue = _visuals.ProgressMax = 0;
                 _statusText = null;
-                _executingTitle = node is { } runningId && _doc.Graph.FindNode(runningId) is { } running
-                    ? running.Title ?? Registry.GetSchema(running.ClassType)?.DisplayName ?? running.ClassType : null;
+                _executingTitle = node is { } runningId && _doc.Graph.FindNode(runningId) is not null ? NodeTitle(runningId) : null;
                 break;
             case "progress" when node is { } progressed && _visuals.Placement.TryGetValue(progressed, out var where) && !where.Here:
                 // a node on another device of the hive: its own bar (it runs alongside what this device executes)

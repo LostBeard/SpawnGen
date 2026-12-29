@@ -125,7 +125,7 @@ async function confirmOnOwner(page, code, label) {
         pos: { class_type: 'CLIPTextEncode', inputs: { clip: L('clip'), text: 'masterpiece, best quality, anime, a girl with a red umbrella in the rain' } },
         neg: { class_type: 'CLIPTextEncode', inputs: { clip: L('clip'), text: 'worst quality, low quality, blurry' } },
         latent: { class_type: 'EmptyLatentImage', inputs: { width: 256, height: 256, batch_size: 1 } },
-        ks: { class_type: 'KSampler', inputs: { model: L('unet'), positive: L('pos'), negative: L('neg'), latent_image: L('latent'), seed: 42, steps: 4, cfg: 4,
+        ks: { class_type: 'KSampler', inputs: { model: L('unet'), positive: L('pos'), negative: L('neg'), latent_image: L('latent'), seed: 42, steps: +(process.env.STEPS || 4), cfg: 4,
           sampler_name: 'euler', scheduler: 'simple', denoise: 1 } },
         dec: { class_type: 'VAEDecode', inputs: { samples: L('ks'), vae: L('vae') } },
         save: { class_type: 'SaveImage', inputs: { images: L('dec'), filename_prefix: 'hive_anima' } },
@@ -141,15 +141,21 @@ async function confirmOnOwner(page, code, label) {
     const runs = async () => parseInt(((await pageB.textContent('.toolbar')).match(/History \((\d+)\)/) || [])[1] || '0', 10);
     const before = await runs();
     const t0 = Date.now();
+    const seen = [];   // what the status bar says while the other device works
     await pageB.locator('button:has-text("Queue")').click();
-    for (let i = 0; i < 1800; i++) {
-      await pageB.waitForTimeout(1000);
-      const s = (await pageB.textContent('.status')).trim();
-      if ((await runs()) > before && !/Running|Queued/.test(s)) break;
+    for (let i = 0; i < 7200; i++) {
+      await pageB.waitForTimeout(250);
+      const s = (await pageB.textContent('.status')).trim(), pct = (await pageB.locator('.run-pct').allTextContents()).join('');
+      if (s + pct !== seen.at(-1)?.text) seen.push({ at: ((Date.now() - t0) / 1000).toFixed(1), text: s + pct, show: `${s} ${pct}`.trim() });
+      if (process.env.SHOTS && i % 4 === 3 && i < 240) await pageB.screenshot({ path: path.join(__dirname, 'out', `hive-run-${String((i + 1) / 4).padStart(2, '0')}.png`) });
+      if ((await runs()) > before && !/Running|Queued/.test(s) && (await pageB.locator('.run-progress').count()) === 0) break;
       const toast = await pageB.locator('.toast').first().textContent({ timeout: 300 }).catch(() => '') ?? '';
       if (/fail|error/i.test(toast)) { logB.push('TOAST ' + toast); break; }
     }
     const status = (await pageB.textContent('.status')).trim();
+    for (const x of seen.slice(0, 60)) console.log(`  status at ${x.at} s: ${x.show}`);
+    // SD-Turbo has one step only: nothing to count
+    if (ANIMA) check('the status bar says where and how far while the desktop works', seen.some(x => /KSampler on desktop \d+\/\d+/.test(x.show) && /\d%$/.test(x.show)), seen.find(x => /on desktop \d/.test(x.show))?.show);
     // the planner names the device by its label (2026-12-07: placements for the UI); the page shows it in the Hive panel and on the canvas
     const goes = logB.find(l => /\[hive\] \S+ -> desktop: sent to desktop/.test(l)) || '';
     check('the planner sends the sampler (and its decode) to the desktop', !!goes, goes.replace(/^log: /, '') || logB.filter(l => /\[hive\]/.test(l)).slice(-3).join(' | '));

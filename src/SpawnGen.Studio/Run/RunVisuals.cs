@@ -29,6 +29,33 @@ public sealed class RunVisuals
     /// <summary>Progress of nodes running on other devices, by node (they run alongside the node this device is executing).</summary>
     public Dictionary<int, (double Value, double Max)> NodeProgress { get; } = [];
 
+    /// <summary>The nodes other devices are working on right now, with their steps, in node order (one that has done all its steps is left out).</summary>
+    public IEnumerable<(int Node, string Device, double Value, double Max)> RemoteWork =>
+        NodeProgress.Where(p => p.Value.Max > 0 && p.Value.Value < p.Value.Max && Placement.TryGetValue(p.Key, out var place) && !place.Here)
+            .OrderBy(p => p.Key).Select(p => (p.Key, Placement[p.Key].Device, p.Value.Value, p.Value.Max));
+
+    /// <summary>
+    /// What the status bar says about the run's nodes: "KSampler on desktop 7/20", and beside a node of this device what others do meanwhile:
+    /// "VAE Decode; KSampler on desktop 7/20". <paramref name="executing"/> is the running node's title, null when none runs; <paramref name="detail"/> what
+    /// this device says about it (" 3/8", ": Downloading ...").
+    /// </summary>
+    public string? Work(string? executing, string detail, Func<int, string> title)
+    {
+        var remote = RemoteWork.ToList();
+        var parts = new List<string>();
+        if (executing is not null)
+        {
+            var own = remote.FirstOrDefault(r => r.Node == ExecutingNode);
+            bool elsewhere = ExecutingNode is { } id && Placement.TryGetValue(id, out var place) && !place.Here;
+            parts.Add(elsewhere ? $"{executing} on {Placement[ExecutingNode!.Value].Device}{(own.Max > 0 ? $" {own.Value:0}/{own.Max:0}" : detail)}" : executing + detail);
+        }
+        parts.AddRange(remote.Where(r => executing is null || r.Node != ExecutingNode).Select(r => $"{title(r.Node)} on {r.Device} {r.Value:0}/{r.Max:0}"));
+        return parts.Count > 0 ? string.Join("; ", parts) : null;
+    }
+
+    /// <summary>How far the other devices' work is, for the progress bar while this device has nothing to show; null when nothing runs there.</summary>
+    public double? RemoteFraction => RemoteWork.ToList() is { Count: > 0 } work ? work.Sum(w => w.Value / w.Max) / work.Count : null;
+
     public void BeginRun()
     {
         ExecutingNode = null;

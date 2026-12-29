@@ -75,6 +75,9 @@ public static class MlDiagnostics
     /// <summary>?webpalpha=m0 / exact: Save Animated WEBP's lossy alpha coding at libwebp method 0, or Codecs' exact-75 coder (diagnostics only).</summary>
     public static string? WebpAlpha { get; set; }
 
+    /// <summary>?meshpieces=N: threads of one piece of the mesh nodes' nearest-triangle search (<see cref="MlRuntime"/> sets it), to compare sizes.</summary>
+    public static int? MeshThreadsPerSubmit { get; set; }
+
     /// <summary>?dispatchtimes=1: Image to 3D (TRELLIS.2) runs with per-dispatch GPU timestamps ([decodets] lines): how near a single dispatch comes to Windows' 2 s limit.</summary>
     public static bool DispatchTimes { get; set; }
 

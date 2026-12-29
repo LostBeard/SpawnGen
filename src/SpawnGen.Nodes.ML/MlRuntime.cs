@@ -46,6 +46,9 @@ public sealed class MlRuntime : IDisposable
     {
         _reportsFreeMemory = new Lazy<bool>(() => Accelerator!.TryGetFreeMemory(out _));
         ModelSource = modelSource;
+        // The nearest-triangle search of the mesh nodes (TRELLIS.2, Remesh Mesh, the 3D views) ran in pieces of up to 1.25 s on an RTX 2060 with the library's
+        // 1 << 18 threads: more than half of what Windows allows before it resets the driver. The values do not depend on the size of a piece.
+        SpawnDev.ILGPU.ML.Trellis2.MeshDistanceGrid.MaxSearchThreadsPerSubmit = MlDiagnostics.MeshThreadsPerSubmit ?? 1 << 15;
         if (accelerator != null)
         {
             Accelerator = accelerator;

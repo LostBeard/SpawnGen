@@ -46,17 +46,7 @@ public sealed class HiveTestSteps
 [TestFixture(false), TestFixture(true)]
 public class RemoteSliceTests(bool relayed)
 {
-    /// <summary>What the page does for its worker: every slice message handed on, one at a time, and the end of the connection.</summary>
-    static ISliceSession Relay(SwarmSession session)
-    {
-        var held = new SwarmSliceSession(session);
-        var relay = new RelayedSliceSession(held.PeerId, async (type, payload, channel, cancel) => { var copy = payload.ToArray(); await Task.Yield(); await held.SendAsync(type, copy, channel, cancel); });
-        foreach (var type in SliceWire.MessageTypes) held.Register(type, async payload => { await Task.Yield(); await relay.DeliverAsync(type, payload); });
-        _ = held.Closed.ContinueWith(t => relay.End(t.Result), TaskScheduler.Default);
-        return relay;
-    }
-
-    ISliceSession Session(SwarmSession session) => relayed ? Relay(session) : new SwarmSliceSession(session);
+    ISliceSession Session(SwarmSession session) => relayed ? Relays.Session(session) : new SwarmSliceSession(session);
 
     sealed class Services(params object[] instances) : IServiceProvider
     {

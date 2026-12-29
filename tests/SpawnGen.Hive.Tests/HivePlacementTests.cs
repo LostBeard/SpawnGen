@@ -19,8 +19,11 @@ namespace SpawnGen.Hive.Tests;
 /// SwarmCoordinator, a HiveNode with SpawnGen's skill host, a SlicePeer and a SliceClient. The requester marks a node remote with a
 /// HiveSliceRunner; the hive's planner picks the peer.
 /// </summary>
-public class HivePlacementTests
+[TestFixture(false), TestFixture(true)]
+public class HivePlacementTests(bool relayed)
 {
+    // relayed: node and sessions as a browser's page has them, slices, host and router as its worker does
+
     static NodeRegistry Registry() => new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(HiveTestWait).Assembly);
 
     sealed class Member : IDisposable
@@ -33,15 +36,20 @@ public class HivePlacementTests
         public required SlicePeer? Peer { get; init; }
         public Dictionary<SwarmSession, SliceClient> Clients { get; } = [];
         public List<SwarmLink> Links { get; } = [];
+        public required bool Relayed { get; init; }
+        ISliceRouter? _router;
+        public ISliceRouter Router => _router ??= !Relayed ? new HiveNodeRouter(Node, s => Clients.GetValueOrDefault(s))
+            : new RelayedSliceRouter(Relays.Ask(new SliceRouterHost(new HiveNodeRouter(Node, _ => null)).AnswerAsync),
+                id => Clients.FirstOrDefault(c => Convert.ToHexString(c.Key.PeerDevicePublicKey).Equals(id, StringComparison.OrdinalIgnoreCase)).Value);
         public string PeerId => Convert.ToHexString(Key.PublicKey).ToLowerInvariant();
         public void Dispose() { Node.Dispose(); Coordinator.Dispose(); foreach (var l in Links) l.Dispose(); }
     }
 
     /// <summary>A member with Cached null only requests: no host (Hive 0.1.1), so the planner never places on it.</summary>
-    static Task<List<Member>> HiveAsync(params (string Name, string[]? Cached)[] members) => HiveAsync(null, members);
+    Task<List<Member>> HiveAsync(params (string Name, string[]? Cached)[] members) => HiveAsync(null, members);
 
     /// <param name="device">Per member name: the executor, backend and runtime its slice peer runs on (default: a CPU executor, "cpu").</param>
-    static async Task<List<Member>> HiveAsync(Func<string, (PromptExecutor Executor, string Backend, MlRuntime? Runtime)>? device, params (string Name, string[]? Cached)[] members)
+    async Task<List<Member>> HiveAsync(Func<string, (PromptExecutor Executor, string Backend, MlRuntime? Runtime)>? device, params (string Name, string[]? Cached)[] members)
     {
         var crypto = new DotNetCrypto();
         var root = await SwarmKey.GenerateAsync(crypto);
@@ -65,20 +73,21 @@ public class HivePlacementTests
                 host = new SpawnGenSkillHost(peer, 8L << 30, () => Task.FromResult<IReadOnlyList<string>>(cached), runtime);
             }
             var coordinator = new SwarmCoordinator(crypto, keys[i], verifier, TimeSpan.FromSeconds(2));
-            var node = new HiveNode(coordinator, keys[i].PublicKey, host, new HiveNodeOptions
+            var node = new HiveNode(coordinator, keys[i].PublicKey, host is not null && relayed ? Relays.Host(host) : host, new HiveNodeOptions
             {
                 AdvertInterval = TimeSpan.FromSeconds(1), DemandInterval = TimeSpan.FromSeconds(1), PlanInterval = TimeSpan.FromSeconds(1),
                 AdvertWait = TimeSpan.FromSeconds(1), RetryAfter = TimeSpan.FromSeconds(5), DirectiveResendAfter = TimeSpan.FromSeconds(3),
                 PickTimeout = TimeSpan.FromSeconds(25), DemandWindow = TimeSpan.FromSeconds(30),
             });
-            list.Add(new Member { Name = members[i].Name, Key = keys[i], Verifier = verifier, Coordinator = coordinator, Node = node, Peer = peer });
+            list.Add(new Member { Relayed = relayed, Name = members[i].Name, Key = keys[i], Verifier = verifier, Coordinator = coordinator, Node = node, Peer = peer });
         }
         void Wire(Member m, SwarmSession s)
         {
             m.Coordinator.Attach(s);
             m.Node.Attach(s);
-            m.Peer?.Attach(s);
-            m.Clients[s] = new SliceClient(s);
+            var slices = relayed ? Relays.Session(s) : new SwarmSliceSession(s);
+            m.Peer?.Attach(slices);
+            m.Clients[s] = new SliceClient(slices);
         }
         for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
@@ -116,7 +125,7 @@ public class HivePlacementTests
         try
         {
             var (r, p1, p2) = (members[0], members[1], members[2]);
-            var runner = new HiveSliceRunner(r.Node, skill, 1.0, s => r.Clients.GetValueOrDefault(s), new PromptExecutor(registry));
+            var runner = new HiveSliceRunner(r.Router, skill, 1.0, new PromptExecutor(registry));
             var run = await new PromptExecutor(registry).ExecuteAsync(Whole(), new ExecutionOptions
             {
                 OutputNodeIds = ["out", "b"],
@@ -154,7 +163,7 @@ public class HivePlacementTests
         try
         {
             var (r, p1) = (members[0], members[1]);
-            var runner = new HiveSliceRunner(r.Node, skill, 0.1, s => r.Clients.GetValueOrDefault(s), new PromptExecutor(registry));
+            var runner = new HiveSliceRunner(r.Router, skill, 0.1, new PromptExecutor(registry));
             var big = new ImageBatch(1, 1024, 2048, 4);   // 32 MB of floats provided into the slice
             var g = new PromptGraph();
             g.Add("pic", "EmptyImage", ("width", 2048L), ("height", 1024L), ("batch_size", 1L), ("color", 0L));
@@ -235,7 +244,7 @@ public class HivePlacementTests
         try
         {
             var (r, gpu, bare) = (members[0], members[1], members[2]);
-            var runner = new HiveSliceRunner(r.Node, skill, 20.0, s => r.Clients.GetValueOrDefault(s), myExecutor);
+            var runner = new HiveSliceRunner(r.Router, skill, 20.0, myExecutor);
             var placed = await myExecutor.ExecuteAsync(Anima(), new ExecutionOptions
             {
                 OutputNodeIds = outs,
@@ -274,7 +283,7 @@ public class HivePlacementTests
         g.Add("dec", "VAEDecode", ("samples", PromptInput.Link("second")), ("vae", PromptInput.Link("ckpt", 2)));
         g.Add("vae", "VAELoader", ("vae_name", "qwen_image_vae.safetensors"));
         g.Add("dec2", "VAEDecode", ("samples", PromptInput.Link("other")), ("vae", PromptInput.Link("vae")));
-        var offload = new HiveOffload(null!, _ => null, reg, null!, new PromptExecutor(reg), null);
+        var offload = new HiveOffload(null!, reg, null!, new PromptExecutor(reg), null);
         Assert.That(offload.Candidates(g), Is.EqualTo(new[] { "dec", "other" }),
             "the hi-res pass goes with its first pass, and its decode (the checkpoint's own VAE) with them; the decode with a VAE of its own stays here");
     }
@@ -327,7 +336,7 @@ public class HivePlacementTests
     public void Model_nodes_are_candidates_and_a_load_image_is_computed_here()
     {
         var reg = new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(SpawnGen.Nodes.ML.KSampler).Assembly);
-        var offload = new HiveOffload(null!, _ => null, reg, null!, new PromptExecutor(reg), null);
+        var offload = new HiveOffload(null!, reg, null!, new PromptExecutor(reg), null);
         bool Modelish(PromptNode n) => n.ClassType is "LtxVideo" or "KSampler";
 
         var video = new PromptGraph();
@@ -425,7 +434,7 @@ public class HivePlacementTests
         try
         {
             var (r, gpu, bare) = (members[0], members[1], members[2]);
-            var offload = new HiveOffload(r.Node, s => r.Clients.GetValueOrDefault(s), reg, source, myExecutor, backend: null, defaultSeconds: 20)
+            var offload = new HiveOffload(r.Router, reg, source, myExecutor, backend: null, defaultSeconds: 20)
                 { DeviceLabel = id => id == gpu.PeerId ? "gpu" : id == bare.PeerId ? "bare" : null };
             var plan = await offload.PlanWithPlacementsAsync(Anima());
             var remote = plan.Runners;

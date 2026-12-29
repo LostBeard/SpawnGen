@@ -98,12 +98,10 @@ public sealed class SpawnGenSkillHost : IHiveSkillHost
     /// on this device's disk and fits its budget alone (models load in turns). The router then counts this device as a candidate with no
     /// transfer, so a requester keeps its own work when moving it costs more than it saves.
     /// </summary>
-    public bool CanServeLocally(HiveSkill skill)
-    {
-        if (skill.RequiredBackend is { } wanted && wanted != _peer.Backend) return false;
-        var cached = _lastCached;
-        return skill.Models.All(m => m.Bytes <= BudgetBytes && cached.Contains(m.Key));
-    }
+    public bool CanServeLocally(HiveSkill skill) => CanServe(skill, _peer.Backend, BudgetBytes, _lastCached);
+
+    internal static bool CanServe(HiveSkill skill, string backend, long budgetBytes, IReadOnlyList<string> cached) =>
+        (skill.RequiredBackend is null || skill.RequiredBackend == backend) && skill.Models.All(m => m.Bytes <= budgetBytes && cached.Contains(m.Key));
 
     public Task<HiveHostResult> LoadAsync(HiveSkill skill, IReadOnlyList<string> models, IReadOnlyList<string>? mayEvict, IProgress<double>? progress,
         CancellationToken cancellationToken)

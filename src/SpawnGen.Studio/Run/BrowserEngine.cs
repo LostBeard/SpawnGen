@@ -132,6 +132,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
         // ?heap=1: each node that brings tensors into the .NET heap prints a [heap] line (PLANS S5: none should)
         try { SpawnGen.Engine.Execution.PromptExecutor.ReportHostTensors = _js.Get<string>("location.search")?.Contains("heap=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.StageLog = _js.Get<string>("location.search")?.Contains("nodetimes=1") == true; } catch (Exception) { }
+        try { SpawnGen.Nodes.ML.MlDiagnostics.DispatchTimes = _js.Get<string>("location.search")?.Contains("dispatchtimes=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.DecodeTimestamps = _js.Get<string>("location.search")?.Contains("ltxdecodets=1") == true; } catch (Exception) { }
         try { SpawnGen.Nodes.ML.MlDiagnostics.LtxStats = _js.Get<string>("location.search")?.Contains("ltxstats=1") == true; } catch (Exception) { }
         try

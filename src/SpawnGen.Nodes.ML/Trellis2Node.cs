@@ -47,13 +47,20 @@ public sealed class TrellisImageTo3D
         generator.Trace = line => { Console.WriteLine("[Trellis2] " + line); context.Status(line.TrimStart('+', ' ')); };
         generator.TraceSync = true;
 
-        var options = new Trellis2Options
-        {
-            Seed = (int)((seed ^ (seed >> 31)) & 0x7FFFFFFF), // the library takes a 32-bit seed: fold the wider one so different seeds stay different MaxFaces = maxFaces, TextureSize = int.Parse(textureSize),
-            Resolution = resolution.StartsWith("1024") ? 1024 : 512, Cascade = resolution.EndsWith("cascade"),
-        };
+        var options = Options(seed, maxFaces, textureSize, resolution);
         context.Status("generating");
-        var glb = await generator.GenerateGlbAsync(packed, w, h, options, context.CancellationToken);
-        return new Model3D(glb);
+        var times = MlDiagnostics.DispatchTimes ? MlDiagnostics.TimestampCollector.Start(runtime.Accelerator, "TRELLIS.2") : null;
+        try { return new Model3D(await generator.GenerateGlbAsync(packed, w, h, options, context.CancellationToken)); }
+        finally { if (times is not null) await times.StopAsync(); }
     }
+
+    /// <summary>The node's settings as the library takes them.</summary>
+    public static Trellis2Options Options(long seed, int maxFaces, string textureSize, string resolution) => new()
+    {
+        Seed = (int)((seed ^ (seed >> 31)) & 0x7FFFFFFF),   // the library takes a 32-bit seed: fold the wider one so different seeds stay different
+        MaxFaces = maxFaces,
+        TextureSize = int.Parse(textureSize),
+        Resolution = resolution.StartsWith("1024") ? 1024 : 512,
+        Cascade = resolution.EndsWith("cascade"),
+    };
 }

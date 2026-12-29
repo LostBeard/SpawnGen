@@ -262,7 +262,7 @@ public sealed class CLIPLoader
     /// </summary>
     public async Task<ClipHandle> ExecuteAsync([Input(OptionsProvider = nameof(ClipNames))] string clipName,
         [Input(OptionsProvider = nameof(Types))] string type, NodeContext context, IServiceProvider services,
-        [Input(OptionsProvider = nameof(Devices), Optional = true)] string device = "default")
+        [Input(OptionsProvider = nameof(Devices), Optional = true, Tooltip = "Not used: kept from ComfyUI's workflows. SpawnGen runs the text encoder where it runs the other models.")] string device = "default")
     {
         if (type == "wan")
         {
@@ -335,7 +335,7 @@ public sealed class DualCLIPLoader
     /// <summary>SDXL's two text encoders (CLIP-L and OpenCLIP-bigG, in either order: the bigG file is the one with 1280-wide tensors).</summary>
     public async Task<ClipHandle> ExecuteAsync([Input(OptionsProvider = nameof(ClipNames))] string clipName1, [Input(OptionsProvider = nameof(ClipNames))] string clipName2,
         [Input(OptionsProvider = nameof(Types))] string type, NodeContext context, IServiceProvider services,
-        [Input(OptionsProvider = nameof(Devices), Optional = true)] string device = "default")
+        [Input(OptionsProvider = nameof(Devices), Optional = true, Tooltip = "Not used: kept from ComfyUI's workflows. SpawnGen runs the text encoder where it runs the other models.")] string device = "default")
     {
         if (type != "sdxl" && type != "flux" && type != "ace")
             throw new NotSupportedException($"Dual CLIP type '{type}' is not available: SpawnGen runs SDXL's two text encoders, FLUX.1's CLIP-L + T5-XXL and ACE-Step 1.5's Qwen3 pair; choose 'sdxl', 'flux' or 'ace'.");

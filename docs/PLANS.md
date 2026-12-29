@@ -323,7 +323,7 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    WebRTC exists only in the page, so the membership stays there and the queue, slices and tensors have to cross; until then a page in a hive keeps its engine. The default changes only when all of it works.
    All 19 examples pass in the worker (non-AOT, 1,357 s), all 20 result files the same bytes as in the page.
    Full AOT with the switch (12-28, ML 5.8.88-local.3): drive-appmode in a private window passes (Tuvok's fix), 15 of 17 page drives, 5 of 6 3D drives, 5 examples; the three failures (page waited for the worker
-   at its start, the 3D viewer for a file's address) are fixed in 7505810, to be run once more under AOT.
+   at its start, the 3D viewer for a file's address) are fixed in 7505810. Again under AOT (12-29, ML 5.8.88-local.5): 17 of 17 page drives, 6 of 6 3D drives, 4 examples.
    HIVE, the way (2026-12-28): the page keeps the member (WebRTC, heartbeats, membership, routing), so a busy engine never makes the device look offline. The worker has SlicePeer, SpawnGenSkillHost and
    HiveOffload. Between them (1) DONE: ISliceSession (SpawnGen.Hive/SliceSession.cs), the four things slices need of a session; (2) a session in the worker whose messages the page hands on as JS bytes
    (SwarmSession.RegisterInJS / SendAsync(Uint8Array), so they never enter the page's .NET heap); (3) the skill host's state and its load / unload asked over the worker's interface; (4) DONE: ISliceRouter / ISliceRoute (SliceRouting.cs), the three things slices need of the hive's router; in the worker HiveOffload asks the page

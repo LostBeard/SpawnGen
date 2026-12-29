@@ -46,7 +46,7 @@ async function until(fn, ms, what) {
       `--SpawnGen:OutputPath=${path.join(dir, 'output')}`, `--SpawnGen:InputPath=${path.join(dir, 'input')}`,
       `--SpawnGen:TempPath=${path.join(dir, 'temp')}`, `--SpawnGen:UserPath=${path.join(dir, 'user')}`]);
     await until(() => b.out.includes('Now listening'), 120000, 'the server');
-    const url = `http://127.0.0.1:${PLAIN_PORT}/?hivetracker=${encodeURIComponent(TRACKER_URL)}${process.env.ENGINE_WORKER === '1' ? '&engine=worker' : ''}`;
+    const url = `${process.env.PAGE_URL || `http://127.0.0.1:${PLAIN_PORT}/`}?hivetracker=${encodeURIComponent(TRACKER_URL)}${process.env.ENGINE_WORKER === '1' ? '&engine=worker' : ''}`;
 
     const openBrowser = async (name) => {
       const context = await chromium.launchPersistentContext(path.join(ROOT, 'profile-' + name), {

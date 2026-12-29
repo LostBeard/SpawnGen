@@ -2821,9 +2821,9 @@
     /// </summary>
     void WarmCodecsSoon()
     {
-        if (_engine is not BrowserEngine browser) return;
+        if (_engine is not (BrowserEngine or WorkerEngine)) return;
         var plan = SpawnGen.Nodes.ML.CodecWarmUp.For(_doc.Graph.Nodes.Select(n => (n.ClassType, (IReadOnlyDictionary<string, object?>)n.Widgets)));
-        if (!plan.IsEmpty) _ = browser.WarmCodecsAsync(plan);
+        if (!plan.IsEmpty) _ = _engine is WorkerEngine worker ? worker.WarmCodecsAsync(plan) : Browser.WarmCodecsAsync(plan);
     }
 
     /// <summary>The Hive panel's activity list: where the last prompts' nodes ran and why (the canvas shows the same as badges).</summary>

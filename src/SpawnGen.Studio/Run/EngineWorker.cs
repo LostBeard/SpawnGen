@@ -14,6 +14,8 @@ public interface IEngineWorker
     /// <summary>The settings the engine needs before its first model, <see cref="WorkerWire.Settings"/>; returns this scope's name.</summary>
     Task<string> OpenAsync(string settings);
     Task SetMemoryAsync(string settings);
+    /// <summary>Prepares a workflow's encoders while nothing runs, <see cref="WorkerWire.Write(SpawnGen.Nodes.ML.CodecWarmUp.Plan)"/>.</summary>
+    Task WarmCodecsAsync(string plan);
     Task<string> QueueAsync(string request);
     Task InterruptAsync();
     Task CancelAsync(string promptId);
@@ -38,6 +40,8 @@ public sealed class EngineWorkerHost(BrowserEngine engine, WebWorkerService work
         if (!_open)
         {
             _open = true;
+            engine.SavedModelSizes = WorkerWire.ReadModelSizes(settings);
+            engine.ModelSizesMeasured += json => workers.SendEventToParents(WorkerWire.ModelSizesEvent, [json]);
             engine.EventReceived += e =>
             {
                 WorkerWire.AddUrls(e, engine.ViewUrl);
@@ -48,6 +52,8 @@ public sealed class EngineWorkerHost(BrowserEngine engine, WebWorkerService work
     }
 
     public Task SetMemoryAsync(string settings) { SetMemory(settings); return Task.CompletedTask; }
+
+    public Task WarmCodecsAsync(string plan) => engine.WarmCodecsAsync(WorkerWire.ReadPlan(plan));
 
     void SetMemory(string settings)
     {
@@ -83,11 +89,23 @@ public sealed class EngineWorkerHost(BrowserEngine engine, WebWorkerService work
 /// <summary>What the page and the engine's worker say to each other, as JSON (by hand: nothing here depends on reflection, which AOT trims).</summary>
 public static class WorkerWire
 {
-    public const string EventName = "spawngen-engine";
+    public const string EventName = "spawngen-engine", ModelSizesEvent = "spawngen-model-sizes";
     /// <summary>The property a file of an event carries its blob URL in, between the worker and the page only.</summary>
     public const string UrlKey = "spawngen_url";
 
-    public static string Settings(long? cacheBytes, long? memoryBytes) => new JsonObject { ["cache"] = cacheBytes, ["memory"] = memoryBytes }.ToJsonString();
+    public static string Settings(long? cacheBytes, long? memoryBytes, string? modelSizes = null) => new JsonObject { ["cache"] = cacheBytes, ["memory"] = memoryBytes, ["sizes"] = modelSizes }.ToJsonString();
+    public static string? ReadModelSizes(string json) => (string?)JsonNode.Parse(json)!["sizes"];
+
+    public static string Write(SpawnGen.Nodes.ML.CodecWarmUp.Plan p) => new JsonObject
+    {
+        ["audio"] = (int)p.Audio, ["webp"] = new JsonArray([.. p.WebPLossyMethods.Select(m => (JsonNode?)JsonValue.Create(m))]), ["video"] = p.Video,
+    }.ToJsonString();
+
+    public static SpawnGen.Nodes.ML.CodecWarmUp.Plan ReadPlan(string json)
+    {
+        var o = JsonNode.Parse(json)!.AsObject();
+        return new((SpawnGen.Nodes.ML.CodecsAudio.Work)(int)o["audio"]!, [.. o["webp"]!.AsArray().Select(m => (int)m!)], (bool)o["video"]!);
+    }
 
     public static (long? Cache, long? Memory) ReadSettings(string json)
     {

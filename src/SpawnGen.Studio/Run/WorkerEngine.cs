@@ -17,7 +17,7 @@ public sealed class WorkerEngine(SpawnJSRuntime js, WebWorkerService workers) : 
     readonly SemaphoreSlim _starting = new(1, 1);
     WebWorker? _worker;
     IEngineWorker? _engine;
-    string _settings = WorkerWire.Settings(null, null);
+    long? _cacheBytes, _memoryBytes;
 
     public string Name => "This browser (WebGPU)";
     public event Action<JsonObject>? EventReceived;
@@ -43,9 +43,10 @@ public sealed class WorkerEngine(SpawnJSRuntime js, WebWorkerService workers) : 
             var worker = await workers.GetWebWorker(new WebWorkerOptions { ScriptUrl = script }) ?? throw new InvalidOperationException("This browser did not start a worker.");
             worker.OnMessage += OnMessage;
             var engine = worker.GetService<IEngineWorker>();
-            var scope = await engine.OpenAsync(_settings);
+            var scope = await engine.OpenAsync(WorkerWire.Settings(_cacheBytes, _memoryBytes, PageStorage.ModelSizes(js)));
             Console.WriteLine($"[engine] in a worker ({scope}), ready after {started.ElapsedMilliseconds} ms");
             _worker = worker;
+            _ = PageStorage.AskToKeepAsync(js);
             return _engine = engine;
         }
         finally { _starting.Release(); }
@@ -56,6 +57,7 @@ public sealed class WorkerEngine(SpawnJSRuntime js, WebWorkerService workers) : 
 
     void OnMessage(ServiceCallDispatcher sender, string name, Array data)
     {
+        if (name == WorkerWire.ModelSizesEvent) { PageStorage.SaveModelSizes(js, data.Shift<string>()); return; }
         if (name != WorkerWire.EventName || JsonNode.Parse(data.Shift<string>()) is not JsonObject e) return;
         WorkerWire.TakeUrls(e, (file, subfolder, type, url) => _urls[(type, subfolder, file)] = url);
         EventReceived?.Invoke(e);
@@ -63,9 +65,11 @@ public sealed class WorkerEngine(SpawnJSRuntime js, WebWorkerService workers) : 
 
     public async Task SetMemoryAsync(long? cacheBytes, long? memoryBytes)
     {
-        _settings = WorkerWire.Settings(cacheBytes, memoryBytes);
-        if (_engine is { } engine) await engine.SetMemoryAsync(_settings);
+        (_cacheBytes, _memoryBytes) = (cacheBytes, memoryBytes);
+        if (_engine is { } engine) await engine.SetMemoryAsync(WorkerWire.Settings(cacheBytes, memoryBytes));
     }
+
+    public async Task WarmCodecsAsync(SpawnGen.Nodes.ML.CodecWarmUp.Plan plan) => await (await EngineAsync()).WarmCodecsAsync(WorkerWire.Write(plan));
 
     public async Task<QueueResult> QueueAsync(string promptJson, string? workflowJson = null, bool front = false, string? previewMethod = null, IReadOnlyList<string>? targets = null,
         IReadOnlyDictionary<string, string>? settings = null, string? workflow = null) =>

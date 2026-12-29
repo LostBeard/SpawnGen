@@ -13,8 +13,9 @@ const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   // every result file the page turns into a blob URL is kept, so the run's picture can be read (the History panel no longer has thumbnails)
+  await page.addInitScript(require('./worker-blobs'));
   await page.addInitScript(() => {
-    window.__resultBlobs = [];
+    window.__resultBlobs ??= [];
     const make = URL.createObjectURL;
     URL.createObjectURL = function (b) { const u = make.call(URL, b); if (b instanceof Blob) window.__resultBlobs.push(b); return u; };
   });

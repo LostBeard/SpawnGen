@@ -24,8 +24,9 @@ const prompt = {
   fs.writeFileSync(wfPath, JSON.stringify(prompt));
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-webgpu-developer-features'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
+  await page.addInitScript(require('./worker-blobs'));
   await page.addInitScript(() => {
-    window.__resultBlobs = [];
+    window.__resultBlobs ??= [];
     const make = URL.createObjectURL;
     URL.createObjectURL = function (b) { const u = make.call(URL, b); if (b instanceof Blob) window.__resultBlobs.push(b); return u; };
   });

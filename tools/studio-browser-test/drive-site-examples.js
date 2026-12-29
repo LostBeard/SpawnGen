@@ -43,8 +43,9 @@ let browser = null;
   const page = context.pages()[0] || await context.newPage();
   // Every result file the page turns into a blob URL is kept, so each run's pictures can be decoded: a run that "ends" with a file nobody can
   // open is a failure (2026-11-20: the live site's Save Image PNGs had a broken deflate stream and the drive still said PASS).
+  await page.addInitScript(require('./worker-blobs'));
   await page.addInitScript(() => {
-    window.__resultBlobs = [];
+    window.__resultBlobs ??= [];
     const make = URL.createObjectURL;
     URL.createObjectURL = function (b) { const u = make.call(URL, b); if (b instanceof Blob) window.__resultBlobs.push(b); return u; };
   });

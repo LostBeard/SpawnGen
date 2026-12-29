@@ -29,8 +29,9 @@ const FILES = (process.env.FILES || 'comfy_av1_mp4_aac.mp4|comfy_av1_webm_opus.w
     page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
     page.on('console', m => { if (m.type() === 'error') problems.push(m.text().slice(0, 300)); if (/^\[(loadvideo|warmup)\]/.test(m.text())) console.log('    ' + new Date().toISOString().slice(11, 19) + ' ' + m.text().slice(0, 300)); });
     page.on('pageerror', e => problems.push('PAGEERROR ' + e.message));
+    await page.addInitScript(require('./worker-blobs'));
     await page.addInitScript(() => {
-      window.__resultBlobs = [];
+      window.__resultBlobs ??= [];
       const orig = URL.createObjectURL;
       URL.createObjectURL = function (b) { if (b instanceof Blob) window.__resultBlobs.push(b); return orig.apply(this, arguments); };
     });

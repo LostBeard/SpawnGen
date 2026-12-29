@@ -53,8 +53,9 @@ const variants = SEQ ? SEQ.flatMap(q => variants0.map(v => ({ ...v, query: q, na
     });
   }
   const page = context.pages()[0] || await context.newPage();
+  await page.addInitScript(require('./worker-blobs'));
   await page.addInitScript(() => {
-    window.__resultBlobs = [];
+    window.__resultBlobs ??= [];
     // Main-thread blocks (TJ 2026-12-10: Chrome's "Page Unresponsive" during LTX 1024x768 x 257; a headless drive never shows that dialog):
     // every long task of 1 s or more is kept and printed as '[longtask] <ms>'; the drive fails a variant above LONGTASK_FAIL_MS
     window.__longTasks = [];

@@ -230,8 +230,9 @@ public class RemoteSliceTests(bool relayed)
             // progress travels on the control channel and previews on the bulk one (a big picture must not hold up a cancel): each channel is
             // ordered, the two are not ordered against each other
             Assert.That(remote[0], Is.EqualTo("executing steps"), "the node starts first");
-            Assert.That(remote.Where(e => e.StartsWith("progress")), Is.EqualTo(new[] { "progress steps 1/3 step 1", "progress steps 2/3 step 2", "progress steps 3/3 step 3" }),
+            Assert.That(remote.Where(e => e.StartsWith("progress")), Is.EqualTo(new[] { "progress steps 0/0 working", "progress steps 1/3 step 1", "progress steps 2/3 step 2", "progress steps 3/3 step 3" }),
                 "its progress, in order");
+            Assert.That(seen.Events, Does.Contain("progress pic 0/0 working"), "the node the peer runs first is named too");
             Assert.That(remote.Where(e => e.StartsWith("preview")), Is.EqualTo(new[] { "preview steps 6" }), "and its preview");
             Assert.That(seen.Events.IndexOf("executing out"), Is.GreaterThan(seen.Events.IndexOf("progress steps 3/3 step 3")), "all of it before the next node runs");
         }

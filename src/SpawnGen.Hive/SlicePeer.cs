@@ -228,6 +228,8 @@ public sealed class SlicePeer
 
         public void OnNodeProgress(string nodeId, double value, double max, string? message) =>
             Send(SliceWire.ProgressType, SliceWire.Encode(new SliceWire.SliceProgress(requestId, nodeId, value, max, message)));
+        // loading its models is most of a first run: the requester sees which node this device is on before the first step
+        public void OnNodeExecuting(string nodeId) => OnNodeProgress(nodeId, 0, 0, SliceWire.Working);
         public void OnNodePreview(string nodeId, byte[] png) =>
             Send(SliceWire.PreviewType, SliceWire.Encode(new SliceWire.SlicePreview(requestId, nodeId, png)));
 

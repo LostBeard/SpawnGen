@@ -3510,6 +3510,9 @@
             case "preview" when node is { } previewId && _doc.Graph.FindNode(previewId) is { } previewed && (string?)data["image"] is { } dataUrl:
                 previewed.Previews = [new NodePreview(dataUrl)]; // a sampler's current guess, replaced at every step
                 break;
+            case "node_status" when node is { } said && _visuals.Placement.TryGetValue(said, out var there) && !there.Here:
+                _visuals.RemoteStatus = (said, (string?)data["message"] is { } words && words != SpawnGen.Hive.SliceWire.Working ? words : null);
+                break;
             case "node_status":
                 _statusText = (string?)data["message"];
                 break;

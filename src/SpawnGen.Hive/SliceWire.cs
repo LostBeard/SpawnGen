@@ -35,6 +35,8 @@ public static class SliceWire
 
     /// <summary>Extension tags SpawnGen writes (ascending). Request: the hive skill. Result: the peer's seconds from receipt to answer.</summary>
     public const ushort SkillKeyExtension = 1, RunSecondsExtension = 2;
+    /// <summary>The progress message (no steps) a peer sends when it starts on a node of the slice; the requester's UI names the node.</summary>
+    public const string Working = "working";
     /// <summary>Every message type a slice uses: what a connection's holder hands on to a <see cref="RelayedSliceSession"/>.</summary>
     public static IReadOnlyList<ushort> MessageTypes { get; } = [RequestType, ResultType, CancelType, ErrorType, ProgressType, PreviewType];
 

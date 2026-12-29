@@ -11,12 +11,12 @@ browser, with no Python. SpawnGen also works out the SpawnDev libraries on a rea
 
 What TJ asked for, with its state: `../PLANS.md`. Read that first.
 
-READY, NOT DEPLOYED (2026-12-29): main with the branch engine-worker. TJ stopped releases that day ("until we have everything ready for BrainSpawn to run with FAST engines on our supported models"); the website was not
-named, Lore asked, so NO DEPLOY BEFORE TJ'S YES. Tested as a whole: 3,916 tests, 33 server drives, 9 hive drives (also with the engine in a worker), the full AOT build with seven page drives, all 19 examples in the page and in a
-worker (20 of 20 files the same bytes as live). What it brings: the example "3D model to picture", ML 5.8.88 / ILGPU 5.4.102, `?engine=worker` with the hive, the hive's status bar, max faces and texture size of Image to 3D working again,
-its longest GPU dispatch 157 ms instead of 1.25 s (a driver reset on 12-29), .glb files from the desktop app. After a deploy: two devices on the live site, Macs, iPhone (CheckDownloads).
+LIVE on Pages + the HF Space since 2026-12-29 14:29: 648e96c (Pages run 52593287132; TJ: "yes, yo ucan deploy that oen that is ready"), libraries: ML 5.8.88, ILGPU 5.4.102, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.23, WebWorkers 2.2.11,
+Hive 0.3.17 / Swarm 0.3.25 / RTC 2.5.28. New for visitors: the example "3D model to picture", the hive's status bar (which device works on what, and how far), max faces and texture size of Image to 3D working again (they had no effect since 10-22),
+its longest GPU dispatch 157 ms instead of 1.25 s (a driver reset on 12-29), `?engine=worker` with the hive (off by default). Checked live: 34 page drives, two devices in a hive on both sites, load video, all 19 examples, no driver reset.
+NEXT: Macs (BS=1) and iPhone (CheckDownloads); then `?engine=worker` on two devices, Macs, iPhone before it is the default; the plan for a full storage when ML has it. No nuget.org releases (TJ 12-29) until BrainSpawn is fast.
 
-LIVE on Pages + the HF Space: 5d0f435 (Pages run 52315688151), libraries: ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. New for visitors: "Choose the view" in the 3D nodes, Render Mesh,
+BEFORE THAT: 5d0f435 was live (Pages run 52315688151), libraries: ML 5.8.86, ILGPU 5.4.99, Codecs 1.1.23, MultiMedia 2.7.1, SpawnJS 3.0.22, Hive 0.3.12 / Swarm 0.3.20 / RTC 2.5.23. New for visitors: "Choose the view" in the 3D nodes, Render Mesh,
 Create Camera Info, Compose Camera Angle Prompt, Preview / Save 3D (Advanced). Checked before the release on a full AOT build (now part of _scratch/before-release.sh, with Data's scanner), then live: 34 page drives, hive, video, all 18 result files the same bytes as before,
 six 3D drives on both sites, relief and retexture on Macs (M2, M4, M6). NV1080 is Lore's alone (TJ): no waiting for a quiet PC. NEXT: ML 5.8.88 (Tuvok writes when a local package is there): full AOT build with it and without the workaround in DeviceRays, then CheckDownloads
 after a whole checked download on a real iPhone; 3D (d) TRELLIS.2 / Pixal3D from split files and (e) splats, both with Tuvok. DONE on main, NOT DEPLOYED (1e648d9): the example "3D model to picture" (toy castle -> Render Mesh -> FLUX.2 Klein), so there are 19 examples now;

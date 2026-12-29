@@ -35,6 +35,8 @@ public static class SliceWire
 
     /// <summary>Extension tags SpawnGen writes (ascending). Request: the hive skill. Result: the peer's seconds from receipt to answer.</summary>
     public const ushort SkillKeyExtension = 1, RunSecondsExtension = 2;
+    /// <summary>Every message type a slice uses: what a connection's holder hands on to a <see cref="RelayedSliceSession"/>.</summary>
+    public static IReadOnlyList<ushort> MessageTypes { get; } = [RequestType, ResultType, CancelType, ErrorType, ProgressType, PreviewType];
 
     /// <summary>Reserves SpawnGen's message types on a session (before Start): a newer peer's unknown 0x2xx message is dropped, not a close.</summary>
     public static void Reserve(SpawnDev.Swarm.Transport.SwarmSession session) => session.ReserveRange(0x200, 0x2FF);

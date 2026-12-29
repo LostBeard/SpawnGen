@@ -40,10 +40,24 @@ public sealed class HiveTestSteps
 /// <summary>
 /// Remote slices (Hive M4) over two REAL Swarm sessions in this process (SwarmLink: two RTC peer connections, real DTLS, the real
 /// handshake against a signed registry): device A asks, device B runs. The slice's result spliced into the whole prompt must give the
-/// plain run's bytes.
+/// plain run's bytes. Everything runs twice: with the sessions themselves, and with both sides behind a relay (<see cref="RelayedSliceSession"/>), as an engine
+/// in a browser's worker is.
 /// </summary>
-public class RemoteSliceTests
+[TestFixture(false), TestFixture(true)]
+public class RemoteSliceTests(bool relayed)
 {
+    /// <summary>What the page does for its worker: every slice message handed on, one at a time, and the end of the connection.</summary>
+    static ISliceSession Relay(SwarmSession session)
+    {
+        var held = new SwarmSliceSession(session);
+        var relay = new RelayedSliceSession(held.PeerId, async (type, payload, channel, cancel) => { var copy = payload.ToArray(); await Task.Yield(); await held.SendAsync(type, copy, channel, cancel); });
+        foreach (var type in SliceWire.MessageTypes) held.Register(type, async payload => { await Task.Yield(); await relay.DeliverAsync(type, payload); });
+        _ = held.Closed.ContinueWith(t => relay.End(t.Result), TaskScheduler.Default);
+        return relay;
+    }
+
+    ISliceSession Session(SwarmSession session) => relayed ? Relay(session) : new SwarmSliceSession(session);
+
     sealed class Services(params object[] instances) : IServiceProvider
     {
         public object? GetService(Type serviceType) => instances.FirstOrDefault(serviceType.IsInstanceOfType);
@@ -54,7 +68,7 @@ public class RemoteSliceTests
         new NodeRegistry().AddAssembly(typeof(SaveImage).Assembly).AddAssembly(typeof(KSampler).Assembly).AddAssembly(typeof(HiveTestWait).Assembly);
 
     /// <summary>Two enrolled devices linked over real RTC: A gets a <see cref="SliceClient"/>, B a <see cref="SlicePeer"/>; both sessions started.</summary>
-    static async Task<(SwarmLink Link, SliceClient Client, SlicePeer Peer)> LinkAsync(PromptExecutor peerExecutor, string peerBackend, Func<int>? queueAhead = null)
+    async Task<(SwarmLink Link, SliceClient Client, SlicePeer Peer)> LinkAsync(PromptExecutor peerExecutor, string peerBackend, Func<int>? queueAhead = null)
     {
         var crypto = new DotNetCrypto();
         var root = await SwarmKey.GenerateAsync(crypto);
@@ -71,9 +85,9 @@ public class RemoteSliceTests
             return v;
         }
         var link = await SwarmLink.ConnectAsync(crypto, a, await Verifier(), b, await Verifier());
-        var client = new SliceClient(link.A);
+        var client = new SliceClient(Session(link.A));
         var peer = new SlicePeer(peerExecutor, peerBackend) { QueueAhead = queueAhead };
-        peer.Attach(link.B);
+        peer.Attach(Session(link.B));
         link.A.Start();
         link.B.Start();
         return (link, client, peer);
@@ -446,8 +460,8 @@ public class RemoteSliceTests
             [new SwarmOwner(rootKey.PublicKey, "root", 1)], []);
         async Task<RegistryVerifier> V() { var v = new RegistryVerifier(crypto, hive, rootKey.PublicKey); await v.AcceptAsync(reg.ToWire()); return v; }
         using var link = await SwarmLink.ConnectAsync(crypto, a, await V(), b, await V());
-        var client = new SliceClient(link.A);
-        peer.Attach(link.B);
+        var client = new SliceClient(Session(link.A));
+        peer.Attach(Session(link.B));
         link.A.Start(); link.B.Start();
 
         await client.RunAsync(slice, backend, ["ks"], null, skill.Key);
@@ -524,8 +538,8 @@ public class RemoteSliceTests
             [new SwarmOwner(rk.PublicKey, "root", 1)], []);
         async Task<RegistryVerifier> V() { var v = new RegistryVerifier(crypto, hive, rk.PublicKey); await v.AcceptAsync(reg.ToWire()); return v; }
         using var link = await SwarmLink.ConnectAsync(crypto, a, await V(), b, await V());
-        var client = new SliceClient(link.A);
-        peer.Attach(link.B);
+        var client = new SliceClient(Session(link.A));
+        peer.Attach(Session(link.B));
         link.A.Start(); link.B.Start();
 
         var remote = await client.RunAsync(slice, backend, ["ks"], provided, skill.Key);

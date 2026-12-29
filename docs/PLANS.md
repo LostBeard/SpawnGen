@@ -314,7 +314,12 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    after 6 missed beats, and the hive's coordinator lease is 6 s, so a block over ~6 s drops the device doing the work. Rule: no
    main-thread block may come near 6 s (the drive's LONGTASK_FAIL_MS default of 5000 holds that line). Test to add: a two-device hive
    drive where the serving device runs a heavy job (LTX at TJ's settings) and the owner must see it stay connected and get the result.
-3. **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
+3. **IN WORK (branch engine-worker, 2026-12-28): `?engine=worker`.** Run/EngineWorker.cs (the worker's side), Run/WorkerEngine.cs (the page's), one interface (IEngineClient) as before. A dedicated worker
+   is this app once more with the page's own query. Works on a page without AOT: SD-Turbo, FLUX.2 Klein, Speak and listen; the page stands still for 16 to 19 ms (once 553) instead of 1.5 to 1.9 s.
+   Second runs, page / worker: 25.6 / 34.0 s, 26.0 / 24.8, 15.6 / 18.4. OPEN: (a) why SD-Turbo is slower there; (b) localStorage (measured model sizes) does not exist in a worker: hand them over with the
+   settings; (c) the compositor opens a device of its own in the page; (d) the codec warm-up; (e) all page drives and examples with the switch, full AOT, Macs, iPhone; (f) the HIVE: WebRTC exists only in the
+   page, so the membership stays there and the queue, slices and tensors have to cross; until then a page in a hive keeps its engine. The default changes only when all of it works.
+   The plan before that: **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
    WebWorker or SharedWebWorker, cross-thread calls, transferable objects). IEngineClient is the seam: the page keeps the canvas, the
    editor and the results view; the worker holds BrowserEngine and everything under it. The hive member must NOT share the engine's
    thread (TJ: a blocked host looks offline to its peers): it stays in the page, or its own worker, apart from the engine. To settle while building it: dedicated vs

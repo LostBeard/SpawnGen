@@ -17,6 +17,7 @@
 @inject NodeRegistry Registry
 @inject ServerClient Server
 @inject BrowserEngine Browser
+@inject WorkerEngine InWorker
 @inject SpawnDev.Hive.Membership.HiveTabLeadership Hive
 @inject BrowserHive BrowserHive
 @inject HttpClient Http
@@ -1312,6 +1313,8 @@
         _view.CropPictureSize = id => _doc.Graph.FindNode(id) is { } cropped && CropPictureUrl(cropped) is { } url ? _images.SizeOf(url) : null;
         Server.EventReceived += OnServerEvent;
         Browser.EventReceived += OnServerEvent;
+        InWorker.EventReceived += OnServerEvent;
+        InWorker.UrlsChanged += OnUrlsChanged;
         Server.ConnectionChanged += RefreshUi;
 
         // Blazor only re-renders the toolbar and overlays; the canvas repaints itself. Throttled so a drag does not re-render on every move.
@@ -1343,7 +1346,7 @@
             _settings = await LoadSettingsAsync();
             _ = LoadNodeTemplatesAsync();
             Browser.MaxCacheBytes = _settings.ModelCacheBytes; // before the engine loads its first model
-            Browser.ModelMemoryBytes = _settings.ModelMemoryBytes;
+            Browser.ModelMemoryBytes = _settings.ModelMemoryBytes; _ = InWorker.SetMemoryAsync(_settings.ModelCacheBytes, _settings.ModelMemoryBytes);
             LinkGeometry.Style = _settings.LinkStyle;
             _view.SnapToGrid = _settings.SnapToGrid;
             _view.GridSize = _settings.GridSize;
@@ -1442,7 +1445,7 @@
         "SpawnGen has not run these models yet (they may not load, or fail on Queue): " + string.Join(", ", status.UnverifiedModels);
 
     string ModelsNote(TemplateStatus status) =>
-        (_engine is BrowserEngine ? "This browser does not have these model files: " : "Not in your models folder (Models to add them): ") + string.Join(", ", status.MissingModels);
+        (_engine is BrowserEngine or WorkerEngine ? "This browser does not have these model files: " : "Not in your models folder (Models to add them): ") + string.Join(", ", status.MissingModels);
 
     List<TemplateGroup>? _templateIndex;
     string? _templateError;
@@ -2952,7 +2955,7 @@
     {
         if (_studio is not null) _studio.Bindings = _bindings = KeyBindings.FromJson(_settings.Shortcuts);
         Browser.MaxCacheBytes = _settings.ModelCacheBytes;
-        Browser.ModelMemoryBytes = _settings.ModelMemoryBytes;
+        Browser.ModelMemoryBytes = _settings.ModelMemoryBytes; _ = InWorker.SetMemoryAsync(_settings.ModelCacheBytes, _settings.ModelMemoryBytes);
         LinkGeometry.Style = _settings.LinkStyle;
         _view.SnapToGrid = _settings.SnapToGrid;
         _view.GridSize = _settings.GridSize;
@@ -3117,7 +3120,7 @@
             _engines.Add(Server); // a native GPU is the faster choice when there is one, so it is the default
             await LoadPastRunsAsync(Server);
         }
-        if (Browser.WebGpuAvailable) _engines.Add(Browser);
+        if (Browser.WebGpuAvailable) _engines.Add(InWorker.Wanted ? InWorker : Browser);
         _engine = _engines.FirstOrDefault();
         ApplyEngineChoices();
         await RefreshInputImagesAsync();
@@ -3188,6 +3191,9 @@
         _picturePreviews.Clear(); // a file uploaded under a name a node already chose is there now
         _view.Invalidate();
     }
+
+    /// <summary>The engine's worker sent the address of a file the page asked for while drawing.</summary>
+    void OnUrlsChanged() { _picturePreviews.Clear(); _view.Invalidate(); RefreshUi(); }
 
     async Task OnUploadChosen(ChangeEventArgs e)
     {
@@ -3599,6 +3605,8 @@
     {
         Server.EventReceived -= OnServerEvent;
         Browser.EventReceived -= OnServerEvent;
+        InWorker.EventReceived -= OnServerEvent;
+        InWorker.UrlsChanged -= OnUrlsChanged;
         Server.ConnectionChanged -= RefreshUi;
         _images?.Dispose();
         if (_stage is not null)

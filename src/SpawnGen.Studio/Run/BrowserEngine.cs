@@ -813,9 +813,7 @@ public sealed class BrowserEngine : IEngineClient, IMlRuntimeProvider, IServiceP
     {
         if (a.Length != b.Length) return false;
         if (a is not JsBytes ja || b is not JsBytes jb) return a.Read().AsSpan().SequenceEqual(b.Read());
-        using var window = _js.WindowThis;
-        using var crypto = window!.Crypto;
-        using var subtle = crypto.Subtle;
+        using var subtle = _js.Get<SubtleCrypto>("crypto.subtle");   // a worker has it too
         using var da = await subtle.Digest("SHA-256", ja.Data);
         using var db = await subtle.Digest("SHA-256", jb.Data);
         using var ua = new Uint8Array(da);

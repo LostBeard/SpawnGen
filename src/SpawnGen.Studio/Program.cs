@@ -10,7 +10,7 @@ using SpawnGen.Studio;
 // No Blazor JS runtime (TJ 2026-12-10): SpawnJS's app host, the components rendered by SpawnDev.SpawnJS.RazorRenderer, the app booted
 // by SpawnDev.SpawnJS.WebWorkers' bundle (main.classic.js) so a worker can boot it the same way, without a faux DOM.
 var builder = SpawnJSAppBuilder.CreateDefault(args, out var JS);
-builder.RootComponents.Add<App>("#app");
+if (JS.IsWindow) builder.RootComponents.Add<App>("#app");   // a worker is this app without a page (Run/EngineWorker.cs)
 builder.Services.AddRazorRenderer();
 builder.Services.AddWebWorkerService();
 
@@ -21,6 +21,8 @@ builder.Services.AddSingleton(new NodeRegistry().AddAssembly(typeof(SaveImage).A
 builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(JS.AppBaseUri) });
 builder.Services.AddSingleton<SpawnGen.Studio.Run.ServerClient>();
 builder.Services.AddSingleton<SpawnGen.Studio.Run.BrowserEngine>();
+builder.Services.AddSingleton<SpawnGen.Studio.Run.WorkerEngine>();
+builder.Services.AddSingleton<SpawnGen.Studio.Run.IEngineWorker, SpawnGen.Studio.Run.EngineWorkerHost>();
 // the tab that holds this browser's hive membership (SpawnDev.Hive; one per origin, by the Web Lock "spawngen-hive")
 builder.Services.AddSingleton(sp => new SpawnDev.Hive.Membership.HiveTabLeadership("spawngen-hive", sp.GetRequiredService<SpawnJSRuntime>()));
 builder.Services.AddSingleton<SpawnGen.Studio.Run.BrowserHive>();

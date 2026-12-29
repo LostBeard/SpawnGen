@@ -2573,7 +2573,7 @@
         {
             // the editor's PNG is a JS Blob, which goes to the engine as it is (MaskEditorDialog keeps every pixel in the page)
             var done = new TaskCompletionSource<Blob?>();
-            _maskEditor = (_engine.ViewUrl(name, "", "input"), done);
+            _maskEditor = (await _engine.ViewUrlAsync(name, "", "input"), done);
             Render();
             using var png = await done.Task;
             if (png is null) return;
@@ -3123,7 +3123,9 @@
         if (Browser.WebGpuAvailable) _engines.Add(InWorker.Wanted ? InWorker : Browser);
         _engine = _engines.FirstOrDefault();
         ApplyEngineChoices();
-        await RefreshInputImagesAsync();
+        // an engine in a worker is still starting: the page is there at once, the lists and pictures follow
+        if (_engine is WorkerEngine) _ = RefreshInputImagesAsync();
+        else await RefreshInputImagesAsync();
         await InvokeAsync(StateHasChanged);
     }
 

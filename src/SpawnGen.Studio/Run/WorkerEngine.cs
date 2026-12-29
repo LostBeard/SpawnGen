@@ -87,6 +87,15 @@ public sealed class WorkerEngine(SpawnJSRuntime js, WebWorkerService workers) : 
         return "";
     }
 
+    public async Task<string> ViewUrlAsync(string filename, string? subfolder, string? type)
+    {
+        var key = (type ?? "output", subfolder ?? "", filename);
+        if (_urls.TryGetValue(key, out var known)) return known;
+        var url = await (await EngineAsync()).UrlAsync(key.Item3, key.Item2, key.Item1);
+        if (url.Length > 0) _urls[key] = url;
+        return url;
+    }
+
     async Task AskAsync((string Type, string Subfolder, string File) key)
     {
         try

@@ -39,6 +39,12 @@ public interface IEngineClient
     string ViewUrl(string filename, string? subfolder, string? type);
 
     /// <summary>
+    /// The same for something that needs the file now (the 3D viewer, the mask editor): an engine in a worker answers <see cref="ViewUrl"/> with "" the first
+    /// time it is asked for an input file, and the canvas draws it a moment later. "" when there is no such file.
+    /// </summary>
+    Task<string> ViewUrlAsync(string filename, string? subfolder, string? type) => Task.FromResult(ViewUrl(filename, subfolder, type));
+
+    /// <summary>
     /// Makes a file available to the file nodes (ComfyUI's /upload/image): into the input folder, or the output folder with <paramref name="type"/>
     /// "output" (Load Image (from Outputs)). Returns the name it is stored under, null when the engine refuses it. The file is the page's own
     /// JS Blob (a picked or dropped File, the mask editor's PNG): it goes to the engine from JS and never into .NET (AGENTS.md rule 4).

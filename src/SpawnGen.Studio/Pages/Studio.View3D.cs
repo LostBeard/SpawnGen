@@ -10,7 +10,7 @@ public partial class Studio
     async Task ChooseViewAsync(EditorNode node, string widget)
     {
         // Load 3D: the chosen file; the others: the model of their last run
-        string? url = null, name = null; if (node.Widgets.GetValueOrDefault("model_file") is string file && file is not ("" or "none")) { int slash = file.LastIndexOf('/'); name = file[(slash + 1)..]; url = FileUrl(_engine!, name, slash > 0 ? file[..slash] : "", "input"); } else if (node.ResultModels?.FirstOrDefault() is { Length: > 0 } made) { url = made; name = _fileNames.GetValueOrDefault(made) ?? "model.glb"; }
+        string? url = null, name = null; if (node.Widgets.GetValueOrDefault("model_file") is string file && file is not ("" or "none")) { int slash = file.LastIndexOf('/'); name = file[(slash + 1)..]; url = await _engine!.ViewUrlAsync(name, slash > 0 ? file[..slash] : "", "input") is { Length: > 0 } stored ? stored : null; } else if (node.ResultModels?.FirstOrDefault() is { Length: > 0 } made) { url = made; name = _fileNames.GetValueOrDefault(made) ?? "model.glb"; }
         if (url is null) { ShowMessage(node.Widgets.ContainsKey("model_file") ? "Choose a 3D file first." : "Run the workflow once, then choose the view."); return; }
         try
         {

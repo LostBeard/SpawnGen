@@ -95,21 +95,23 @@ public sealed class SlicePeer
         _timing.AddOrUpdate(skill, (1, 0), (_, t) => t.Runs == 1 ? (2, seconds) : (t.Runs + 1, t.Seconds + (seconds - t.Seconds) / t.Runs));
 
     /// <summary>Registers the request and cancel handlers on <paramref name="session"/>. Call before <c>session.Start()</c>.</summary>
-    public void Attach(SwarmSession session)
+    public void Attach(SwarmSession session) => Attach(new SwarmSliceSession(session));
+
+    /// <inheritdoc cref="Attach(SwarmSession)"/>
+    public void Attach(ISliceSession session)
     {
-        SliceWire.Reserve(session);
         // a session channel runs its handlers one at a time: the slice runs in the background so a Cancel (control channel) and the
         // next request are not held behind it
-        session.Register(SliceWire.RequestType, SwarmRole.Worker, m => { _ = RunAsync(session, m.Payload); return Task.CompletedTask; });
-        session.Register(SliceWire.CancelType, SwarmRole.Worker, m =>
+        session.Register(SliceWire.RequestType, payload => { _ = RunAsync(session, payload); return Task.CompletedTask; });
+        session.Register(SliceWire.CancelType, payload =>
         {
-            try { if (_running.TryGetValue(SliceWire.DecodeCancel(m.Payload), out var cts)) cts.Cancel(); }
+            try { if (_running.TryGetValue(SliceWire.DecodeCancel(payload), out var cts)) cts.Cancel(); }
             catch (CanonicalFormatException) { }
             return Task.CompletedTask;
         });
     }
 
-    async Task RunAsync(SwarmSession session, byte[] payload)
+    async Task RunAsync(ISliceSession session, byte[] payload)
     {
         var received = System.Diagnostics.Stopwatch.StartNew();
         SliceWire.SliceRequest request;
@@ -128,7 +130,7 @@ public sealed class SlicePeer
         using var cts = new CancellationTokenSource();
         if (!_running.TryAdd(request.RequestId, cts)) { await ErrorAsync(session, request.RequestId, SliceWire.Codes.BadRequest, "That request id is already running."); return; }
         QueueChanged?.Invoke();
-        string requester = Convert.ToHexString(session.PeerDevicePublicKey).ToLowerInvariant();
+        string requester = session.PeerId;
         IReadOnlyList<string> types = [];
         try { types = [.. PromptJson.Parse(request.SliceJson).Nodes.Values.Select(n => n.ClassType).Distinct()]; } catch (Exception) { }
         Console.WriteLine($"[hive] serving {string.Join(", ", types)} for device {requester[..12]}");
@@ -219,7 +221,7 @@ public sealed class SlicePeer
     /// (the requester then saw a remote node's last progress or its preview after the next node had started, Seven 2026-12-17). A failed
     /// send is only a missed UI update. <see cref="FlushAsync"/> waits for everything sent so far, before the result goes.
     /// </summary>
-    sealed class Reporter(SwarmSession session, Guid requestId) : IExecutionObserver
+    sealed class Reporter(ISliceSession session, Guid requestId) : IExecutionObserver
     {
         readonly object _gate = new();
         Task _tail = Task.CompletedTask;
@@ -244,7 +246,7 @@ public sealed class SlicePeer
         public Task FlushAsync() { lock (_gate) return _tail; }
     }
 
-    static async Task ErrorAsync(SwarmSession session, Guid id, string code, string message)
+    static async Task ErrorAsync(ISliceSession session, Guid id, string code, string message)
     {
         try { await session.SendAsync(SliceWire.ErrorType, SliceWire.Encode(new SliceWire.SliceError(id, code, message)), SwarmChannelKind.Control).ConfigureAwait(false); }
         catch (Exception) when (session.Closed.IsCompleted) { }

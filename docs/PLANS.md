@@ -321,6 +321,11 @@ being copied into the .NET heap that should not be. "But yes, we can move the ba
    16 of 17 page drives pass with the switch (non-AOT, 12-28). The other, drive-appmode, runs in a private window: a model that does not fit the storage is streamed directly, and ML's FetchRangeStream asks for
    `window`, which a worker has not (told Tuvok 12-28, for 5.8.88). OPEN: (a) that fix; (b) all examples and the video drive with the switch, full AOT, Macs, iPhone; (c) memory: a second .NET runtime; (d) the HIVE:
    WebRTC exists only in the page, so the membership stays there and the queue, slices and tensors have to cross; until then a page in a hive keeps its engine. The default changes only when all of it works.
+   All 19 examples pass in the worker (non-AOT, 1,357 s), all 20 result files the same bytes as in the page.
+   HIVE, the way (2026-12-28): the page keeps the member (WebRTC, heartbeats, membership, routing), so a busy engine never makes the device look offline. The worker has SlicePeer, SpawnGenSkillHost and
+   HiveOffload. Between them (1) DONE: ISliceSession (SpawnGen.Hive/SliceSession.cs), the four things slices need of a session; (2) a session in the worker whose messages the page hands on as JS bytes
+   (SwarmSession.RegisterInJS / SendAsync(Uint8Array), so they never enter the page's .NET heap); (3) the skill host's state and its load / unload asked over the worker's interface; (4) HiveOffload asks the page
+   for a route (HiveNode) instead of holding the node; (5) Queue.PlanRemote and the "served" events set up in the worker; (6) the two-tab, live-session and BrowserStack hive drives with the switch.
    The plan before that: **The engine moves into a worker** with SpawnDev.SpawnJS.WebWorkers (2.2.9; the SpawnJS port of BlazorJS.WebWorkers: services in a
    WebWorker or SharedWebWorker, cross-thread calls, transferable objects). IEngineClient is the seam: the page keeps the canvas, the
    editor and the results view; the worker holds BrowserEngine and everything under it. The hive member must NOT share the engine's

@@ -22,45 +22,47 @@ public sealed class RemoteSliceException(string code, string message) : Exceptio
 /// </summary>
 public sealed class SliceClient
 {
-    readonly SwarmSession _session;
+    readonly ISliceSession _session;
     readonly ConcurrentDictionary<Guid, TaskCompletionSource<(SliceWire.SliceResult Result, int Bytes)>> _pending = new();
 
     /// <summary>Registers the result and error handlers on <paramref name="session"/>. Create it before <c>session.Start()</c>.</summary>
-    public SliceClient(SwarmSession session)
+    public SliceClient(SwarmSession session) : this(new SwarmSliceSession(session)) { }
+
+    /// <inheritdoc cref="SliceClient(SwarmSession)"/>
+    public SliceClient(ISliceSession session)
     {
         _session = session;
-        SliceWire.Reserve(session);
-        session.Register(SliceWire.ResultType, SwarmRole.Worker, m =>
+        session.Register(SliceWire.ResultType, payload =>
         {
             try
             {
-                var r = SliceWire.DecodeResult(m.Payload);
-                if (_pending.TryRemove(r.RequestId, out var tcs)) tcs.TrySetResult((r, m.Payload.Length));
+                var r = SliceWire.DecodeResult(payload);
+                if (_pending.TryRemove(r.RequestId, out var tcs)) tcs.TrySetResult((r, payload.Length));
             }
             catch (Exception e) when (e is CanonicalFormatException or OverflowException or ArgumentException)
             {
-                if (SliceWire.TryRequestId(SliceWire.ResultType, m.Payload) is { } id && _pending.TryRemove(id, out var tcs))
+                if (SliceWire.TryRequestId(SliceWire.ResultType, payload) is { } id && _pending.TryRemove(id, out var tcs))
                     tcs.TrySetException(new RemoteSliceException(SliceWire.Codes.BadRequest, "The peer's result could not be read: " + e.Message));
             }
             return Task.CompletedTask;
         });
-        session.Register(SliceWire.ProgressType, SwarmRole.Worker, m =>
+        session.Register(SliceWire.ProgressType, payload =>
         {
-            try { var p = SliceWire.DecodeProgress(m.Payload); if (_observers.TryGetValue(p.RequestId, out var o)) o.OnNodeProgress(p.NodeId, p.Value, p.Max, p.Message); }
+            try { var p = SliceWire.DecodeProgress(payload); if (_observers.TryGetValue(p.RequestId, out var o)) o.OnNodeProgress(p.NodeId, p.Value, p.Max, p.Message); }
             catch (CanonicalFormatException) { }
             return Task.CompletedTask;
         });
-        session.Register(SliceWire.PreviewType, SwarmRole.Worker, m =>
+        session.Register(SliceWire.PreviewType, payload =>
         {
-            try { var p = SliceWire.DecodePreview(m.Payload); if (_observers.TryGetValue(p.RequestId, out var o)) o.OnNodePreview(p.NodeId, p.Png); }
+            try { var p = SliceWire.DecodePreview(payload); if (_observers.TryGetValue(p.RequestId, out var o)) o.OnNodePreview(p.NodeId, p.Png); }
             catch (CanonicalFormatException) { }
             return Task.CompletedTask;
         });
-        session.Register(SliceWire.ErrorType, SwarmRole.Worker, m =>
+        session.Register(SliceWire.ErrorType, payload =>
         {
             try
             {
-                var e = SliceWire.DecodeError(m.Payload);
+                var e = SliceWire.DecodeError(payload);
                 if (_pending.TryRemove(e.RequestId, out var tcs))
                 {
                     if (e.Code == SliceWire.Codes.Cancelled) tcs.TrySetCanceled();

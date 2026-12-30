@@ -106,17 +106,25 @@ let browser = null;
       if (toast) toasts.add(toast.slice(0, 200));
       const status = await read('.status', 20000);
       if (/fail|error|could not|not supported|needs|cannot/i.test(toast) && !/Running/.test(status)) { outcome = 'ERROR'; detail = toast; break; }
-      if ((await runs()) > before && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
+      // an empty status line = the page did not answer in time, not that the run is over (2026-12-30: a clip was taken for the next example's)
+      if (status.trim() && (await runs()) > before && !/Running|Queued/.test(status)) { outcome = 'ran'; break; }
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     if (outcome === 'timed out') console.log(`    [page] timed out; now it ${await answers() === null ? 'does NOT answer' : 'answers'}. Its last lines:\n      ` + lastLines.join('\n      '));
-    if (outcome === 'ran') { await page.waitForTimeout(1500); for (const bad of await undecodable(blobsBefore)) problems.push('BAD RESULT ' + bad); }
+    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (outcome === 'ran') {
+      await page.waitForTimeout(1500);
+      // as many result pictures as the known-good run had must be in the page (up to 60 s): one that comes later would be compared as the next example's
+      const due = REFERENCE_DIR && fs.existsSync(REFERENCE_DIR) ? fs.readdirSync(REFERENCE_DIR).filter(f => f.replace(/-\d+\.\w+$/, '') === slug).length : 0, have = () => page.evaluate(from => window.__resultBlobs.slice(from).filter(b => /^image\//.test(b.type)).length, blobsBefore);
+      const from = Date.now(); while (await have() < due && Date.now() - from < 60000) await page.waitForTimeout(500);
+      if (await have() < due) problems.push(`NO RESULT: ${await have()} of ${due} result pictures are in the page`); else if (Date.now() - from > 1000) console.log(`    [page] the result came ${((Date.now() - from) / 1000).toFixed(1)} s after the run's end`);
+    }
+    if (outcome === 'ran') { for (const bad of await undecodable(blobsBefore)) problems.push('BAD RESULT ' + bad); }
     // Every result picture is saved as <RESULTS_DIR>/<example slug>-<n>.<ext>, and with REFERENCE_DIR each is compared with the same file
     // from a known-good run: a fixed seed gives nearly the same picture on any GPU, so the 64x64 grey thumbnails of result and reference must
     // be close: mean absolute difference of their 64x64 RGB thumbnails at most REF_MAE (correlation is printed alongside). 2026-12-15: on Apple Metal (BrowserStack) the live site made noise for nearly every example and the
     // drive still said PASS, because "decodes and is not one flat colour" lets noise through. Animated results compare their first frame.
     if (outcome === 'ran') {
-      const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const files = await page.evaluate(async from => Promise.all(window.__resultBlobs.slice(from).filter(b => /^image\//.test(b.type)).map(async b => {
         const bytes = new Uint8Array(await b.arrayBuffer()); let s = '';
         for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));

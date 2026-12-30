@@ -1,11 +1,19 @@
 # Publishes the Studio (Blazor WebAssembly, WebGPU engine in the page) to GitHub Pages: https://lostbeard.github.io/SpawnGen/
 # Run it by hand (Actions > Deploy Studio to GitHub Pages > Run workflow). The default is the AOT build (13 min on 2026-11-27)
 # but runs the host maths much faster; untick "aot" for a quick interpreter build.
+# mode: live = build and put it live; next = build it for https://lostbeard.github.io/SpawnGen/next/ and leave the live page's files as they
+# are; promote = put the build that is under /next/ live, the same files, without building again (and take /next/ away).
+# A Pages deploy always replaces the whole site, so next and promote start from the files of the newest successful run (kept for 90 days).
 name: Deploy Studio to GitHub Pages
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'live: build and publish; next: build for /next/ only; promote: put /next/ live'
+        type: choice
+        options: [live, next, promote]
+        default: live
       aot:
         description: 'AOT compile (slow build, fast runtime)'
         type: boolean
@@ -13,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -26,17 +35,28 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+      - name: Get the files of the site as it is now
+        if: ${{ inputs.mode != 'live' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow pages.yml --status success -L 1 --json databaseId -q '.[0].databaseId')
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n github-pages -D art
+          mkdir site && tar -xf art/artifact.tar -C site && rm -rf art
+          grep -q '<base href="/SpawnGen/" />' site/index.html
+          echo "run $run: $(find site -type f | wc -l) files"
       - uses: actions/setup-dotnet@v4
+        if: ${{ inputs.mode != 'promote' }}
         with:
           dotnet-version: 10.0.x
       - name: Install .NET WASM Build Tools
-        if: ${{ inputs.aot }}
+        if: ${{ inputs.aot && inputs.mode != 'promote' }}
         run: dotnet workload install wasm-tools
       # The AOT publish can outgrow the runner's 16 GB at its peak (parallel clang -O2 on the big .bc files, wasm-opt). 2026-11-27: three of
       # four SpawnDev.ILGPU.ML demo deploys died there with "MSB4166: Child node exited prematurely" (OOM kill, no log kept; Tuvok's fix in
       # ML 7cdf50c8). Extra swap lets the peak through at full optimization; the sampler prints memory every 30 s so the peak is on record.
       - name: Add swap for the AOT peak
-        if: ${{ inputs.aot }}
+        if: ${{ inputs.aot && inputs.mode != 'promote' }}
         run: |
           free -m
           sudo fallocate -l 16G /mnt/aot.swap
@@ -46,6 +66,7 @@ jobs:
           free -m
           df -h /mnt .
       - name: Publish the Studio
+        if: ${{ inputs.mode != 'promote' }}
         run: |
           ( while sleep 30; do echo "[mem] $(date +%T) $(free -m | awk '/Mem:/{printf "used %d/%d MB", $3, $2} /Swap:/{printf ", swap %d MB", $3}')  top: $(ps -eo rss=,comm= --sort=-rss | head -3 | awk '{printf "%s %d MB; ", $2, $1/1024}')"; done ) &
           sampler=$!
@@ -53,19 +74,37 @@ jobs:
           status=$?
           kill $sampler
           exit $status
-      - name: Make the build work under /SpawnGen/
+      - name: Make the build work under its address
+        if: ${{ inputs.mode != 'promote' }}
         run: |
           cd out/wwwroot
-          sed -i 's|<base href="/" />|<base href="/SpawnGen/" />|' index.html
+          base=/SpawnGen/; [ "${{ inputs.mode }}" = next ] && base=/SpawnGen/next/
+          sed -i "s|<base href=\"/\" />|<base href=\"$base\" />|" index.html
+          grep -q "<base href=\"$base\" />" index.html
           cp index.html 404.html   # deep links come back to the app
           touch .nojekyll          # Jekyll would drop the _framework folder
           du -sh .
           # GitHub Pages refuses files over 100 MB and gzips what it serves by itself: a file over 95 MB (the AOT runtime, some builds)
           # ships as its .gz copy only and is listed in gzboot.json, which index.html reads; every other file ships once, as it is.
           bash ../../tools/gzboot.sh . over 95
+      - name: Put the new build under /next/, beside the live files
+        if: ${{ inputs.mode == 'next' }}
+        run: |
+          rm -rf site/next && mv out/wwwroot site/next
+          mkdir -p out && mv site out/wwwroot
+      - name: Put the build under /next/ live
+        if: ${{ inputs.mode == 'promote' }}
+        run: |
+          test -f site/next/index.html
+          mkdir -p out && mv site/next out/wwwroot
+          cd out/wwwroot
+          sed -i 's|<base href="/SpawnGen/next/" />|<base href="/SpawnGen/" />|' index.html 404.html
+          grep -q '<base href="/SpawnGen/" />' index.html && grep -q '<base href="/SpawnGen/" />' 404.html
+          touch .nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out/wwwroot
+          retention-days: 90
 
   deploy:
     needs: build

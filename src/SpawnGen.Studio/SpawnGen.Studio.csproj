@@ -9,6 +9,10 @@
     <StudioAot Condition="'$(StudioAot)' == ''">false</StudioAot>
     <RunAOTCompilation>$(StudioAot)</RunAOTCompilation>
     <WasmStripILAfterAOT>false</WasmStripILAfterAOT>
+    <!-- No WebAssembly SIMD: Safari 26 can lose the upper half of a 128-bit value in its optimized code (WebKit bug 316918), so .NET's vectorized searches
+         miss what is there and SpawnGen writes GPU programs that Safari refuses. Measured in Chrome on 2026-12-29: the same speed and the same result files
+         with and without. Take this out only after the examples ran in a real Safari that has the fix (tools/studio-browser-test/bs-iphone-examples.js). -->
+    <WasmEnableSIMD>false</WasmEnableSIMD>
     <!-- One copy of each published file. The default adds a .gz and a .br copy of every file (three uploads of everything; nothing read the
          .br ones). Where a host needs a compressed file, tools/gzboot.sh makes the one .gz it needs at deploy time. -->
     <CompressionEnabled>false</CompressionEnabled>

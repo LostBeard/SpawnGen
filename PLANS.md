@@ -24,6 +24,7 @@ Priority since 2026-12-28 (TJ, passed on by Data): BrainSpawn and the stack it r
 | 12-23 | Qwen4 is the flagship: public pages, SpawnDev.AI and BrainSpawn, browser and desktop | PART: runs in ML and BrainSpawn; SpawnGen's Generate Text has not been tried with it |
 | 12-24 | External bugs: a small GitHub repository that reproduces it, then the report | PART: three WebKit reproductions are on L:, two name a WebKit report (337393, 302733); which one is still to be filed: CHECK |
 | 12-29 | When the browser's storage for models is full (from Data): a user who runs a workflow has decided to, so make room or stream without asking about each model; "open to a better way" | WAIT for ML's package (Tuvok writes); TJ said yes on 12-29 (from Data), the plan is agreed: (SpawnDev.AI, `Plans/when-storage-is-full.md`, branch data/ai-171). Lore's answers 12-29: never remove what the running and the next run need, the rest in the order "no workflow, saved, other open tabs, later runs in the queue (the last first)"; say what was removed; say it when a model is downloaded again every session |
+| 12-29 | The site works in Safari 26 ("yes, publish it to /next/ and go live if it passes") | PART: built without WebAssembly SIMD (WebKit bug 316918), checked in Chrome; missing: a real Safari 26 on /next/, then live (`pages.yml`, mode next, then promote) and both sites checked |
 | always | Clean up what we store on TJ's disks, and write down what has to stay | every session: `README-KEEP.md` in data folders, sizes of `_scratch` and the model caches |
 
 ## Done

@@ -17,6 +17,7 @@ cd "$work/site"
 sed -i 's|<base href="/SpawnGen/" />|<base href="/" />|' index.html 404.html
 grep -q '<base href="/" />' index.html || { echo "index.html has no base href to rebase"; exit 1; }
 rm -f .nojekyll
+rm -rf next   # a build under test (pages.yml, mode next) stays on Pages
 # The Space sends files uncompressed: every runtime file goes up as its .gz copy only (one copy of each file; index.html reads gzboot.json).
 # An older build's extra copies, if any: a .br / .gz whose plain twin is here. A file Pages ships as its .gz ONLY (over 95 MB: the AOT runtime
 # once the Studio grew past it on 2026-11-30) has no twin and is kept; deleting it left the Space without dotnet.native.wasm.

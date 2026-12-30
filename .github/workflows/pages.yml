@@ -3,6 +3,7 @@
 # but runs the host maths much faster; untick "aot" for a quick interpreter build.
 # mode: live = build and put it live; next = build it for https://lostbeard.github.io/SpawnGen/next/ and leave the live page's files as they
 # are; promote = put the build that is under /next/ live, the same files, without building again (and take /next/ away).
+# from (with mode next): the page was built elsewhere, with packages that are not on nuget.org yet, and lies in that release as site.zip.
 # A Pages deploy always replaces the whole site, so next and promote start from the files of the newest successful run (kept for 90 days).
 name: Deploy Studio to GitHub Pages
 
@@ -18,6 +19,11 @@ on:
         description: 'AOT compile (slow build, fast runtime)'
         type: boolean
         default: true
+
+      from:
+        description: 'next only: tag of a release that holds the finished page as site.zip (built with local packages); empty: build here'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -46,17 +52,17 @@ jobs:
           grep -q '<base href="/SpawnGen/" />' site/index.html
           echo "run $run: $(find site -type f | wc -l) files"
       - uses: actions/setup-dotnet@v4
-        if: ${{ inputs.mode != 'promote' }}
+        if: ${{ inputs.mode != 'promote' && inputs.from == '' }}
         with:
           dotnet-version: 10.0.x
       - name: Install .NET WASM Build Tools
-        if: ${{ inputs.aot && inputs.mode != 'promote' }}
+        if: ${{ inputs.aot && inputs.mode != 'promote' && inputs.from == '' }}
         run: dotnet workload install wasm-tools
       # The AOT publish can outgrow the runner's 16 GB at its peak (parallel clang -O2 on the big .bc files, wasm-opt). 2026-11-27: three of
       # four SpawnDev.ILGPU.ML demo deploys died there with "MSB4166: Child node exited prematurely" (OOM kill, no log kept; Tuvok's fix in
       # ML 7cdf50c8). Extra swap lets the peak through at full optimization; the sampler prints memory every 30 s so the peak is on record.
       - name: Add swap for the AOT peak
-        if: ${{ inputs.aot && inputs.mode != 'promote' }}
+        if: ${{ inputs.aot && inputs.mode != 'promote' && inputs.from == '' }}
         run: |
           free -m
           sudo fallocate -l 16G /mnt/aot.swap
@@ -65,8 +71,19 @@ jobs:
           sudo swapon /mnt/aot.swap
           free -m
           df -h /mnt .
+      - name: Take the finished page
+        if: ${{ inputs.mode != 'promote' && inputs.from != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          [ "$MODE" = next ] || { echo "a finished page goes to /next/ first"; exit 1; }
+          gh release download "$FROM" -R "$GITHUB_REPOSITORY" -p site.zip
+          mkdir -p out/wwwroot && unzip -q site.zip -d out/wwwroot && rm site.zip
+          test -f out/wwwroot/index.html
       - name: Publish the Studio
-        if: ${{ inputs.mode != 'promote' }}
+        if: ${{ inputs.mode != 'promote' && inputs.from == '' }}
         run: |
           ( while sleep 30; do echo "[mem] $(date +%T) $(free -m | awk '/Mem:/{printf "used %d/%d MB", $3, $2} /Swap:/{printf ", swap %d MB", $3}')  top: $(ps -eo rss=,comm= --sort=-rss | head -3 | awk '{printf "%s %d MB; ", $2, $1/1024}')"; done ) &
           sampler=$!

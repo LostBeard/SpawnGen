@@ -13,6 +13,14 @@ const path = require('path');
 const bs = require('./browserstack');
 const DOTNET = process.env.DOTNET || path.join(process.env.LOCALAPPDATA, 'Microsoft', 'dotnet', 'dotnet.exe');
 const SERVER_DLL = process.env.SERVER_DLL || path.join(__dirname, '..', '..', 'src', 'SpawnGen.Server', 'bin', 'Release', 'net10.0', 'SpawnGen.Server.dll');
+// this machine's address as the internet sees it, by one STUN question ('' without an answer in 3 s)
+const publicAddress = () => new Promise(done => {
+  const s = require('dgram').createSocket('udp4'), ask = Buffer.concat([Buffer.from([0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42]), require('crypto').randomBytes(12)]);
+  const end = a => { clearTimeout(late); try { s.close(); } catch { } done(a); }, late = setTimeout(() => end(''), 3000);
+  s.on('error', () => end(''));
+  s.on('message', m => { for (let i = 20; i + 12 <= m.length; i += 4 + ((m.readUInt16BE(i + 2) + 3) & ~3)) if (m.readUInt16BE(i) === 0x20 && m[i + 5] === 1) return end([...m.subarray(i + 8, i + 12)].map((x, k) => x ^ ask[4 + k]).join('.')); end(''); });
+  s.send(ask, 19302, 'stun.l.google.com');
+});
 const STUDIO = process.env.STUDIO_URL || 'https://lostbeard.github.io/SpawnGen/';
 const TRACKER_URL = process.env.TRACKER_URL || 'wss://hub.spawndev.com:44365/announce';
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'spawngen-hive-bs-'));
@@ -160,9 +168,10 @@ async function until(fn, ms, what) {
     const hubHost = new URL(TRACKER_URL).hostname;
     const hubAddr = await require('dns').promises.lookup(hubHost).then(r => r.address, () => '');
     const relayAddrs = new Set([...last.values()].filter(r => /relay/.test(r.route)).flatMap(r => [(r.route.match(/local ([^,\s]+)/) || [])[1], (r.route.match(/remote ([^,\s]+)/) || [])[1]]));
-    const hubIsHere = lanPairs.length > 0 && hubAddr && relayAddrs.has(hubAddr) && lanPairs.every(r => /prflx/.test(r.route));
+    // the browsers' own pair is often direct (2026-12-29), then no route names the relay: this machine's public address tells as well
+    const hubIsHere = lanPairs.length > 0 && hubAddr && lanPairs.every(r => /prflx/.test(r.route)) && (relayAddrs.has(hubAddr) || await publicAddress() === hubAddr);
     if (hubIsHere) console.log(`NOTE the TURN relay (${hubHost} = ${hubAddr}) is on this machine's network: the BrowserStack browsers reached it across the internet `
-      + `(their routes are relayed via ${hubAddr}), and this machine saw them arrive from the relay's LAN address, so this leg cannot be judged from here: `
+      + `(${relayAddrs.has(hubAddr) ? `their routes are relayed via ${hubAddr}` : `${hubAddr} is this machine's public address, too`}), and this machine saw them arrive from the relay's LAN address, so this leg cannot be judged from here: `
       + lanPairs.map(r => `${r.from} -> ${r.peer}: ${r.route}`).join(' | '));
     else check('this machine and the BrowserStack browsers did not meet over this LAN (remote address public)', lanPairs.length === 0,
       lanPairs.map(r => `${r.from} -> ${r.peer}: ${r.route}`).join(' | ') + (process.env.BS_LOCAL_ID ? ' (a BrowserStackLocal tunnel was up)' : ''));

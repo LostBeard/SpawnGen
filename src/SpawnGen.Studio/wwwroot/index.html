@@ -125,7 +125,22 @@
     <!-- The app boots through SpawnDev.SpawnJS.WebWorkers' bundle (no Blazor JS runtime; components render through
          SpawnDev.SpawnJS.RazorRenderer). Its resource loader is boot-hook.js (the .gz copies, the integrity check, one retry past the cache),
          run here and in every worker that boots the same bundle. -->
-    <script src="main.classic.js"></script>
+    <script>
+        // Two builds of the same app lie on the site: the page's own, compiled ahead of time (fast, 116 MB of WebAssembly), and light/, the same without that (tools/light-build.sh). An iPhone gets the light one: Safari there ends a page that
+        // takes more than about 2 GB, the compiled program alone takes some 700 MB of them, and no second model fitted (measured on iPhones 15, 17 and 17 Pro, 2026-12-30). An iPad has the room. ?light=1 and ?light=0 choose by hand.
+        // An iPhone that was asked for the desktop's page says it is a Mac, but no Mac has a touch screen, and no iPad is that narrow. A site without light/ (a build for development) starts its own build everywhere.
+        (function () {
+            const agent = navigator.userAgent, asked = /[?&]light=([01])/.exec(location.search);
+            const phone = /\((iPhone|iPod)/.test(agent) || (/\(Macintosh/.test(agent) && navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 600);
+            const start = (folder, otherwise) => {
+                const script = document.createElement("script");
+                script.src = folder + "main.classic.js"; window.spawngenLight = folder !== "";
+                if (otherwise) script.onerror = otherwise;
+                document.body.appendChild(script);
+            };
+            if (asked ? asked[1] === "1" : phone) start("light/", () => { console.warn("[boot] no light build here"); start(""); }); else start("");
+        })();
+    </script>
 </body>
 
 </html>

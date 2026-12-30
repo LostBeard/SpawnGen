@@ -91,6 +91,9 @@ jobs:
           status=$?
           kill $sampler
           exit $status
+      - name: Add the light build for iPhones
+        if: ${{ inputs.mode != 'promote' && inputs.from == '' }}
+        run: bash tools/light-build.sh out/wwwroot
       - name: Make the build work under its address
         if: ${{ inputs.mode != 'promote' }}
         run: |

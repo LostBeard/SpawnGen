@@ -19,11 +19,12 @@ while IFS= read -r -d '' f; do
   esac
   gzip -9 -n -f "$f"            # replaces the file with <file>.gz
   names+=("$(basename "$f")")
-done < <(find _framework -maxdepth 1 -type f -print0)
+done < <(for d in _framework light/_framework; do [ -d "$d" ] && find "$d" -maxdepth 1 -type f -print0; done; true)   # light/: the build for iPhones (tools/light-build.sh)
 if [ "$mode" = all ]; then
   printf '{"all":true,"files":[]}\n' > gzboot.json
 else
   list=""; for n in "${names[@]:-}"; do [ -n "$n" ] && list="$list\"$n\","; done
   printf '{"all":false,"files":[%s]}\n' "${list%,}" > gzboot.json
 fi
+if [ -d light ]; then cp gzboot.json light/gzboot.json; fi   # its worker asks for it there
 echo "gzboot ($mode): ${#names[@]} file(s) kept as .gz only; $(cat gzboot.json | cut -c1-200)"

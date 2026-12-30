@@ -10,7 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SpawnDev.ILGPU" Version="5.4.102" />
+    <PackageReference Include="SpawnDev.ILGPU" Version="5.4.103-local.3" />
   </ItemGroup>
 
 </Project>

@@ -21,6 +21,9 @@ const call = async (method, at, body, ms = 180000) => { const r = await fetch(hu
       await wait(3000); await shot(model.replace(/\W+/g, '-') + '-answer');
     }
     stage = 'filling'; for (;;) { const n = await js(`const a = new Uint32Array(arguments[0] * 262144); let x = 2463534242 ^ performance.now() * 1000; for (let i = 0; i < a.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; a[i] = x; } (window.__held ||= []).push(a); return window.__held.length`, [STEP], 25000); if (!n || n * STEP <= held) break; held = n * STEP; if (held >= 6000) break; await wait(120); }
-  } catch (e) { if (stage !== 'filling') say(`LOST OR FAILED while ${stage}: ` + mask(e.message).slice(0, 200)); }
+  } catch (e) {
+    if (stage !== 'filling') { // what the user sees now: after a loss BrainSpawn starts again (is the chat with the question open?)
+      say(`LOST OR FAILED while ${stage}: ` + mask(e.message).slice(0, 200)); const now = id && await call('POST', `/session/${id}/execute/sync`, { script: `return location.hash + ' | ' + (document.querySelector('main')?.innerText ?? document.body.innerText).replace(/\\s+/g, ' ').slice(0, 400)`, args: [] }, 30000).catch(() => null); say('the page now: ' + (now ?? 'no answer')); }
+  }
   say(`${models.join(', then ')}: ${stage === 'filling' ? held + ' MB more, then the page was gone' : 'NOT MEASURED, it ended while ' + stage}`); if (id) await call('DELETE', `/session/${id}`, undefined, 20000).catch(() => { }); process.exit(0);
 })();

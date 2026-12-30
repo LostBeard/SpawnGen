@@ -16,7 +16,7 @@ const call = async (method, at, body, ms = 180000) => { const r = await fetch(hu
       await js(`location.hash = '#/'`); await wait(1500);
       for (let k = 0; k < ASKS; k++) {
         stage = `question ${k + 1} to ${model}`; const before = await js(`const c = document.querySelector('#composer'); c.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(c, 'Name three colors and one animal.'); c.dispatchEvent(new Event('input', { bubbles: true })); return (document.querySelector('main')?.innerText.match(/tokens[/]s/g) || []).length`); await wait(800); await js(`document.querySelector('#send')?.click()`); await wait(2500);
-        await until('the answer', `return !document.querySelector('#stop, [aria-label^="Stop"]') && !!document.querySelector('#send') && (document.querySelector('main')?.innerText.match(/tokens[/]s/g) || []).length > arguments[0]`, [before], 240); say(`${model} answered: ` + String(await js(`return document.querySelector('main').innerText.replace(/\\s+/g, ' ').slice(-260)`)));
+        await until('the answer', `return !document.querySelector('#stop, [aria-label^="Stop"]') && !!document.querySelector('#send') && (document.querySelector('main')?.innerText.match(/tokens[/]s/g) || []).length > arguments[0]`, [before], 240); say(`${model} answered (bind groups dropped with their buffers: ${await js('return globalThis.ilgpuWebGPUPlan?.bgReleased ?? -1')}): ` + String(await js(`return document.querySelector('main').innerText.replace(/\\s+/g, ' ').slice(-260)`)));
       }
       await wait(3000); await shot(model.replace(/\W+/g, '-') + '-answer');
     }

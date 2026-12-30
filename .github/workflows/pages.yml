@@ -14,7 +14,7 @@ on:
         description: 'live: build and publish; next: build for /next/ only; promote: put /next/ live'
         type: choice
         options: [live, next, promote]
-        default: live
+        default: next
       aot:
         description: 'AOT compile (slow build, fast runtime)'
         type: boolean

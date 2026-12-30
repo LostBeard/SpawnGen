@@ -1,0 +1,12 @@
+# Test data is compared byte by byte. Git takes a small file without a zero byte for text and gives it Windows line endings in a new copy (four .bin files of mesh3d, found 2026-12-30).
+*.bin -text
+*.raw -text
+*.f32 -text
+*.mask -text
+*.image -text
+*.latent -text
+*.glb -text
+*.stl -text
+*.obj -text
+*.exr -text
+*.gz -text
